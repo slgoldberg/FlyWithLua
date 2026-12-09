@@ -6043,14 +6043,30 @@ static int LuaXPLMGetFMSEntryInfo(lua_State* L)
 }
 
 // The core access to DataRefs (for advanced users of FlyWithLua)
+static constexpr int kMaxXplmArraySlice = 1048576; // 1M element sanity cap against typo OOM
+
+static XPLMDataRef ExtractLuaDataRef(lua_State* L, int idx, const char* fnName)
+{
+    if (!lua_islightuserdata(L, idx))
+    {
+        logMsg(logToDevCon, std::string("FlyWithLua Error: Wrong arguments to function ") + fnName + ".");
+        LuaIsRunning = false;
+        return nullptr;
+    }
+    XPLMDataRef ref = lua_touserdata(L, idx);
+    if (ref == nullptr)
+    {
+        logMsg(logToDevCon, std::string("FlyWithLua Error: Null DataRef handle passed to function ") + fnName + ".");
+        LuaIsRunning = false;
+        return nullptr;
+    }
+    return ref;
+}
+
 static int LuaXPLMFindDataRef(lua_State* L)
 {
-    char        DataRefWanted[NORMALSTRING];
-    XPLMDataRef DataRefID;
-
-    strncpy(DataRefWanted, luaL_checkstring(L, 1), sizeof(DataRefWanted));
-
-    DataRefID = XPLMFindDataRef(DataRefWanted);
+    const char* DataRefWanted = luaL_checkstring(L, 1);
+    XPLMDataRef DataRefID     = XPLMFindDataRef(DataRefWanted);
     if (DataRefID != nullptr)
     {
         lua_pushlightuserdata(L, DataRefID);
@@ -6064,12 +6080,8 @@ static int LuaXPLMFindDataRef(lua_State* L)
 // The core access to Commands (for advanced users of FlyWithLua)
 static int LuaXPLMFindCommand(lua_State* L)
 {
-    char        CommandWanted[NORMALSTRING];
-    XPLMCommandRef CommandID;
-
-    strncpy(CommandWanted, luaL_checkstring(L, 1), sizeof(CommandWanted));
-
-    CommandID = XPLMFindCommand(CommandWanted);
+    const char*    CommandWanted = luaL_checkstring(L, 1);
+    XPLMCommandRef CommandID     = XPLMFindCommand(CommandWanted);
     if (CommandID != nullptr)
     {
         lua_pushlightuserdata(L, CommandID);
@@ -6080,232 +6092,608 @@ static int LuaXPLMFindCommand(lua_State* L)
     return 1;
 }
 
-static int LuaXPLMGetDatai(lua_State* L)
+static int LuaXPLMCanWriteDataRef(lua_State* L)
 {
-    if (lua_islightuserdata(L, 1))
+    if (lua_isnoneornil(L, 1))
     {
-        lua_pushnumber(L, XPLMGetDatai(lua_touserdata(L, 1)));
-    } else
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    if (!lua_islightuserdata(L, 1))
     {
-        logMsg(logToDevCon, "FlyWithLua Error: Wrong arguments to function XPLMGetDatai.");
+        logMsg(logToDevCon, "FlyWithLua Error: Wrong argument to function XPLMCanWriteDataRef.");
         LuaIsRunning = false;
         return 0;
     }
+    XPLMDataRef ref = lua_touserdata(L, 1);
+    lua_pushboolean(L, (ref != nullptr && XPLMCanWriteDataRef(ref) != 0) ? 1 : 0);
+    return 1;
+}
+
+static int LuaXPLMIsDataRefGood(lua_State* L)
+{
+    if (lua_isnoneornil(L, 1))
+    {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    if (!lua_islightuserdata(L, 1))
+    {
+        logMsg(logToDevCon, "FlyWithLua Error: Wrong argument to function XPLMIsDataRefGood.");
+        LuaIsRunning = false;
+        return 0;
+    }
+    XPLMDataRef ref = lua_touserdata(L, 1);
+    lua_pushboolean(L, (ref != nullptr && XPLMIsDataRefGood(ref) != 0) ? 1 : 0);
+    return 1;
+}
+
+static int LuaXPLMGetDatai(lua_State* L)
+{
+    XPLMDataRef ref = ExtractLuaDataRef(L, 1, "XPLMGetDatai");
+    if (!ref) return 0;
+    if ((XPLMGetDataRefTypes(ref) & xplmType_Int) == 0)
+    {
+        lua_pushnumber(L, 0);
+        return 1;
+    }
+    lua_pushnumber(L, XPLMGetDatai(ref));
     return 1;
 }
 
 static int LuaXPLMGetDataf(lua_State* L)
 {
-    if (lua_islightuserdata(L, 1))
+    XPLMDataRef ref = ExtractLuaDataRef(L, 1, "XPLMGetDataf");
+    if (!ref) return 0;
+    if ((XPLMGetDataRefTypes(ref) & xplmType_Float) == 0)
     {
-        lua_pushnumber(L, XPLMGetDataf(lua_touserdata(L, 1)));
-    } else
-    {
-        logMsg(logToDevCon, "FlyWithLua Error: Wrong arguments to function XPLMGetDataf.");
-        LuaIsRunning = false;
-        return 0;
+        lua_pushnumber(L, 0.0);
+        return 1;
     }
+    lua_pushnumber(L, XPLMGetDataf(ref));
     return 1;
 }
 
 static int LuaXPLMGetDatad(lua_State* L)
 {
-    if (lua_islightuserdata(L, 1))
+    XPLMDataRef ref = ExtractLuaDataRef(L, 1, "XPLMGetDatad");
+    if (!ref) return 0;
+    if ((XPLMGetDataRefTypes(ref) & xplmType_Double) == 0)
     {
-        lua_pushnumber(L, XPLMGetDatad(lua_touserdata(L, 1)));
-    } else
-    {
-        logMsg(logToDevCon, "FlyWithLua Error: Wrong arguments to function XPLMGetDatad.");
-        LuaIsRunning = false;
-        return 0;
+        lua_pushnumber(L, 0.0);
+        return 1;
     }
+    lua_pushnumber(L, XPLMGetDatad(ref));
     return 1;
 }
 
 static int LuaXPLMGetDatavf(lua_State* L)
 {
-    if (lua_islightuserdata(L, 1) && lua_isnumber(L, 2) && lua_isnumber(L, 3))
+    XPLMDataRef ref = ExtractLuaDataRef(L, 1, "XPLMGetDatavf");
+    if (!ref) return 0;
+
+    // 1-argument form: query total array size (mirrors XPLMGetDatavf(ref, NULL, 0, 0))
+    if (lua_gettop(L) == 1)
     {
-        float SpaceForValues[100] = {0};
-        auto inMax                = static_cast<int>(lua_tointeger(L, 3));
-        auto StartFrom            = static_cast<int>(lua_tointeger(L, 2));
-        if (inMax > 100)
+        if ((XPLMGetDataRefTypes(ref) & xplmType_FloatArray) == 0)
         {
-            logMsg(logToDevCon, "FlyWithLua Error: Can't handle more than 100 values in function XPLMGetDatavf.");
-            LuaIsRunning = false;
-            return 0;
+            lua_pushinteger(L, 0);
+            return 1;
         }
-        lua_createtable(L, inMax, 1);
-        XPLMGetDatavf(lua_touserdata(L, 1), SpaceForValues, StartFrom, inMax);
-        for (int i = 0; i < inMax; i++)
-        {
-            lua_pushnumber(L, StartFrom + i);
-            lua_pushnumber(L, SpaceForValues[i]);
-            lua_settable(L, -3);
-        }
+        int totalLen = XPLMGetDatavf(ref, nullptr, 0, 0);
+        lua_pushinteger(L, totalLen > 0 ? totalLen : 0);
         return 1;
-    } else
+    }
+
+    if (!(lua_isnumber(L, 2) && lua_isnumber(L, 3)))
     {
         logMsg(logToDevCon, "FlyWithLua Error: Wrong arguments to function XPLMGetDatavf.");
         LuaIsRunning = false;
         return 0;
     }
+
+    const int StartFrom = static_cast<int>(lua_tointeger(L, 2));
+    const int inMax     = static_cast<int>(lua_tointeger(L, 3));
+    if (StartFrom < 0 || inMax < 0 || inMax > kMaxXplmArraySlice)
+    {
+        logMsg(logToDevCon, "FlyWithLua Error: Invalid offset or count in function XPLMGetDatavf.");
+        LuaIsRunning = false;
+        return 0;
+    }
+
+    if (inMax == 0 || (XPLMGetDataRefTypes(ref) & xplmType_FloatArray) == 0)
+    {
+        lua_createtable(L, 0, 0);
+        return 1;
+    }
+
+    const int totalLen = XPLMGetDatavf(ref, nullptr, 0, 0);
+    int toRead = inMax;
+    if (totalLen >= 0)
+    {
+        if (StartFrom >= totalLen)
+        {
+            lua_createtable(L, 0, 0);
+            return 1;
+        }
+        const int avail = totalLen - StartFrom;
+        if (toRead > avail) toRead = avail;
+    }
+
+    std::vector<float> buf(static_cast<size_t>(toRead), 0.0f);
+    int got = XPLMGetDatavf(ref, buf.data(), StartFrom, toRead);
+    if (got < 0) got = 0;
+    if (got > toRead) got = toRead;
+
+    lua_createtable(L, got, 1);
+    for (int i = 0; i < got; i++)
+    {
+        lua_pushnumber(L, StartFrom + i);
+        lua_pushnumber(L, buf[static_cast<size_t>(i)]);
+        lua_settable(L, -3);
+    }
+    return 1;
 }
 
 static int LuaXPLMGetDatavi(lua_State* L)
 {
-    if (lua_islightuserdata(L, 1) && lua_isnumber(L, 2) && lua_isnumber(L, 3))
+    XPLMDataRef ref = ExtractLuaDataRef(L, 1, "XPLMGetDatavi");
+    if (!ref) return 0;
+
+    // 1-argument form: query total array size (mirrors XPLMGetDatavi(ref, NULL, 0, 0))
+    if (lua_gettop(L) == 1)
     {
-        int SpaceForValues[100] = {0};
-        auto inMax              = static_cast<int>(lua_tointeger(L, 3));
-        auto StartFrom          = static_cast<int>(lua_tointeger(L, 2));
-        if (inMax > 100)
+        if ((XPLMGetDataRefTypes(ref) & xplmType_IntArray) == 0)
         {
-            logMsg(logToDevCon, "FlyWithLua Error: Can't handle more than 100 values in function XPLMGetDatavi.");
-            LuaIsRunning = false;
-            return 0;
+            lua_pushinteger(L, 0);
+            return 1;
         }
-        lua_createtable(L, inMax, 1);
-        XPLMGetDatavi(lua_touserdata(L, 1), SpaceForValues, StartFrom, inMax);
-        for (int i = 0; i < inMax; i++)
-        {
-            lua_pushnumber(L, StartFrom + i);
-            lua_pushnumber(L, SpaceForValues[i]);
-            lua_settable(L, -3);
-        }
+        int totalLen = XPLMGetDatavi(ref, nullptr, 0, 0);
+        lua_pushinteger(L, totalLen > 0 ? totalLen : 0);
         return 1;
-    } else
+    }
+
+    if (!(lua_isnumber(L, 2) && lua_isnumber(L, 3)))
     {
         logMsg(logToDevCon, "FlyWithLua Error: Wrong arguments to function XPLMGetDatavi.");
         LuaIsRunning = false;
         return 0;
     }
+
+    const int StartFrom = static_cast<int>(lua_tointeger(L, 2));
+    const int inMax     = static_cast<int>(lua_tointeger(L, 3));
+    if (StartFrom < 0 || inMax < 0 || inMax > kMaxXplmArraySlice)
+    {
+        logMsg(logToDevCon, "FlyWithLua Error: Invalid offset or count in function XPLMGetDatavi.");
+        LuaIsRunning = false;
+        return 0;
+    }
+
+    if (inMax == 0 || (XPLMGetDataRefTypes(ref) & xplmType_IntArray) == 0)
+    {
+        lua_createtable(L, 0, 0);
+        return 1;
+    }
+
+    const int totalLen = XPLMGetDatavi(ref, nullptr, 0, 0);
+    int toRead = inMax;
+    if (totalLen >= 0)
+    {
+        if (StartFrom >= totalLen)
+        {
+            lua_createtable(L, 0, 0);
+            return 1;
+        }
+        const int avail = totalLen - StartFrom;
+        if (toRead > avail) toRead = avail;
+    }
+
+    std::vector<int> buf(static_cast<size_t>(toRead), 0);
+    int got = XPLMGetDatavi(ref, buf.data(), StartFrom, toRead);
+    if (got < 0) got = 0;
+    if (got > toRead) got = toRead;
+
+    lua_createtable(L, got, 1);
+    for (int i = 0; i < got; i++)
+    {
+        lua_pushnumber(L, StartFrom + i);
+        lua_pushnumber(L, buf[static_cast<size_t>(i)]);
+        lua_settable(L, -3);
+    }
+    return 1;
+}
+
+static int LuaXPLMGetDatab(lua_State* L)
+{
+    XPLMDataRef ref = ExtractLuaDataRef(L, 1, "XPLMGetDatab");
+    if (!ref) return 0;
+
+    const int top = lua_gettop(L);
+    const bool hasDataType = ((XPLMGetDataRefTypes(ref) & xplmType_Data) != 0);
+
+    // 3/4-arg form with maxBytes == 0: query byte-array capacity
+    if (top >= 3 && lua_isnumber(L, 2) && lua_isnumber(L, 3) && lua_tointeger(L, 3) == 0)
+    {
+        if (!hasDataType)
+        {
+            lua_pushinteger(L, 0);
+            return 1;
+        }
+        int totalLen = XPLMGetDatab(ref, nullptr, 0, 0);
+        lua_pushinteger(L, totalLen > 0 ? totalLen : 0);
+        return 1;
+    }
+
+    int  offset   = 0;
+    int  maxBytes = -1; // -1 = full buffer
+    bool rawBytes = false;
+
+    if (top == 2)
+    {
+        if (lua_isboolean(L, 2))
+        {
+            rawBytes = (lua_toboolean(L, 2) != 0);
+        } else
+        {
+            logMsg(logToDevCon, "FlyWithLua Error: Wrong arguments to function XPLMGetDatab.");
+            LuaIsRunning = false;
+            return 0;
+        }
+    } else if (top >= 3)
+    {
+        if (!(lua_isnumber(L, 2) && lua_isnumber(L, 3)))
+        {
+            logMsg(logToDevCon, "FlyWithLua Error: Wrong arguments to function XPLMGetDatab.");
+            LuaIsRunning = false;
+            return 0;
+        }
+        offset   = static_cast<int>(lua_tointeger(L, 2));
+        maxBytes = static_cast<int>(lua_tointeger(L, 3));
+        if (top >= 4 && !lua_isnil(L, 4))
+        {
+            rawBytes = (lua_toboolean(L, 4) != 0);
+        }
+        if (offset < 0 || maxBytes < 0 || maxBytes > kMaxXplmArraySlice)
+        {
+            logMsg(logToDevCon, "FlyWithLua Error: Invalid offset or maxBytes in function XPLMGetDatab.");
+            LuaIsRunning = false;
+            return 0;
+        }
+    }
+
+    if (!hasDataType)
+    {
+        lua_pushlstring(L, "", 0);
+        lua_pushinteger(L, 0);
+        return 2;
+    }
+
+    const int totalLen = XPLMGetDatab(ref, nullptr, 0, 0);
+    if (totalLen <= 0 || offset >= totalLen)
+    {
+        lua_pushlstring(L, "", 0);
+        lua_pushinteger(L, 0);
+        return 2;
+    }
+
+    int toRead = totalLen - offset;
+    if (maxBytes > 0 && toRead > maxBytes) toRead = maxBytes;
+    if (toRead > kMaxXplmArraySlice) toRead = kMaxXplmArraySlice;
+
+    std::vector<char> buf(static_cast<size_t>(toRead), '\0');
+    int got = XPLMGetDatab(ref, buf.data(), offset, toRead);
+    if (got < 0) got = 0;
+    if (got > toRead) got = toRead;
+
+    size_t outLen = static_cast<size_t>(got);
+    if (!rawBytes && outLen > 0)
+    {
+        outLen = strnlen(buf.data(), outLen);
+    }
+    lua_pushlstring(L, buf.data(), outLen);
+    lua_pushinteger(L, got);
+    return 2;
 }
 
 static int LuaXPLMSetDatai(lua_State* L)
 {
-    if (lua_islightuserdata(L, 1) && lua_isnumber(L, 2))
-    {
-        XPLMSetDatai(lua_touserdata(L, 1), static_cast<int>(lua_tointeger(L, 2)));
-        update_Lua_dataref_variables(lua_touserdata(L, 1), 0, static_cast<float>(lua_tonumber(L, 2)));
-    } else
+    XPLMDataRef ref = ExtractLuaDataRef(L, 1, "XPLMSetDatai");
+    if (!ref) return 0;
+    if (!lua_isnumber(L, 2))
     {
         logMsg(logToDevCon, "FlyWithLua Error: Wrong arguments to function XPLMSetDatai.");
         LuaIsRunning = false;
+        return 0;
+    }
+    if (XPLMCanWriteDataRef(ref) && (XPLMGetDataRefTypes(ref) & xplmType_Int) != 0)
+    {
+        XPLMSetDatai(ref, static_cast<int>(lua_tointeger(L, 2)));
+        update_Lua_dataref_variables(ref, 0, static_cast<float>(lua_tonumber(L, 2)));
     }
     return 0;
 }
 
 static int LuaXPLMSetDataf(lua_State* L)
 {
-    if (lua_islightuserdata(L, 1) && lua_isnumber(L, 2))
-    {
-        XPLMSetDataf(lua_touserdata(L, 1), static_cast<float>(lua_tonumber(L, 2)));
-        update_Lua_dataref_variables(lua_touserdata(L, 1), 0, static_cast<float>(lua_tonumber(L, 2)));
-    } else
+    XPLMDataRef ref = ExtractLuaDataRef(L, 1, "XPLMSetDataf");
+    if (!ref) return 0;
+    if (!lua_isnumber(L, 2))
     {
         logMsg(logToDevCon, "FlyWithLua Error: Wrong arguments to function XPLMSetDataf.");
         LuaIsRunning = false;
+        return 0;
+    }
+    if (XPLMCanWriteDataRef(ref) && (XPLMGetDataRefTypes(ref) & xplmType_Float) != 0)
+    {
+        const float val = static_cast<float>(lua_tonumber(L, 2));
+        XPLMSetDataf(ref, val);
+        update_Lua_dataref_variables(ref, 0, val);
     }
     return 0;
 }
 
 static int LuaXPLMSetDatad(lua_State* L)
 {
-    if (lua_islightuserdata(L, 1) && lua_isnumber(L, 2))
-    {
-        XPLMSetDatad(lua_touserdata(L, 1), lua_tonumber(L, 2));
-        update_Lua_dataref_variables(lua_touserdata(L, 1), 0, static_cast<float>(lua_tonumber(L, 2)));
-    } else
+    XPLMDataRef ref = ExtractLuaDataRef(L, 1, "XPLMSetDatad");
+    if (!ref) return 0;
+    if (!lua_isnumber(L, 2))
     {
         logMsg(logToDevCon, "FlyWithLua Error: Wrong arguments to function XPLMSetDatad.");
         LuaIsRunning = false;
+        return 0;
+    }
+    if (XPLMCanWriteDataRef(ref) && (XPLMGetDataRefTypes(ref) & xplmType_Double) != 0)
+    {
+        const double val = lua_tonumber(L, 2);
+        XPLMSetDatad(ref, val);
+        update_Lua_dataref_variables(ref, 0, static_cast<float>(val));
     }
     return 0;
 }
 
 static int LuaXPLMSetDatavi(lua_State* L)
 {
-    if (lua_islightuserdata(L, 1) && lua_istable(L, 2) && lua_isnumber(L, 3) && lua_isnumber(L, 4))
-    {
-        int         SpaceForValues[100] = {0};
-        auto inMax                      = static_cast<int>(lua_tointeger(L, 4));
-        auto StartFrom                  = static_cast<int>(lua_tointeger(L, 3));
-        XPLMDataRef DataRefWanted       = lua_touserdata(L, 1);
-        if (inMax > 100)
-        {
-            logMsg(logToDevCon, "FlyWithLua Error: Can't handle more than 100 values in function XPLMSetDatavi.");
-            LuaIsRunning = false;
-            return 0;
-        }
-        lua_pushvalue(L, 2);
-        for (int i = 0; i < inMax; i++)
-        {
-            lua_pushnumber(L, StartFrom + i);
-            lua_gettable(L, -2);
-            SpaceForValues[i] = static_cast<int>(lua_tonumber(L, -1));
-            lua_pop(L, 1);
-            update_Lua_dataref_variables(DataRefWanted, StartFrom + i, (float) SpaceForValues[i]);
-        }
-        XPLMSetDatavi(DataRefWanted, SpaceForValues, StartFrom, inMax);
-        return 0;
-    } else
+    XPLMDataRef ref = ExtractLuaDataRef(L, 1, "XPLMSetDatavi");
+    if (!ref) return 0;
+    if (!(lua_istable(L, 2) && lua_isnumber(L, 3) && lua_isnumber(L, 4)))
     {
         logMsg(logToDevCon, "FlyWithLua Error: Wrong arguments to function XPLMSetDatavi.");
         LuaIsRunning = false;
         return 0;
     }
+
+    const int StartFrom = static_cast<int>(lua_tointeger(L, 3));
+    const int inMax     = static_cast<int>(lua_tointeger(L, 4));
+    if (StartFrom < 0 || inMax < 0 || inMax > kMaxXplmArraySlice)
+    {
+        logMsg(logToDevCon, "FlyWithLua Error: Invalid offset or count in function XPLMSetDatavi.");
+        LuaIsRunning = false;
+        return 0;
+    }
+    if (inMax == 0 || !XPLMCanWriteDataRef(ref) || (XPLMGetDataRefTypes(ref) & xplmType_IntArray) == 0)
+    {
+        return 0;
+    }
+
+    const int totalLen = XPLMGetDatavi(ref, nullptr, 0, 0);
+    int toWrite = inMax;
+    if (totalLen > 0)
+    {
+        if (StartFrom >= totalLen) return 0;
+        const int avail = totalLen - StartFrom;
+        if (toWrite > avail) toWrite = avail;
+    }
+
+    std::vector<int> buf(static_cast<size_t>(toWrite), 0);
+    lua_pushvalue(L, 2);
+    for (int i = 0; i < toWrite; i++)
+    {
+        lua_pushnumber(L, StartFrom + i);
+        lua_gettable(L, -2);
+        buf[static_cast<size_t>(i)] = static_cast<int>(lua_tonumber(L, -1));
+        lua_pop(L, 1);
+        update_Lua_dataref_variables(ref, StartFrom + i, static_cast<float>(buf[static_cast<size_t>(i)]));
+    }
+    lua_pop(L, 1);
+    XPLMSetDatavi(ref, buf.data(), StartFrom, toWrite);
+    return 0;
 }
 
 static int LuaXPLMSetDatavf(lua_State* L)
 {
-    if (lua_islightuserdata(L, 1) && lua_istable(L, 2) && lua_isnumber(L, 3) && lua_isnumber(L, 4))
-    {
-        float       SpaceForValues[100] = {0};
-        auto inMax                      = static_cast<int>(lua_tointeger(L, 4));
-        auto StartFrom                  = static_cast<int>(lua_tointeger(L, 3));
-        XPLMDataRef DataRefWanted       = lua_touserdata(L, 1);
-        if (inMax > 100)
-        {
-            logMsg(logToDevCon, "FlyWithLua Error: Can't handle more than 100 values in function XPLMSetDatavf.");
-            LuaIsRunning = false;
-            return 0;
-        }
-        lua_pushvalue(L, 2);
-        for (int i = 0; i < inMax; i++)
-        {
-            lua_pushnumber(L, StartFrom + i);
-            lua_gettable(L, -2);
-            SpaceForValues[i] = static_cast<float>(lua_tonumber(L, -1));
-            lua_pop(L, 1);
-            update_Lua_dataref_variables(DataRefWanted, StartFrom + i, SpaceForValues[i]);
-        }
-        XPLMSetDatavf(DataRefWanted, SpaceForValues, StartFrom, inMax);
-        return 0;
-    } else
+    XPLMDataRef ref = ExtractLuaDataRef(L, 1, "XPLMSetDatavf");
+    if (!ref) return 0;
+    if (!(lua_istable(L, 2) && lua_isnumber(L, 3) && lua_isnumber(L, 4)))
     {
         logMsg(logToDevCon, "FlyWithLua Error: Wrong arguments to function XPLMSetDatavf.");
         LuaIsRunning = false;
         return 0;
     }
+
+    const int StartFrom = static_cast<int>(lua_tointeger(L, 3));
+    const int inMax     = static_cast<int>(lua_tointeger(L, 4));
+    if (StartFrom < 0 || inMax < 0 || inMax > kMaxXplmArraySlice)
+    {
+        logMsg(logToDevCon, "FlyWithLua Error: Invalid offset or count in function XPLMSetDatavf.");
+        LuaIsRunning = false;
+        return 0;
+    }
+    if (inMax == 0 || !XPLMCanWriteDataRef(ref) || (XPLMGetDataRefTypes(ref) & xplmType_FloatArray) == 0)
+    {
+        return 0;
+    }
+
+    const int totalLen = XPLMGetDatavf(ref, nullptr, 0, 0);
+    int toWrite = inMax;
+    if (totalLen > 0)
+    {
+        if (StartFrom >= totalLen) return 0;
+        const int avail = totalLen - StartFrom;
+        if (toWrite > avail) toWrite = avail;
+    }
+
+    std::vector<float> buf(static_cast<size_t>(toWrite), 0.0f);
+    lua_pushvalue(L, 2);
+    for (int i = 0; i < toWrite; i++)
+    {
+        lua_pushnumber(L, StartFrom + i);
+        lua_gettable(L, -2);
+        buf[static_cast<size_t>(i)] = static_cast<float>(lua_tonumber(L, -1));
+        lua_pop(L, 1);
+        update_Lua_dataref_variables(ref, StartFrom + i, buf[static_cast<size_t>(i)]);
+    }
+    lua_pop(L, 1);
+    XPLMSetDatavf(ref, buf.data(), StartFrom, toWrite);
+    return 0;
+}
+
+static int LuaXPLMSetDatab(lua_State* L)
+{
+    XPLMDataRef ref = ExtractLuaDataRef(L, 1, "XPLMSetDatab");
+    if (!ref) return 0;
+    if (!lua_isstring(L, 2))
+    {
+        logMsg(logToDevCon, "FlyWithLua Error: Wrong arguments to function XPLMSetDatab.");
+        LuaIsRunning = false;
+        return 0;
+    }
+
+    size_t strLen = 0;
+    const char* src = lua_tolstring(L, 2, &strLen);
+    const int top = lua_gettop(L);
+    const int offset = (top >= 3 && lua_isnumber(L, 3)) ? static_cast<int>(lua_tointeger(L, 3)) : 0;
+    const bool hasExplicitCount = (top >= 4 && lua_isnumber(L, 4));
+    int count = hasExplicitCount ? static_cast<int>(lua_tointeger(L, 4)) : static_cast<int>(strLen);
+
+    if (offset < 0 || count < 0 || count > kMaxXplmArraySlice)
+    {
+        logMsg(logToDevCon, "FlyWithLua Error: Invalid offset or count in function XPLMSetDatab.");
+        LuaIsRunning = false;
+        return 0;
+    }
+    if (!XPLMCanWriteDataRef(ref) || (XPLMGetDataRefTypes(ref) & xplmType_Data) == 0)
+    {
+        return 0;
+    }
+
+    const int totalLen = XPLMGetDatab(ref, nullptr, 0, 0);
+    if (totalLen > 0 && offset >= totalLen) return 0;
+
+    // For simple string writes at offset 0 without an explicit byte count, include a trailing NUL
+    // so replacing a longer string with a shorter one cleanly terminates the C-string dataref.
+    if (offset == 0 && !hasExplicitCount && (totalLen <= 0 || count < totalLen))
+    {
+        count += 1;
+    }
+    if (totalLen > 0 && count > (totalLen - offset))
+    {
+        count = totalLen - offset;
+    }
+    if (count <= 0) return 0;
+
+    std::vector<char> buf(static_cast<size_t>(count) + 1u, '\0');
+    const size_t copyLen = std::min(strLen, static_cast<size_t>(count));
+    if (copyLen > 0 && src != nullptr)
+    {
+        std::memcpy(buf.data(), src, copyLen);
+    }
+    XPLMSetDatab(ref, buf.data(), offset, count);
+    if (offset == 0)
+    {
+        update_Lua_dataref_strings(ref, 0, buf.data());
+    }
+    return 0;
 }
 
 static int LuaXPLMGetDataRefTypes(lua_State* L)
 {
-    int ReferenceType = xplmType_Unknown;
-
-    if (lua_islightuserdata(L, 1))
-    {
-        ReferenceType = XPLMGetDataRefTypes(lua_touserdata(L, 1));
-        lua_pushnumber(L, ReferenceType);
-        return 1;
-    } else
+    if (!lua_islightuserdata(L, 1))
     {
         logMsg(logToDevCon,
                "FlyWithLua Error: Wrong argument to function XPLMGetDataRefTypes, expecting a single userdata as a reference.");
         LuaIsRunning = false;
         return 0;
     }
+    XPLMDataRef ref = lua_touserdata(L, 1);
+    const int ReferenceType = (ref != nullptr) ? XPLMGetDataRefTypes(ref) : xplmType_Unknown;
+    lua_pushnumber(L, ReferenceType);
+    return 1;
+}
+
+// Stateless XPLMPlugin read-only queries (XPLM 2.00 -- safe across XP11 & XP12)
+static int LuaXPLMCountPlugins(lua_State* L)
+{
+    lua_pushinteger(L, XPLMCountPlugins());
+    return 1;
+}
+
+static int LuaXPLMGetNthPlugin(lua_State* L)
+{
+    if (!lua_isnumber(L, 1))
+    {
+        logMsg(logToDevCon, "FlyWithLua Error: Wrong argument to function XPLMGetNthPlugin.");
+        LuaIsRunning = false;
+        return 0;
+    }
+    const int idx   = static_cast<int>(lua_tointeger(L, 1));
+    const int count = XPLMCountPlugins();
+    if (idx < 0 || idx >= count)
+    {
+        lua_pushinteger(L, XPLM_NO_PLUGIN_ID);
+        return 1;
+    }
+    lua_pushinteger(L, XPLMGetNthPlugin(idx));
+    return 1;
+}
+
+static int LuaXPLMFindPluginBySignature(lua_State* L)
+{
+    const char* sig = luaL_checkstring(L, 1);
+    lua_pushinteger(L, XPLMFindPluginBySignature(sig));
+    return 1;
+}
+
+static int LuaXPLMIsPluginEnabled(lua_State* L)
+{
+    if (!lua_isnumber(L, 1))
+    {
+        logMsg(logToDevCon, "FlyWithLua Error: Wrong argument to function XPLMIsPluginEnabled.");
+        LuaIsRunning = false;
+        return 0;
+    }
+    const XPLMPluginID id = static_cast<XPLMPluginID>(lua_tointeger(L, 1));
+    lua_pushboolean(L, (id >= 0 && XPLMIsPluginEnabled(id) != 0) ? 1 : 0);
+    return 1;
+}
+
+static int LuaXPLMGetPluginInfo(lua_State* L)
+{
+    if (!lua_isnumber(L, 1))
+    {
+        logMsg(logToDevCon, "FlyWithLua Error: Wrong argument to function XPLMGetPluginInfo.");
+        LuaIsRunning = false;
+        return 0;
+    }
+    const XPLMPluginID id = static_cast<XPLMPluginID>(lua_tointeger(L, 1));
+    if (id < 0)
+    {
+        lua_pushnil(L);
+        return 1;
+    }
+    char outName[256] = {};
+    char outFilePath[512] = {};
+    char outSignature[256] = {};
+    char outDescription[256] = {};
+    XPLMGetPluginInfo(id, outName, outFilePath, outSignature, outDescription);
+    outName[sizeof(outName) - 1]               = '\0';
+    outFilePath[sizeof(outFilePath) - 1]       = '\0';
+    outSignature[sizeof(outSignature) - 1]     = '\0';
+    outDescription[sizeof(outDescription) - 1] = '\0';
+    lua_pushstring(L, outName);
+    lua_pushstring(L, outFilePath);
+    lua_pushstring(L, outSignature);
+    lua_pushstring(L, outDescription);
+    return 4;
 }
 
 static int LuaXPLMGetMouseLocationGlobal(lua_State *L)
@@ -7183,17 +7571,34 @@ void RegisterCoreCFunctionsToLua(lua_State* L)
     lua_register(L, "end_classic_mode", Luaend_classic_mode);
     lua_register(L, "XPLMFindDataRef", LuaXPLMFindDataRef);
     lua_register(L, "XPLMFindCommand", LuaXPLMFindCommand);
+    lua_register(L, "XPLMCanWriteDataRef", LuaXPLMCanWriteDataRef);
+    lua_register(L, "XPLMIsDataRefGood", LuaXPLMIsDataRefGood);
     lua_register(L, "XPLMGetDatai", LuaXPLMGetDatai);
     lua_register(L, "XPLMGetDataf", LuaXPLMGetDataf);
     lua_register(L, "XPLMGetDatad", LuaXPLMGetDatad);
     lua_register(L, "XPLMGetDatavi", LuaXPLMGetDatavi);
     lua_register(L, "XPLMGetDatavf", LuaXPLMGetDatavf);
+    lua_register(L, "XPLMGetDatab", LuaXPLMGetDatab);
     lua_register(L, "XPLMSetDatai", LuaXPLMSetDatai);
     lua_register(L, "XPLMSetDataf", LuaXPLMSetDataf);
     lua_register(L, "XPLMSetDatad", LuaXPLMSetDatad);
     lua_register(L, "XPLMSetDatavi", LuaXPLMSetDatavi);
     lua_register(L, "XPLMSetDatavf", LuaXPLMSetDatavf);
+    lua_register(L, "XPLMSetDatab", LuaXPLMSetDatab);
     lua_register(L, "XPLMGetDataRefTypes", LuaXPLMGetDataRefTypes);
+    lua_register(L, "XPLMCountPlugins", LuaXPLMCountPlugins);
+    lua_register(L, "XPLMGetNthPlugin", LuaXPLMGetNthPlugin);
+    lua_register(L, "XPLMFindPluginBySignature", LuaXPLMFindPluginBySignature);
+    lua_register(L, "XPLMIsPluginEnabled", LuaXPLMIsPluginEnabled);
+    lua_register(L, "XPLMGetPluginInfo", LuaXPLMGetPluginInfo);
+    lua_pushinteger(L, xplmType_Unknown);    lua_setglobal(L, "xplmType_Unknown");
+    lua_pushinteger(L, xplmType_Int);        lua_setglobal(L, "xplmType_Int");
+    lua_pushinteger(L, xplmType_Float);      lua_setglobal(L, "xplmType_Float");
+    lua_pushinteger(L, xplmType_Double);     lua_setglobal(L, "xplmType_Double");
+    lua_pushinteger(L, xplmType_FloatArray); lua_setglobal(L, "xplmType_FloatArray");
+    lua_pushinteger(L, xplmType_IntArray);   lua_setglobal(L, "xplmType_IntArray");
+    lua_pushinteger(L, xplmType_Data);       lua_setglobal(L, "xplmType_Data");
+    lua_pushinteger(L, XPLM_NO_PLUGIN_ID);   lua_setglobal(L, "XPLM_NO_PLUGIN_ID");
     lua_register(L, "create_command", LuaCreateCommand);
     lua_register(L, "directory_to_table", Luadirectory_to_table);
     lua_register(L, "peek", Luapeek);
