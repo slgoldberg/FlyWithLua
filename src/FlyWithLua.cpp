@@ -1010,6 +1010,7 @@ bool ReadPrefFile();
 // The user will be able to handle the plugin with commands
 XPLMCommandRef MyReloadScriptsCommand = nullptr;
 XPLMCommandRef MyToggleLuiGeeGuideCommand = nullptr;
+XPLMCommandRef MyToggleModernXplmGuideCommand = nullptr;
 XPLMCommandRef MyToggleDevConsoleCommand = nullptr;
 XPLMCommandRef MyOpenDevConsolePromptCommand = nullptr;
 XPLMCommandRef MyToggleMacroBrowserCommand = nullptr;
@@ -1044,6 +1045,9 @@ int MyReloadScriptsCommandHandler(XPLMCommandRef inCommand,
 int MyToggleLuiGeeGuideCommandHandler(XPLMCommandRef inCommand,
                                       XPLMCommandPhase inPhase,
                                       void* inRefcon);
+int MyToggleModernXplmGuideCommandHandler(XPLMCommandRef inCommand,
+                                          XPLMCommandPhase inPhase,
+                                          void* inRefcon);
 int MyToggleDevConsoleCommandHandler(XPLMCommandRef inCommand,
                                      XPLMCommandPhase inPhase,
                                      void* inRefcon);
@@ -1224,6 +1228,7 @@ void FlyWithLuaMenuHandler(void*, void*);
 XPLMMenuID FlyWithLuaMenuId = nullptr;
 int        FlyWithLuaMenuItem;
 int        LuiGeeGuideCheckedPosition = -1;
+int        ModernXplmGuideCheckedPosition = -1;
 int        DevConsoleCheckedPosition = -1;
 
 XPLMMenuCheck DevMenuMode;
@@ -3274,6 +3279,8 @@ static void BuildTopLevelFlyWithLuaMenu()
     devcon::SyncMenuCheckmark();
     LuiGeeGuideCheckedPosition = XPLMAppendMenuItemWithCommand(FlyWithLuaMenuId, "LuiGee UX Guide", MyToggleLuiGeeGuideCommand);
     XPLMCheckMenuItem(FlyWithLuaMenuId, LuiGeeGuideCheckedPosition, xplm_Menu_Unchecked);
+    ModernXplmGuideCheckedPosition = XPLMAppendMenuItemWithCommand(FlyWithLuaMenuId, "Modern XPLM API Guide", MyToggleModernXplmGuideCommand);
+    XPLMCheckMenuItem(FlyWithLuaMenuId, ModernXplmGuideCheckedPosition, xplm_Menu_Unchecked);
     flwnd::SyncBuiltInDocMenuCheckmarks();
     XPLMAppendMenuItem(FlyWithLuaMenuId, "Check for FlyWithLua Updates...", (void*) "CheckUpdates", 1);
 
@@ -9244,6 +9251,7 @@ PLUGIN_API void XPluginDisable(void)
     VerboseModeCheckedPosition = -1;
     DevConsoleCheckedPosition  = -1;
     LuiGeeGuideCheckedPosition = -1;
+    ModernXplmGuideCheckedPosition = -1;
 
     // unregister callbacks
     XPLMUnregisterDrawCallback(FWLDrawWindowCallback, xplm_Phase_Window, 0, (void*) "FWLWindowDrawer");
@@ -9252,6 +9260,10 @@ PLUGIN_API void XPluginDisable(void)
     if (MyToggleLuiGeeGuideCommand != nullptr)
     {
         XPLMUnregisterCommandHandler(MyToggleLuiGeeGuideCommand, MyToggleLuiGeeGuideCommandHandler, 0, nullptr);
+    }
+    if (MyToggleModernXplmGuideCommand != nullptr)
+    {
+        XPLMUnregisterCommandHandler(MyToggleModernXplmGuideCommand, MyToggleModernXplmGuideCommandHandler, 0, nullptr);
     }
     if (MyToggleDevConsoleCommand != nullptr)
     {
@@ -9316,6 +9328,7 @@ PLUGIN_API int XPluginEnable(void)
     // The commands
     MyReloadScriptsCommand = XPLMCreateCommand("FlyWithLua/debugging/reload_scripts", "Reload all Lua script files.");
     MyToggleLuiGeeGuideCommand = XPLMCreateCommand("FlyWithLua/LuiGee/toggle_guide", "Toggle FlyWithLua LuiGee UX Guide window.");
+    MyToggleModernXplmGuideCommand = XPLMCreateCommand("FlyWithLua/Docs/toggle_modern_xplm_guide", "Toggle FlyWithLua Modern XPLM API Guide window.");
     MyToggleDevConsoleCommand = XPLMCreateCommand("FlyWithLua/dev_console/toggle", "Toggle FlyWithLua Developer Console window.");
     MyOpenDevConsolePromptCommand = XPLMCreateCommand("FlyWithLua/dev_console/open_prompt", "Open FlyWithLua Developer Console and focus Lua prompt.");
     MyToggleMacroBrowserCommand = XPLMCreateCommand("FlyWithLua/macros/browse", "Open searchable FlyWithLua Macros Browser window.");
@@ -9328,6 +9341,10 @@ PLUGIN_API int XPluginEnable(void)
                                nullptr);                       // inRefcon.
     XPLMRegisterCommandHandler(MyToggleLuiGeeGuideCommand,
                                MyToggleLuiGeeGuideCommandHandler,
+                               0,
+                               nullptr);
+    XPLMRegisterCommandHandler(MyToggleModernXplmGuideCommand,
+                               MyToggleModernXplmGuideCommandHandler,
                                0,
                                nullptr);
     XPLMRegisterCommandHandler(MyToggleDevConsoleCommand,
@@ -10143,6 +10160,17 @@ int MyToggleLuiGeeGuideCommandHandler(XPLMCommandRef /*inCommand*/,
     if (inPhase == xplm_CommandBegin)
     {
         flwnd::ToggleBuiltInLuiGeeGuide();
+    }
+    return 0;
+}
+
+int MyToggleModernXplmGuideCommandHandler(XPLMCommandRef /*inCommand*/,
+                                          XPLMCommandPhase inPhase,
+                                          void* /*inRefcon*/)
+{
+    if (inPhase == xplm_CommandBegin)
+    {
+        flwnd::ToggleBuiltInModernXplmGuide();
     }
     return 0;
 }

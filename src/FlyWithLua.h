@@ -80,6 +80,7 @@ extern std::string imgui_custom_font2;
 extern std::string imgui_custom_font3;
 extern XPLMMenuID FlyWithLuaMenuId;
 extern int LuiGeeGuideCheckedPosition;
+extern int ModernXplmGuideCheckedPosition;
 extern int DevConsoleCheckedPosition;
 
 // Canonical X-Plane commands for UI buttons (invoked via EnqueueFollowupCommand

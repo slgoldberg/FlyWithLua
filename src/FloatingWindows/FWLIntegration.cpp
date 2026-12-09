@@ -108,153 +108,121 @@ struct SavedBuiltInDocState {
     bool  cursorsEnabled  = true;
 };
 
-std::shared_ptr<FWLDocWindow> s_BuiltInLuiGeeGuide;
-SavedBuiltInDocState          s_ReloadDocSnapshot;
-PendingBuiltInGuideAction     s_PendingBuiltInGuideAction = PendingBuiltInGuideAction::None;
+struct BuiltInGuideSlot {
+    const char* title       = "";
+    const char* mdRel       = "";
+    const char* pdfRel      = "";
+    const char* fallbackMd  = "";
+    std::shared_ptr<FWLDocWindow> window;
+    SavedBuiltInDocState          reloadSnapshot;
+    PendingBuiltInGuideAction     pendingAction = PendingBuiltInGuideAction::None;
+};
 
-std::shared_ptr<FWLDocWindow> EnsureBuiltInLuiGeeGuideCreated() {
+BuiltInGuideSlot s_LuiGeeGuideSlot = {
+    "FlyWithLua LuiGee UX Guide",
+    "Documentation/FlyWithLua_LuiGee_UX_Guide.md",
+    "Documentation/FlyWithLua_LuiGee_UX_Guide.pdf",
+    "# FlyWithLua LuiGee UX Guide\n\n"
+    "> [!WARNING]\n"
+    "> `Documentation/FlyWithLua_LuiGee_UX_Guide.md` was not found inside the FlyWithLua plugin folder.",
+    nullptr,
+    SavedBuiltInDocState{},
+    PendingBuiltInGuideAction::None
+};
+
+BuiltInGuideSlot s_ModernXplmGuideSlot = {
+    "FlyWithLua Modern XPLM API Guide",
+    "Documentation/FlyWithLua_Modern_XPLM_API_Guide.md",
+    "Documentation/FlyWithLua_Modern_XPLM_API_Guide.pdf",
+    "# FlyWithLua Modern XPLM API Guide\n\n"
+    "> [!WARNING]\n"
+    "> `Documentation/FlyWithLua_Modern_XPLM_API_Guide.md` was not found inside the FlyWithLua plugin folder.",
+    nullptr,
+    SavedBuiltInDocState{},
+    PendingBuiltInGuideAction::None
+};
+
+std::shared_ptr<FWLDocWindow> EnsureBuiltInGuideCreated(BuiltInGuideSlot& slot) {
     if (!ImgWindow::sFontAtlas) {
         return nullptr;
     }
-    if (!s_BuiltInLuiGeeGuide) {
+    if (!slot.window) {
         ScopedRestoreImGuiContext ctxGuard;
-        s_BuiltInLuiGeeGuide = std::make_shared<FWLDocWindow>(
-            "FlyWithLua LuiGee UX Guide",
+        slot.window = std::make_shared<FWLDocWindow>(
+            slot.title,
             880,
             720,
             xplm_WindowDecorationSelfDecoratedResizable,
             (flywithlua::imgui_mouse_cursors != 0));
-        s_BuiltInLuiGeeGuide->SetFallbackMarkdown(
-            "# FlyWithLua LuiGee UX Guide\n\n"
-            "> [!WARNING]\n"
-            "> `Documentation/FlyWithLua_LuiGee_UX_Guide.md` was not found inside the FlyWithLua plugin folder.");
-        std::string mdRel  = "Documentation/FlyWithLua_LuiGee_UX_Guide.md";
-        std::string pdfRel = "Documentation/FlyWithLua_LuiGee_UX_Guide.pdf";
-        if (!s_BuiltInLuiGeeGuide->LoadMarkdownFileWithScriptDir(mdRel, flywithlua::pluginMainDir)) {
-            s_BuiltInLuiGeeGuide->LoadMarkdownFile(mdRel);
+        slot.window->SetFallbackMarkdown(slot.fallbackMd);
+        if (!slot.window->LoadMarkdownFileWithScriptDir(slot.mdRel, flywithlua::pluginMainDir)) {
+            slot.window->LoadMarkdownFile(slot.mdRel);
         }
-        s_BuiltInLuiGeeGuide->SetCompanionPdfWithScriptDir(pdfRel, flywithlua::pluginMainDir);
-        s_BuiltInLuiGeeGuide->SetWindowOpacity(0.90f);
+        slot.window->SetCompanionPdfWithScriptDir(slot.pdfRel, flywithlua::pluginMainDir);
+        slot.window->SetWindowOpacity(0.90f);
     }
-    return s_BuiltInLuiGeeGuide;
+    return slot.window;
 }
 
-void ExecuteBuiltInGuideAction(PendingBuiltInGuideAction action) {
+void ExecuteBuiltInGuideAction(BuiltInGuideSlot& slot, PendingBuiltInGuideAction action) {
     if (action == PendingBuiltInGuideAction::Open) {
-        auto wnd = EnsureBuiltInLuiGeeGuideCreated();
+        auto wnd = EnsureBuiltInGuideCreated(slot);
         if (wnd) {
             wnd->SetVisible(true);
             wnd->bringToFront();
             SyncBuiltInDocMenuCheckmarks();
         }
     } else if (action == PendingBuiltInGuideAction::Toggle) {
-        if (!s_BuiltInLuiGeeGuide || !s_BuiltInLuiGeeGuide->isVisible()) {
-            ExecuteBuiltInGuideAction(PendingBuiltInGuideAction::Open);
+        if (!slot.window || !slot.window->isVisible()) {
+            ExecuteBuiltInGuideAction(slot, PendingBuiltInGuideAction::Open);
         } else {
-            s_BuiltInLuiGeeGuide->SetVisible(false);
+            slot.window->SetVisible(false);
             SyncBuiltInDocMenuCheckmarks();
         }
     }
 }
 
-} // namespace
-#endif // defined(IMGUI_DOC_VIEWER_H)
-
-bool IsBuiltInLuiGeeGuideVisible() {
-#if defined(IMGUI_DOC_VIEWER_H)
-    return (s_BuiltInLuiGeeGuide && s_BuiltInLuiGeeGuide->isVisible());
-#else
-    return false;
-#endif
-}
-
-void SyncBuiltInDocMenuCheckmarks() {
-#if defined(IMGUI_DOC_VIEWER_H)
-    if (flywithlua::FlyWithLuaMenuId && flywithlua::LuiGeeGuideCheckedPosition >= 0) {
-        bool vis = IsBuiltInLuiGeeGuideVisible();
-        XPLMCheckMenuItem(
-            flywithlua::FlyWithLuaMenuId,
-            flywithlua::LuiGeeGuideCheckedPosition,
-            vis ? xplm_Menu_Checked : xplm_Menu_Unchecked);
-    }
-#endif
-}
-
-void OpenBuiltInLuiGeeGuide() {
-#if defined(IMGUI_DOC_VIEWER_H)
-    if (IsInsideActiveImGuiFrame()) {
-        s_PendingBuiltInGuideAction = PendingBuiltInGuideAction::Open;
+void SaveBuiltInGuideSnapshot(BuiltInGuideSlot& slot) {
+    slot.reloadSnapshot = SavedBuiltInDocState{};
+    if (!slot.window) {
         return;
     }
-    ExecuteBuiltInGuideAction(PendingBuiltInGuideAction::Open);
-#endif
-}
-
-void ToggleBuiltInLuiGeeGuide() {
-#if defined(IMGUI_DOC_VIEWER_H)
-    if (IsInsideActiveImGuiFrame()) {
-        s_PendingBuiltInGuideAction = PendingBuiltInGuideAction::Toggle;
-        return;
-    }
-    ExecuteBuiltInGuideAction(PendingBuiltInGuideAction::Toggle);
-#endif
-}
-
-void CloseBuiltInDocWindows() {
-#if defined(IMGUI_DOC_VIEWER_H)
-    s_PendingBuiltInGuideAction = PendingBuiltInGuideAction::None;
-    if (s_BuiltInLuiGeeGuide) {
-        s_BuiltInLuiGeeGuide->SetVisible(false);
-        s_BuiltInLuiGeeGuide.reset();
-    }
-    SyncBuiltInDocMenuCheckmarks();
-#endif
-}
-
-void SaveAndCloseBuiltInDocWindowsForReload() {
-#if defined(IMGUI_DOC_VIEWER_H)
-    s_ReloadDocSnapshot = SavedBuiltInDocState{};
-    if (s_BuiltInLuiGeeGuide) {
-        s_ReloadDocSnapshot.valid          = true;
-        s_ReloadDocSnapshot.wasVisible     = s_BuiltInLuiGeeGuide->GetVisible();
-        const auto& st                     = s_BuiltInLuiGeeGuide->GetViewerState();
-        s_ReloadDocSnapshot.zoom           = st.viewport.zoom;
-        s_ReloadDocSnapshot.lastZoom       = st.viewport.last_zoom;
-        s_ReloadDocSnapshot.themeIndex     = st.theme_index;
-        s_ReloadDocSnapshot.transparentHud = st.transparent_hud;
-        s_ReloadDocSnapshot.windowOpacity  = st.window_opacity;
-        s_ReloadDocSnapshot.prevOpacity    = st.prev_window_opacity;
-        s_ReloadDocSnapshot.scrollY        = st.last_scroll_y;
-        s_ReloadDocSnapshot.savedScrollY   = st.saved_scroll_y;
-        s_ReloadDocSnapshot.activeTocIndex = st.active_toc_index;
-        s_ReloadDocSnapshot.cursorsEnabled = st.dynamic_cursors_enabled;
-        if (s_BuiltInLuiGeeGuide->IsInsideSim()) {
-            int l = 0, t = 0, r = 0, b = 0;
-            s_BuiltInLuiGeeGuide->GetWindowGeometry(l, t, r, b);
-            if (r > l && t > b) {
-                s_ReloadDocSnapshot.hasSimRect = true;
-                s_ReloadDocSnapshot.left       = l;
-                s_ReloadDocSnapshot.top        = t;
-                s_ReloadDocSnapshot.right      = r;
-                s_ReloadDocSnapshot.bottom     = b;
-            }
+    slot.reloadSnapshot.valid          = true;
+    slot.reloadSnapshot.wasVisible     = slot.window->GetVisible();
+    const auto& st                     = slot.window->GetViewerState();
+    slot.reloadSnapshot.zoom           = st.viewport.zoom;
+    slot.reloadSnapshot.lastZoom       = st.viewport.last_zoom;
+    slot.reloadSnapshot.themeIndex     = st.theme_index;
+    slot.reloadSnapshot.transparentHud = st.transparent_hud;
+    slot.reloadSnapshot.windowOpacity  = st.window_opacity;
+    slot.reloadSnapshot.prevOpacity    = st.prev_window_opacity;
+    slot.reloadSnapshot.scrollY        = st.last_scroll_y;
+    slot.reloadSnapshot.savedScrollY   = st.saved_scroll_y;
+    slot.reloadSnapshot.activeTocIndex = st.active_toc_index;
+    slot.reloadSnapshot.cursorsEnabled = st.dynamic_cursors_enabled;
+    if (slot.window->IsInsideSim()) {
+        int l = 0, t = 0, r = 0, b = 0;
+        slot.window->GetWindowGeometry(l, t, r, b);
+        if (r > l && t > b) {
+            slot.reloadSnapshot.hasSimRect = true;
+            slot.reloadSnapshot.left       = l;
+            slot.reloadSnapshot.top        = t;
+            slot.reloadSnapshot.right      = r;
+            slot.reloadSnapshot.bottom     = b;
         }
-        CloseBuiltInDocWindows();
     }
-#endif
 }
 
-void RestoreBuiltInDocWindowsAfterReload() {
-#if defined(IMGUI_DOC_VIEWER_H)
-    if (!s_ReloadDocSnapshot.valid) {
+void RestoreBuiltInGuideSnapshot(BuiltInGuideSlot& slot) {
+    if (!slot.reloadSnapshot.valid) {
         return;
     }
-    const SavedBuiltInDocState snap = s_ReloadDocSnapshot;
-    s_ReloadDocSnapshot = SavedBuiltInDocState{};
+    const SavedBuiltInDocState snap = slot.reloadSnapshot;
+    slot.reloadSnapshot = SavedBuiltInDocState{};
     if (!snap.wasVisible) {
         return;
     }
-    auto wnd = EnsureBuiltInLuiGeeGuideCreated();
+    auto wnd = EnsureBuiltInGuideCreated(slot);
     if (!wnd) {
         return;
     }
@@ -274,6 +242,112 @@ void RestoreBuiltInDocWindowsAfterReload() {
         wnd->SetWindowGeometry(snap.left, snap.top, snap.right, snap.bottom);
     }
     wnd->SetVisible(true);
+}
+
+} // namespace
+#endif // defined(IMGUI_DOC_VIEWER_H)
+
+bool IsBuiltInLuiGeeGuideVisible() {
+#if defined(IMGUI_DOC_VIEWER_H)
+    return (s_LuiGeeGuideSlot.window && s_LuiGeeGuideSlot.window->isVisible());
+#else
+    return false;
+#endif
+}
+
+bool IsBuiltInModernXplmGuideVisible() {
+#if defined(IMGUI_DOC_VIEWER_H)
+    return (s_ModernXplmGuideSlot.window && s_ModernXplmGuideSlot.window->isVisible());
+#else
+    return false;
+#endif
+}
+
+void SyncBuiltInDocMenuCheckmarks() {
+#if defined(IMGUI_DOC_VIEWER_H)
+    if (flywithlua::FlyWithLuaMenuId && flywithlua::LuiGeeGuideCheckedPosition >= 0) {
+        bool vis = IsBuiltInLuiGeeGuideVisible();
+        XPLMCheckMenuItem(
+            flywithlua::FlyWithLuaMenuId,
+            flywithlua::LuiGeeGuideCheckedPosition,
+            vis ? xplm_Menu_Checked : xplm_Menu_Unchecked);
+    }
+    if (flywithlua::FlyWithLuaMenuId && flywithlua::ModernXplmGuideCheckedPosition >= 0) {
+        bool vis = IsBuiltInModernXplmGuideVisible();
+        XPLMCheckMenuItem(
+            flywithlua::FlyWithLuaMenuId,
+            flywithlua::ModernXplmGuideCheckedPosition,
+            vis ? xplm_Menu_Checked : xplm_Menu_Unchecked);
+    }
+#endif
+}
+
+void OpenBuiltInLuiGeeGuide() {
+#if defined(IMGUI_DOC_VIEWER_H)
+    if (IsInsideActiveImGuiFrame()) {
+        s_LuiGeeGuideSlot.pendingAction = PendingBuiltInGuideAction::Open;
+        return;
+    }
+    ExecuteBuiltInGuideAction(s_LuiGeeGuideSlot, PendingBuiltInGuideAction::Open);
+#endif
+}
+
+void ToggleBuiltInLuiGeeGuide() {
+#if defined(IMGUI_DOC_VIEWER_H)
+    if (IsInsideActiveImGuiFrame()) {
+        s_LuiGeeGuideSlot.pendingAction = PendingBuiltInGuideAction::Toggle;
+        return;
+    }
+    ExecuteBuiltInGuideAction(s_LuiGeeGuideSlot, PendingBuiltInGuideAction::Toggle);
+#endif
+}
+
+void OpenBuiltInModernXplmGuide() {
+#if defined(IMGUI_DOC_VIEWER_H)
+    if (IsInsideActiveImGuiFrame()) {
+        s_ModernXplmGuideSlot.pendingAction = PendingBuiltInGuideAction::Open;
+        return;
+    }
+    ExecuteBuiltInGuideAction(s_ModernXplmGuideSlot, PendingBuiltInGuideAction::Open);
+#endif
+}
+
+void ToggleBuiltInModernXplmGuide() {
+#if defined(IMGUI_DOC_VIEWER_H)
+    if (IsInsideActiveImGuiFrame()) {
+        s_ModernXplmGuideSlot.pendingAction = PendingBuiltInGuideAction::Toggle;
+        return;
+    }
+    ExecuteBuiltInGuideAction(s_ModernXplmGuideSlot, PendingBuiltInGuideAction::Toggle);
+#endif
+}
+
+void CloseBuiltInDocWindows() {
+#if defined(IMGUI_DOC_VIEWER_H)
+    BuiltInGuideSlot* slots[] = { &s_LuiGeeGuideSlot, &s_ModernXplmGuideSlot };
+    for (BuiltInGuideSlot* slot : slots) {
+        slot->pendingAction = PendingBuiltInGuideAction::None;
+        if (slot->window) {
+            slot->window->SetVisible(false);
+            slot->window.reset();
+        }
+    }
+    SyncBuiltInDocMenuCheckmarks();
+#endif
+}
+
+void SaveAndCloseBuiltInDocWindowsForReload() {
+#if defined(IMGUI_DOC_VIEWER_H)
+    SaveBuiltInGuideSnapshot(s_LuiGeeGuideSlot);
+    SaveBuiltInGuideSnapshot(s_ModernXplmGuideSlot);
+    CloseBuiltInDocWindows();
+#endif
+}
+
+void RestoreBuiltInDocWindowsAfterReload() {
+#if defined(IMGUI_DOC_VIEWER_H)
+    RestoreBuiltInGuideSnapshot(s_LuiGeeGuideSlot);
+    RestoreBuiltInGuideSnapshot(s_ModernXplmGuideSlot);
 #endif
 }
 
@@ -1619,10 +1693,13 @@ void processPendingWindowActions() {
 
 void onFlightLoop() {
 #if defined(IMGUI_DOC_VIEWER_H)
-    if (s_PendingBuiltInGuideAction != PendingBuiltInGuideAction::None) {
-        PendingBuiltInGuideAction action = s_PendingBuiltInGuideAction;
-        s_PendingBuiltInGuideAction = PendingBuiltInGuideAction::None;
-        ExecuteBuiltInGuideAction(action);
+    BuiltInGuideSlot* pendingSlots[] = { &s_LuiGeeGuideSlot, &s_ModernXplmGuideSlot };
+    for (BuiltInGuideSlot* slot : pendingSlots) {
+        if (slot->pendingAction != PendingBuiltInGuideAction::None) {
+            PendingBuiltInGuideAction action = slot->pendingAction;
+            slot->pendingAction = PendingBuiltInGuideAction::None;
+            ExecuteBuiltInGuideAction(*slot, action);
+        }
     }
 #endif
     for (auto it = floatingWindows.begin(); it != floatingWindows.end(); ) {
@@ -1646,8 +1723,11 @@ void onFlightLoop() {
         }
     }
 #if defined(IMGUI_DOC_VIEWER_H)
-    if (s_BuiltInLuiGeeGuide && s_BuiltInLuiGeeGuide->isVisible()) {
-        s_BuiltInLuiGeeGuide->moveFromOrToVR();
+    BuiltInGuideSlot* vrSlots[] = { &s_LuiGeeGuideSlot, &s_ModernXplmGuideSlot };
+    for (BuiltInGuideSlot* slot : vrSlots) {
+        if (slot->window && slot->window->isVisible()) {
+            slot->window->moveFromOrToVR();
+        }
     }
     SyncBuiltInDocMenuCheckmarks();
 #endif

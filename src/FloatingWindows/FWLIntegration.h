@@ -30,8 +30,11 @@ float GetActiveLuaChromeTopRightInset();
 // Built-in native C++ documentation window(s) owned by FlyWithLua itself
 void OpenBuiltInLuiGeeGuide();
 void ToggleBuiltInLuiGeeGuide();
-void CloseBuiltInDocWindows();
 bool IsBuiltInLuiGeeGuideVisible();
+void OpenBuiltInModernXplmGuide();
+void ToggleBuiltInModernXplmGuide();
+bool IsBuiltInModernXplmGuideVisible();
+void CloseBuiltInDocWindows();
 void SyncBuiltInDocMenuCheckmarks();
 void SaveAndCloseBuiltInDocWindowsForReload();
 void RestoreBuiltInDocWindowsAfterReload();
