@@ -309,6 +309,7 @@
 #include "FWLDevConsole.h"
 #include "FWLMacroBrowser.h"
 #include "FWLCustomMenus.h"
+#include "FWLModernXPLM.h"
 
 
 // include OpenAL
@@ -7601,6 +7602,7 @@ void RegisterCoreCFunctionsToLua(lua_State* L)
     lua_pushinteger(L, xplmType_Data);       lua_setglobal(L, "xplmType_Data");
     lua_pushinteger(L, XPLM_NO_PLUGIN_ID);   lua_setglobal(L, "XPLM_NO_PLUGIN_ID");
     RegisterCustomMenuAPI(L, FlyWithLuaMenuItem);
+    RegisterModernXPLMAPI(L);
     lua_register(L, "create_command", LuaCreateCommand);
     lua_register(L, "directory_to_table", Luadirectory_to_table);
     lua_register(L, "peek", Luapeek);
