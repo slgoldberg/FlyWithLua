@@ -308,6 +308,7 @@
 #include "FWLSkunkCrafts.h"
 #include "FWLDevConsole.h"
 #include "FWLMacroBrowser.h"
+#include "FWLCustomMenus.h"
 
 
 // include OpenAL
@@ -7599,6 +7600,7 @@ void RegisterCoreCFunctionsToLua(lua_State* L)
     lua_pushinteger(L, xplmType_IntArray);   lua_setglobal(L, "xplmType_IntArray");
     lua_pushinteger(L, xplmType_Data);       lua_setglobal(L, "xplmType_Data");
     lua_pushinteger(L, XPLM_NO_PLUGIN_ID);   lua_setglobal(L, "XPLM_NO_PLUGIN_ID");
+    RegisterCustomMenuAPI(L, FlyWithLuaMenuItem);
     lua_register(L, "create_command", LuaCreateCommand);
     lua_register(L, "directory_to_table", Luadirectory_to_table);
     lua_register(L, "peek", Luapeek);
@@ -8071,8 +8073,9 @@ void ResetLuaEngine()
     // I think after this call fmod is not getting initalized.
     // fmodint::fmod_uninitialize();
 
-    // Destroy all Lua floating/LuiGee windows and flush their prefs BEFORE closing the old lua_State
-    // (prevents dangling sol2/LUA_REGISTRYINDEX refs from touching the next VM on Reload Scripts).
+    // Destroy all Lua floating/LuiGee windows and script-created XPLM menus BEFORE closing the old lua_State
+    // (prevents dangling sol2/LUA_REGISTRYINDEX refs or XPLMMenus callbacks from touching the next VM on Reload Scripts).
+    DeinitCustomMenus(FWLLua);
     flwnd::deinitFloatingWindowSupport();
 
     // XPLMDataRef lua_alloc_ref = XPLMFindDataRef("sim/operation/prefs/misc/has_lua_alloc");
@@ -9138,6 +9141,7 @@ PLUGIN_API void XPluginStop(void)
 
 PLUGIN_API void XPluginDisable(void)
 {
+    DeinitCustomMenus(FWLLua);
     flwnd::deinitFloatingWindowSupport();
 
     // run through the exit script
