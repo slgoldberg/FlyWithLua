@@ -1,0 +1,190 @@
+# FlyWithLua Modern XPLM SDK API Guide
+
+**FlyWithLua 2.8.26+ -- Powered by XPLMDyn (XPLM 200 through XPLM 440+)**  
+*Developer Reference for Hardened DataRef Accessors, Reload-Safe Custom Menus, Plugin Queries, Live Weather, and Multi-Device FMS Flight Plans*
+
+> **December 2026**  
+> **Authors:** Steven L. Goldberg (`@slgoldberg`) and the FlyWithLua Team  
+> **Compatibility:** Single universal binary across **X-Plane 11.20+ (`XPLM 301`)** and **X-Plane 12.0 - 12.4.4+ (`XPLM 400 - 440+`)**
+
+---
+
+## 1. Overview & Single-Binary Compatibility
+
+FlyWithLua **v2.8.26+** hardens Carsten's classic `XPLMDataAccess` wrappers and adds direct, reload-safe Lua bindings for modern X-Plane SDK entrypoints -- eliminating the need for fragile LuaJIT `ffi` C declarations and raw pointer management for common tasks like custom `Plugins` menus, byte/string DataRefs, DataRef introspection, live METAR/weather queries, and XP12 FMS flight plans.
+
+All `XPLM 400 - 440+` APIs are resolved dynamically at runtime via **`XPLMDyn`** (`XPLMFindSymbol()`) with zero load-time import-table coupling and version-matched `structSize` handling:
+- **On X-Plane 12:** Every supported `XPLM 400 / 410 / 420 / 440` function activates automatically (including version-extended fields on XP 12.1.4+ and XP 12.4.4+).
+- **On X-Plane 11:** The exact same `FlyWithLua.xpl` loads cleanly; calling an XP12-only function gracefully returns `nil` (or `false` / no-op) instead of failing to load or crashing.
+
+### Runtime Capability Queries
+- **`xp_ver, xplm_ver, host_id = XPLMGetVersions()`** -- Returns numeric X-Plane version (e.g. `11550`, `12441`), XPLM SDK version (e.g. `301`, `400`, `410`, `420`, `440`), and host application ID (`1` = X-Plane).
+- **`available = XPLMHasSymbol(symbol_name)`** -- Returns `true` if the named XPLM C symbol exists in the running X-Plane host (via `XPLMFindSymbol`).
+
+```lua
+local xp_ver, xplm_ver = XPLMGetVersions()
+if xplm_ver >= 400 and XPLMHasSymbol("XPLMGetMETARForAirport") then
+    logMsg("KLAS METAR: " .. (XPLMGetMETARForAirport("KLAS") or "N/A"))
+end
+```
+
+---
+
+## 2. Hardened `XPLMDataAccess` APIs (Classic + XPLM 400)
+
+### Safety & Array Improvements in v2.8.26+
+All classic `XPLMGetData*` and `XPLMSetData*` wrappers have been hardened while preserving 100% backwards compatibility with existing Lua scripts:
+- **Null-Handle & Type Guards:** Every getter and setter validates non-null `XPLMDataRef` handles and checks `XPLMGetDataRefTypes(ref)` before reading (and `XPLMCanWriteDataRef(ref)` before writing), returning `0` / `{}` / no-op on mismatched or read-only DataRefs instead of invoking missing callbacks on third-party plugins.
+- **No More 100-Element Limit:** `XPLMGetDatavi`, `XPLMGetDatavf`, `XPLMSetDatavi`, and `XPLMSetDatavf` now use dynamic buffers (up to 1,048,576 elements) instead of the legacy 100-element cap.
+- **Bounds Clamping & True Element Counts:** Negative offsets/counts are rejected cleanly, slices are clamped to the DataRef's real array size, and `XPLMGetDatavi`/`XPLMGetDatavf` only populate the actual number of elements returned by X-Plane (no silent zero-padding past array bounds).
+- **1-Argument Array Length Query:** Calling `XPLMGetDatavi(ref)` or `XPLMGetDatavf(ref)` with a single argument returns the array's total element count (`integer`).
+
+> [!NOTE]
+> **Table Indexing Compatibility:** `XPLMGetDatavi(ref, start, count)` and `XPLMGetDatavf(ref, start, count)` retain FlyWithLua's original `t[start + i]` table keys (0-based when `start == 0`) so existing scripts continue working unchanged.
+
+### Complete `XPLMDataAccess` Function Reference
+
+| Function | Tier | Returns / Behavior |
+| :--- | :--- | :--- |
+| `XPLMFindDataRef(name)` | XPLM 200 | `ref` (lightuserdata) or `nil` (no longer truncated at 256 bytes). |
+| `XPLMGetDataRefTypes(ref)` | XPLM 200 | Bitmask of `xplmType_*` constants (`0` if null). |
+| `XPLMCanWriteDataRef(ref)` | XPLM 200 | `bool` (`false` if read-only or `nil`). |
+| `XPLMIsDataRefGood(ref)` | XPLM 200 | `bool` (`true` if valid and not orphaned). |
+| `XPLMGetDatai(ref)` / `f` / `d` | XPLM 200 | Scalar `number` (`0` on type mismatch). |
+| `XPLMSetDatai(ref, val)` / `f` / `d` | XPLM 200 | Writes scalar if writable & type-matched; syncs `dataref()` vars. |
+| `XPLMGetDatavi(ref [, start, count])` | XPLM 200 | Total length (`int`) with 1 arg; table `{ [start+i] = val }` with 3 args. |
+| `XPLMGetDatavf(ref [, start, count])` | XPLM 200 | Total length (`int`) with 1 arg; table `{ [start+i] = val }` with 3 args. |
+| `XPLMSetDatavi(ref, tbl, start, count)` | XPLM 200 | Writes clamped integer slice from `tbl[start + i]`. |
+| `XPLMSetDatavf(ref, tbl, start, count)` | XPLM 200 | Writes clamped float slice from `tbl[start + i]`. |
+| `XPLMGetDatab(ref [, offset, max [, raw]])` | XPLM 200 | Reads byte/string DataRef -> `str, bytes_read`. Pass `max = 0` to query capacity; pass `raw = true` (or 2-arg `XPLMGetDatab(ref, true)`) to preserve embedded NUL bytes. |
+| `XPLMSetDatab(ref, str [, offset [, count]])` | XPLM 200 | Writes string/bytes to a `xplmType_Data` DataRef. At `offset = 0` without explicit `count`, appends a NUL terminator so shorter strings cleanly overwrite longer ones. |
+| `XPLMCountDataRefs()` | XPLM 400 | Total registered DataRefs (`int`), or `nil` on XP11. |
+| `XPLMGetDataRefsByIndex(offset, count)` | XPLM 400 | 1-based Lua array of `XPLMDataRef` handles, or `nil` on XP11. |
+| `XPLMGetDataRefInfo(ref)` | XPLM 400 | Table `{ name, type, writable, owner }`, or `nil` on XP11 / invalid ref. |
+
+### Global DataRef Type Constants
+`xplmType_Unknown` (`0`), `xplmType_Int` (`1`), `xplmType_Float` (`2`), `xplmType_Double` (`4`), `xplmType_FloatArray` (`8`), `xplmType_IntArray` (`16`), `xplmType_Data` (`32`).
+
+```lua
+local acf_icao_ref = XPLMFindDataRef("sim/aircraft/view/acf_ICAO")
+if acf_icao_ref then
+    local icao = XPLMGetDatab(acf_icao_ref)
+    local info = XPLMGetDataRefInfo(acf_icao_ref) -- XP12+
+    if info then
+        logMsg(string.format("%s = '%s' (writable=%s, owner=%d)",
+            info.name, icao, tostring(info.writable), info.owner))
+    end
+end
+```
+
+---
+
+## 3. Reload-Safe Custom X-Plane Menus (`XPLMMenus`)
+
+Scripts can now create their own submenus directly under X-Plane's **Plugins** menu (or top-level menu bar, plus nested submenus) using standard XPLM menu calls -- with **zero raw C pointers** and **automatic teardown** on `Reload all Lua script files` and plugin disable.
+
+### Safety Guarantees
+- **Automatic Reload Cleanup:** Before FlyWithLua closes the Lua VM on script reload or plugin disable, all script-created submenus are destroyed leaf-before-parent, all script-added root items under `Plugins` are removed in descending index order, and all callback/item references are cleanly released.
+- **Built-In Menu Protection:** FlyWithLua's own `Plugins > FlyWithLua` entry (index `0`) is strictly protected -- scripts cannot rename, disable, remove, clear, or hijack it.
+- **Arbitrary Lua Refs & Closures:** `handler` may be a Lua function `function(menu_ref, item_ref)`, a global function name, or a Lua code snippet. `menu_ref` and `item_ref` may be any Lua value (table, string, number, boolean). DataRefs are synchronized automatically around every menu click.
+
+### Function & Constant Reference
+- **Constants:** `xplm_Menu_NoCheck` (`0`), `xplm_Menu_Unchecked` (`1`), `xplm_Menu_Checked` (`2`).
+- `menu = XPLMFindPluginsMenu()` / `XPLMFindAircraftMenu()` *(Note: X-Plane returns `nil` for `XPLMFindAircraftMenu()` on global plugins like FlyWithLua.)*
+- `menu = XPLMCreateMenu(name [, parent_menu [, parent_item_idx [, handler [, menu_ref]]]])`
+- `idx = XPLMAppendMenuItem(menu, item_name [, item_ref])`
+- `idx = XPLMAppendMenuItemWithCommand(menu, item_name, cmd_ref_or_path_str)` -- Accepts either an `XPLMCommandRef` handle from `XPLMFindCommand()` **or** a command path string directly!
+- `XPLMAppendMenuSeparator(menu)` *(script-created menus only)*
+- `XPLMSetMenuItemName(menu, idx, new_name)`
+- `XPLMCheckMenuItem(menu, idx, check_state_or_bool)` -- Accepts `0/1/2` (`xplm_Menu_*`) or boolean `true` (`Checked`) / `false` (`Unchecked`).
+- `state = XPLMCheckMenuItemState(menu, idx)`
+- `XPLMEnableMenuItem(menu, idx, enabled_bool_or_int)`
+- `XPLMRemoveMenuItem(menu, idx)`
+- `XPLMClearAllMenuItems(menu)` / `XPLMDestroyMenu(menu)`
+
+```lua
+local plugins = XPLMFindPluginsMenu()
+local slot    = XPLMAppendMenuItem(plugins, "My Cockpit Utility")
+local menu    = XPLMCreateMenu("My Cockpit Utility", plugins, slot, function(mref, iref)
+    if iref == "toggle_auto" then
+        local cur = XPLMCheckMenuItemState(mref.menu, mref.auto_idx)
+        XPLMCheckMenuItem(mref.menu, mref.auto_idx, cur ~= xplm_Menu_Checked)
+    end
+end)
+
+-- Pass state via menu_ref or closure upvalues:
+local auto_idx = XPLMAppendMenuItem(menu, "Auto-Sync Enabled", "toggle_auto")
+XPLMCheckMenuItem(menu, auto_idx, true)
+XPLMAppendMenuSeparator(menu)
+XPLMAppendMenuItemWithCommand(menu, "Reload FlyWithLua Scripts", "FlyWithLua/debugging/reload_scripts")
+```
+
+---
+
+## 4. Plugin Introspection (`XPLMPlugin`, XPLM 200)
+
+Stateless, read-only queries for detecting sibling X-Plane plugins without FFI:
+- `count = XPLMCountPlugins()`
+- `plugin_id = XPLMGetNthPlugin(index_0_based)` (`XPLM_NO_PLUGIN_ID` = `-1` if out of range)
+- `plugin_id = XPLMFindPluginBySignature(signature)` (`-1` if not loaded)
+- `enabled = XPLMIsPluginEnabled(plugin_id) -> bool`
+- `name, file_path, signature, description = XPLMGetPluginInfo(plugin_id)` (`nil` if `plugin_id < 0`)
+- Global constant: `XPLM_NO_PLUGIN_ID` (`-1`).
+
+```lua
+local abc_id = XPLMFindPluginBySignature("net.slgoldberg.a-better-camera")
+if abc_id ~= XPLM_NO_PLUGIN_ID and XPLMIsPluginEnabled(abc_id) then
+    local name, _, sig = XPLMGetPluginInfo(abc_id)
+    logMsg("Detected active plugin: " .. name .. " (" .. sig .. ")")
+end
+```
+
+---
+
+## 5. Live Weather & METAR (`XPLMWeather`, XPLM 400 / 420 / 440)
+
+Dynamically resolved via `XPLMDyn` with automatic `structSize` matching for XP 12.0 (`400`), XP 12.1.4+ (`420`), and XP 12.4.4+ (`440`):
+- **`metar = XPLMGetMETARForAirport(icao)`** -- Returns the current airport METAR string (empty string if unavailable; `nil` on XP11).
+- **`wx = XPLMGetWeatherAtLocation(lat, lon, alt_m)`** -- Returns a Lua table of live weather at `(lat, lon, alt_m)` (or `nil` on XP11 / no weather data):
+  - **XPLM 400+ scalars:** `temperature_alt`, `dewpoint_alt`, `pressure_alt`, `precip_rate_alt`, `wind_dir_alt`, `wind_spd_alt`, `turbulence_alt`, `wave_height`, `wave_length`, `wave_dir`, `wave_speed`, `visibility`, `precip_rate`, `thermal_climb`, `pressure_sl`.
+  - **XPLM 400+ arrays (1-based):**
+    - `wind_layers[1..13]` -- each `{ alt_msl, speed, direction, gust_speed, shear, turbulence }`
+    - `cloud_layers[1..3]` -- each `{ cloud_type, coverage, alt_top, alt_base }`
+  - **XPLM 420+ (XP 12.1.4+):** `temp_layers[1..13]`, `dewp_layers[1..13]`, `troposphere_alt`, `troposphere_temp`, `age`, `radius_nm`, `max_altitude_msl_ft`.
+  - **XPLM 440+ (XP 12.4.4+):** `snow_coverage_pct`.
+- **Constants:** `XPLM_NUM_WIND_LAYERS` (`13`), `XPLM_NUM_CLOUD_LAYERS` (`3`), `XPLM_NUM_TEMPERATURE_LAYERS` (`13`), `XPLM_WIND_UNDEFINED_LAYER` (`-1`), `XPLM_TEMP_UNDEFINED_LAYER` (`-274`).
+
+```lua
+local wx = XPLMGetWeatherAtLocation(LATITUDE, LONGITUDE, ELEVATION)
+if wx then
+    logMsg(string.format("OAT: %.1f C | Wind: %.0f deg @ %.1f m/s | QNH: %.1f hPa",
+        wx.temperature_alt, wx.wind_dir_alt, wx.wind_spd_alt, wx.pressure_sl))
+end
+```
+
+---
+
+## 6. Multi-Device FMS Flight Plans (`XPLMNavigation`, XPLM 410)
+
+All 13 XP12 multi-device FMS flight-plan functions are dynamically resolved via `XPLMDyn` (returning `nil` / `false` / no-op on XP11 or XP 12.0):
+- **Flight Plan Constants:** `xplm_Fpl_Pilot_Primary` (`0`), `xplm_Fpl_CoPilot_Primary` (`1`), `xplm_Fpl_Pilot_Approach` (`2`), `xplm_Fpl_CoPilot_Approach` (`3`), `xplm_Fpl_Pilot_Temporary` (`4`), `xplm_Fpl_CoPilot_Temporary` (`5`).
+- **Queries:**
+  - `count = XPLMCountFMSFlightPlanEntries(fpl)`
+  - `idx = XPLMGetDisplayedFMSFlightPlanEntry(fpl)` / `XPLMGetDestinationFMSFlightPlanEntry(fpl)`
+  - `nav_type, id_str, nav_ref, alt_ft, lat, lon = XPLMGetFMSFlightPlanEntryInfo(fpl, idx)`
+- **Edits & Direct-To:**
+  - `XPLMSetDisplayedFMSFlightPlanEntry(fpl, idx)` / `XPLMSetDestinationFMSFlightPlanEntry(fpl, idx)` / `XPLMSetDirectToFMSFlightPlanEntry(fpl, idx)`
+  - `XPLMSetFMSFlightPlanEntryInfo(fpl, idx, nav_ref, alt_ft)`
+  - `XPLMSetFMSFlightPlanEntryLatLon(fpl, idx, lat, lon, alt_ft)`
+  - `XPLMSetFMSFlightPlanEntryLatLonWithId(fpl, idx, lat, lon, alt_ft, id_str)`
+  - `XPLMClearFMSFlightPlanEntry(fpl, idx)`
+- **Load / Save `.fms` Strings:**
+  - `ok = XPLMLoadFMSFlightPlan(device_idx, fms_string)`
+  - `fms_string = XPLMSaveFMSFlightPlan(device_idx)`
+
+---
+
+## 7. Utilities (`XPLM 440`) & Reload Safety
+
+- **`status = XPLMGetProLicenseStatus()`** -- Returns `xplm_ProLicense_Unknown` (`0`), `xplm_ProLicense_NotLicensed` (`1`), or `xplm_ProLicense_Licensed` (`2`) (dynamically resolved via `XPLMDyn`; returns `xplm_ProLicense_Unknown` on older X-Plane builds).
+- **AI Aircraft / FFI Reload Hardening:** On `Reload Scripts` and plugin disable, FlyWithLua defensively calls `XPLMReleasePlanes()` before `lua_close()` so any third-party script that called `XPLMAcquirePlanes()` via LuaJIT FFI cannot leave a dangling C callback pointing into a closed Lua VM.

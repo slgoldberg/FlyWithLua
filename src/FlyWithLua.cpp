@@ -8080,6 +8080,13 @@ void ResetLuaEngine()
     DeinitCustomMenus(FWLLua);
     flwnd::deinitFloatingWindowSupport();
 
+    // Release any AI/TCAS aircraft ownership (or pending XPLMAcquirePlanes waiter callback) acquired by
+    // Lua FFI scripts BEFORE closing the LuaJIT state, so X-Plane cannot later invoke a dead FFI trampoline.
+    if (hadInitializedLuaState)
+    {
+        XPLMReleasePlanes();
+    }
+
     // XPLMDataRef lua_alloc_ref = XPLMFindDataRef("sim/operation/prefs/misc/has_lua_alloc");
     lua_close(FWLLua);
 
@@ -9156,6 +9163,10 @@ PLUGIN_API void XPluginDisable(void)
     }
 
     // close Lua
+    if (gLuaStateInitialized)
+    {
+        XPLMReleasePlanes();
+    }
     LuaIsRunning = false;
     gLuaStateInitialized = false;
     gReloadNeedsNextFlightLoop = false;
