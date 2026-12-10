@@ -1,10 +1,10 @@
 #include "FWLModernXPLM.h"
 #include "FlyWithLua.h"
 
-#include "ImgWindow/contrib/XPLMDyn/xplm_dyn_data_access.h"
-#include "ImgWindow/contrib/XPLMDyn/xplm_dyn_navigation.h"
-#include "ImgWindow/contrib/XPLMDyn/xplm_dyn_utilities.h"
-#include "ImgWindow/contrib/XPLMDyn/xplm_dyn_weather.h"
+#include "ImgWindow/contrib/DynaXPLM/dyna_XPLMDataAccess.h"
+#include "ImgWindow/contrib/DynaXPLM/dyna_XPLMNavigation.h"
+#include "ImgWindow/contrib/DynaXPLM/dyna_XPLMUtilities.h"
+#include "ImgWindow/contrib/DynaXPLM/dyna_XPLMWeather.h"
 
 #include <cstring>
 #include <string>
@@ -37,21 +37,21 @@ int LuaXPLMGetVersions(lua_State* L) {
 }
 
 // ---------------------------------------------------------------------------
-// XPLMDataAccess (XPLM 400 -- Dynamic via XPLMDyn)
+// XPLMDataAccess (XPLM 400 -- Dynamic via DynaXPLM)
 // ---------------------------------------------------------------------------
 
 int LuaXPLMCountDataRefs(lua_State* L) {
-    if (!XPLMDyn::Has_XPLMCountDataRefs()) {
+    if (!dyna::Has_XPLMCountDataRefs()) {
         lua_pushnil(L);
         return 1;
     }
-    lua_pushinteger(L, XPLMDyn::XPLMCountDataRefs());
+    lua_pushinteger(L, dyna::XPLMCountDataRefs());
     return 1;
 }
 
 // XPLMGetDataRefsByIndex(offset, count) -> 1-based table of XPLMDataRef lightuserdata (or nil on XP11)
 int LuaXPLMGetDataRefsByIndex(lua_State* L) {
-    if (!XPLMDyn::Has_XPLMGetDataRefsByIndex() || !XPLMDyn::Has_XPLMCountDataRefs()) {
+    if (!dyna::Has_XPLMGetDataRefsByIndex() || !dyna::Has_XPLMCountDataRefs()) {
         lua_pushnil(L);
         return 1;
     }
@@ -69,7 +69,7 @@ int LuaXPLMGetDataRefsByIndex(lua_State* L) {
         return 0;
     }
 
-    const int total = XPLMDyn::XPLMCountDataRefs();
+    const int total = dyna::XPLMCountDataRefs();
     if (count == 0 || total <= 0 || offset >= total) {
         lua_createtable(L, 0, 0);
         return 1;
@@ -80,7 +80,7 @@ int LuaXPLMGetDataRefsByIndex(lua_State* L) {
     if (toRead > avail) toRead = avail;
 
     std::vector<XPLMDataRef> refs(static_cast<size_t>(toRead), nullptr);
-    XPLMDyn::XPLMGetDataRefsByIndex(offset, toRead, refs.data());
+    dyna::XPLMGetDataRefsByIndex(offset, toRead, refs.data());
 
     lua_createtable(L, toRead, 0);
     for (int i = 0; i < toRead; ++i) {
@@ -96,7 +96,7 @@ int LuaXPLMGetDataRefsByIndex(lua_State* L) {
 
 // XPLMGetDataRefInfo(ref) -> { name=str, type=int, writable=bool, owner=int } (or nil on XP11 / invalid)
 int LuaXPLMGetDataRefInfo(lua_State* L) {
-    if (!XPLMDyn::Has_XPLMGetDataRefInfo()) {
+    if (!dyna::Has_XPLMGetDataRefInfo()) {
         lua_pushnil(L);
         return 1;
     }
@@ -115,8 +115,8 @@ int LuaXPLMGetDataRefInfo(lua_State* L) {
         return 1;
     }
 
-    XPLMDyn::XPLMDataRefInfo_t info;
-    if (!XPLMDyn::GetDataRefInfoSafe(ref, &info)) {
+    dyna::XPLMDataRefInfo_t info;
+    if (!dyna::GetDataRefInfoSafe(ref, &info)) {
         lua_pushnil(L);
         return 1;
     }
@@ -134,25 +134,25 @@ int LuaXPLMGetDataRefInfo(lua_State* L) {
 }
 
 // ---------------------------------------------------------------------------
-// XPLMWeather (XPLM 400 / 420 / 440 -- Dynamic & Version-Safe via XPLMDyn)
+// XPLMWeather (XPLM 400 / 420 / 440 -- Dynamic & Version-Safe via DynaXPLM)
 // ---------------------------------------------------------------------------
 
 int LuaXPLMGetMETARForAirport(lua_State* L) {
-    if (!XPLMDyn::Has_XPLMGetMETARForAirport()) {
+    if (!dyna::Has_XPLMGetMETARForAirport()) {
         lua_pushnil(L);
         return 1;
     }
     const char* airportId = luaL_checkstring(L, 1);
-    XPLMDyn::XPLMFixedString150_t metar;
+    dyna::XPLMFixedString150_t metar;
     std::memset(&metar, 0, sizeof(metar));
-    XPLMDyn::XPLMGetMETARForAirport(airportId, &metar);
+    dyna::XPLMGetMETARForAirport(airportId, &metar);
     metar.buffer[sizeof(metar.buffer) - 1] = '\0';
     lua_pushstring(L, metar.buffer);
     return 1;
 }
 
 int LuaXPLMGetWeatherAtLocation(lua_State* L) {
-    if (!XPLMDyn::Has_XPLMGetWeatherAtLocation()) {
+    if (!dyna::Has_XPLMGetWeatherAtLocation()) {
         lua_pushnil(L);
         return 1;
     }
@@ -166,9 +166,9 @@ int LuaXPLMGetWeatherAtLocation(lua_State* L) {
     const double lon  = lua_tonumber(L, 2);
     const double altM = lua_tonumber(L, 3);
 
-    XPLMDyn::XPLMWeatherInfo_t_440 wx;
-    XPLMDyn::InitWeatherInfo(&wx);
-    if (XPLMDyn::XPLMGetWeatherAtLocation(lat, lon, altM, &wx) == 0) {
+    dyna::XPLMWeatherInfo_t_440 wx;
+    dyna::InitWeatherInfo(&wx);
+    if (dyna::XPLMGetWeatherAtLocation(lat, lon, altM, &wx) == 0) {
         lua_pushnil(L);
         return 1;
     }
@@ -200,8 +200,8 @@ int LuaXPLMGetWeatherAtLocation(lua_State* L) {
     setNum("pressure_sl",      wx.pressure_sl);
 
     // wind_layers (1-based array of 13 layers)
-    lua_createtable(L, XPLMDyn::kNumWindLayers, 0);
-    for (int i = 0; i < XPLMDyn::kNumWindLayers; ++i) {
+    lua_createtable(L, dyna::kNumWindLayers, 0);
+    for (int i = 0; i < dyna::kNumWindLayers; ++i) {
         const auto& w = wx.wind_layers[i];
         lua_createtable(L, 0, 6);
         setNum("alt_msl",    w.alt_msl);
@@ -215,8 +215,8 @@ int LuaXPLMGetWeatherAtLocation(lua_State* L) {
     lua_setfield(L, -2, "wind_layers");
 
     // cloud_layers (1-based array of 3 layers)
-    lua_createtable(L, XPLMDyn::kNumCloudLayers, 0);
-    for (int i = 0; i < XPLMDyn::kNumCloudLayers; ++i) {
+    lua_createtable(L, dyna::kNumCloudLayers, 0);
+    for (int i = 0; i < dyna::kNumCloudLayers; ++i) {
         const auto& c = wx.cloud_layers[i];
         lua_createtable(L, 0, 4);
         setNum("cloud_type", c.cloud_type);
@@ -227,16 +227,16 @@ int LuaXPLMGetWeatherAtLocation(lua_State* L) {
     }
     lua_setfield(L, -2, "cloud_layers");
 
-    if (XPLMDyn::Has420()) {
-        lua_createtable(L, XPLMDyn::kNumTemperatureLayers, 0);
-        for (int i = 0; i < XPLMDyn::kNumTemperatureLayers; ++i) {
+    if (dyna::Has420()) {
+        lua_createtable(L, dyna::kNumTemperatureLayers, 0);
+        for (int i = 0; i < dyna::kNumTemperatureLayers; ++i) {
             lua_pushnumber(L, wx.temp_layers[i]);
             lua_rawseti(L, -2, i + 1);
         }
         lua_setfield(L, -2, "temp_layers");
 
-        lua_createtable(L, XPLMDyn::kNumTemperatureLayers, 0);
-        for (int i = 0; i < XPLMDyn::kNumTemperatureLayers; ++i) {
+        lua_createtable(L, dyna::kNumTemperatureLayers, 0);
+        for (int i = 0; i < dyna::kNumTemperatureLayers; ++i) {
             lua_pushnumber(L, wx.dewp_layers[i]);
             lua_rawseti(L, -2, i + 1);
         }
@@ -249,7 +249,7 @@ int LuaXPLMGetWeatherAtLocation(lua_State* L) {
         setNum("max_altitude_msl_ft", wx.max_altitude_msl_ft);
     }
 
-    if (XPLMDyn::Has440()) {
+    if (dyna::Has440()) {
         setNum("snow_coverage_pct", wx.snow_coverage_pct);
     }
 
@@ -257,11 +257,11 @@ int LuaXPLMGetWeatherAtLocation(lua_State* L) {
 }
 
 // ---------------------------------------------------------------------------
-// XPLMNavigation -- Multi-Device FMS Flight Plans (XPLM 410 via XPLMDyn)
+// XPLMNavigation -- Multi-Device FMS Flight Plans (XPLM 410 via DynaXPLM)
 // ---------------------------------------------------------------------------
 
 int LuaXPLMCountFMSFlightPlanEntries(lua_State* L) {
-    if (!XPLMDyn::Has_XPLMCountFMSFlightPlanEntries()) {
+    if (!dyna::Has_XPLMCountFMSFlightPlanEntries()) {
         lua_pushnil(L);
         return 1;
     }
@@ -270,12 +270,12 @@ int LuaXPLMCountFMSFlightPlanEntries(lua_State* L) {
         LuaIsRunning = false;
         return 0;
     }
-    lua_pushinteger(L, XPLMDyn::XPLMCountFMSFlightPlanEntries(static_cast<XPLMDyn::XPLMNavFlightPlan>(lua_tointeger(L, 1))));
+    lua_pushinteger(L, dyna::XPLMCountFMSFlightPlanEntries(static_cast<dyna::XPLMNavFlightPlan>(lua_tointeger(L, 1))));
     return 1;
 }
 
 int LuaXPLMGetDisplayedFMSFlightPlanEntry(lua_State* L) {
-    if (!XPLMDyn::Has_XPLMGetDisplayedFMSFlightPlanEntry()) {
+    if (!dyna::Has_XPLMGetDisplayedFMSFlightPlanEntry()) {
         lua_pushnil(L);
         return 1;
     }
@@ -284,12 +284,12 @@ int LuaXPLMGetDisplayedFMSFlightPlanEntry(lua_State* L) {
         LuaIsRunning = false;
         return 0;
     }
-    lua_pushinteger(L, XPLMDyn::XPLMGetDisplayedFMSFlightPlanEntry(static_cast<XPLMDyn::XPLMNavFlightPlan>(lua_tointeger(L, 1))));
+    lua_pushinteger(L, dyna::XPLMGetDisplayedFMSFlightPlanEntry(static_cast<dyna::XPLMNavFlightPlan>(lua_tointeger(L, 1))));
     return 1;
 }
 
 int LuaXPLMGetDestinationFMSFlightPlanEntry(lua_State* L) {
-    if (!XPLMDyn::Has_XPLMGetDestinationFMSFlightPlanEntry()) {
+    if (!dyna::Has_XPLMGetDestinationFMSFlightPlanEntry()) {
         lua_pushnil(L);
         return 1;
     }
@@ -298,51 +298,51 @@ int LuaXPLMGetDestinationFMSFlightPlanEntry(lua_State* L) {
         LuaIsRunning = false;
         return 0;
     }
-    lua_pushinteger(L, XPLMDyn::XPLMGetDestinationFMSFlightPlanEntry(static_cast<XPLMDyn::XPLMNavFlightPlan>(lua_tointeger(L, 1))));
+    lua_pushinteger(L, dyna::XPLMGetDestinationFMSFlightPlanEntry(static_cast<dyna::XPLMNavFlightPlan>(lua_tointeger(L, 1))));
     return 1;
 }
 
 int LuaXPLMSetDisplayedFMSFlightPlanEntry(lua_State* L) {
-    if (!XPLMDyn::Has_XPLMSetDisplayedFMSFlightPlanEntry()) return 0;
+    if (!dyna::Has_XPLMSetDisplayedFMSFlightPlanEntry()) return 0;
     if (!(lua_isnumber(L, 1) && lua_isnumber(L, 2))) {
         logMsg(logToDevCon, "FlyWithLua Error: Wrong arguments to function XPLMSetDisplayedFMSFlightPlanEntry.");
         LuaIsRunning = false;
         return 0;
     }
-    XPLMDyn::XPLMSetDisplayedFMSFlightPlanEntry(
-        static_cast<XPLMDyn::XPLMNavFlightPlan>(lua_tointeger(L, 1)),
+    dyna::XPLMSetDisplayedFMSFlightPlanEntry(
+        static_cast<dyna::XPLMNavFlightPlan>(lua_tointeger(L, 1)),
         static_cast<int>(lua_tointeger(L, 2)));
     return 0;
 }
 
 int LuaXPLMSetDestinationFMSFlightPlanEntry(lua_State* L) {
-    if (!XPLMDyn::Has_XPLMSetDestinationFMSFlightPlanEntry()) return 0;
+    if (!dyna::Has_XPLMSetDestinationFMSFlightPlanEntry()) return 0;
     if (!(lua_isnumber(L, 1) && lua_isnumber(L, 2))) {
         logMsg(logToDevCon, "FlyWithLua Error: Wrong arguments to function XPLMSetDestinationFMSFlightPlanEntry.");
         LuaIsRunning = false;
         return 0;
     }
-    XPLMDyn::XPLMSetDestinationFMSFlightPlanEntry(
-        static_cast<XPLMDyn::XPLMNavFlightPlan>(lua_tointeger(L, 1)),
+    dyna::XPLMSetDestinationFMSFlightPlanEntry(
+        static_cast<dyna::XPLMNavFlightPlan>(lua_tointeger(L, 1)),
         static_cast<int>(lua_tointeger(L, 2)));
     return 0;
 }
 
 int LuaXPLMSetDirectToFMSFlightPlanEntry(lua_State* L) {
-    if (!XPLMDyn::Has_XPLMSetDirectToFMSFlightPlanEntry()) return 0;
+    if (!dyna::Has_XPLMSetDirectToFMSFlightPlanEntry()) return 0;
     if (!(lua_isnumber(L, 1) && lua_isnumber(L, 2))) {
         logMsg(logToDevCon, "FlyWithLua Error: Wrong arguments to function XPLMSetDirectToFMSFlightPlanEntry.");
         LuaIsRunning = false;
         return 0;
     }
-    XPLMDyn::XPLMSetDirectToFMSFlightPlanEntry(
-        static_cast<XPLMDyn::XPLMNavFlightPlan>(lua_tointeger(L, 1)),
+    dyna::XPLMSetDirectToFMSFlightPlanEntry(
+        static_cast<dyna::XPLMNavFlightPlan>(lua_tointeger(L, 1)),
         static_cast<int>(lua_tointeger(L, 2)));
     return 0;
 }
 
 int LuaXPLMGetFMSFlightPlanEntryInfo(lua_State* L) {
-    if (!XPLMDyn::Has_XPLMGetFMSFlightPlanEntryInfo()) {
+    if (!dyna::Has_XPLMGetFMSFlightPlanEntryInfo()) {
         lua_pushnil(L);
         return 1;
     }
@@ -358,8 +358,8 @@ int LuaXPLMGetFMSFlightPlanEntryInfo(lua_State* L) {
     float outLat = 0.0f;
     float outLon = 0.0f;
 
-    XPLMDyn::XPLMGetFMSFlightPlanEntryInfo(
-        static_cast<XPLMDyn::XPLMNavFlightPlan>(lua_tointeger(L, 1)),
+    dyna::XPLMGetFMSFlightPlanEntryInfo(
+        static_cast<dyna::XPLMNavFlightPlan>(lua_tointeger(L, 1)),
         static_cast<int>(lua_tointeger(L, 2)),
         &outType, outID, &outRef, &outAlt, &outLat, &outLon);
     outID[sizeof(outID) - 1] = '\0';
@@ -374,14 +374,14 @@ int LuaXPLMGetFMSFlightPlanEntryInfo(lua_State* L) {
 }
 
 int LuaXPLMSetFMSFlightPlanEntryInfo(lua_State* L) {
-    if (!XPLMDyn::Has_XPLMSetFMSFlightPlanEntryInfo()) return 0;
+    if (!dyna::Has_XPLMSetFMSFlightPlanEntryInfo()) return 0;
     if (!(lua_isnumber(L, 1) && lua_isnumber(L, 2) && lua_isnumber(L, 3) && lua_isnumber(L, 4))) {
         logMsg(logToDevCon, "FlyWithLua Error: Wrong arguments to function XPLMSetFMSFlightPlanEntryInfo.");
         LuaIsRunning = false;
         return 0;
     }
-    XPLMDyn::XPLMSetFMSFlightPlanEntryInfo(
-        static_cast<XPLMDyn::XPLMNavFlightPlan>(lua_tointeger(L, 1)),
+    dyna::XPLMSetFMSFlightPlanEntryInfo(
+        static_cast<dyna::XPLMNavFlightPlan>(lua_tointeger(L, 1)),
         static_cast<int>(lua_tointeger(L, 2)),
         static_cast<XPLMNavRef>(lua_tointeger(L, 3)),
         static_cast<int>(lua_tointeger(L, 4)));
@@ -389,14 +389,14 @@ int LuaXPLMSetFMSFlightPlanEntryInfo(lua_State* L) {
 }
 
 int LuaXPLMSetFMSFlightPlanEntryLatLon(lua_State* L) {
-    if (!XPLMDyn::Has_XPLMSetFMSFlightPlanEntryLatLon()) return 0;
+    if (!dyna::Has_XPLMSetFMSFlightPlanEntryLatLon()) return 0;
     if (!(lua_isnumber(L, 1) && lua_isnumber(L, 2) && lua_isnumber(L, 3) && lua_isnumber(L, 4) && lua_isnumber(L, 5))) {
         logMsg(logToDevCon, "FlyWithLua Error: Wrong arguments to function XPLMSetFMSFlightPlanEntryLatLon.");
         LuaIsRunning = false;
         return 0;
     }
-    XPLMDyn::XPLMSetFMSFlightPlanEntryLatLon(
-        static_cast<XPLMDyn::XPLMNavFlightPlan>(lua_tointeger(L, 1)),
+    dyna::XPLMSetFMSFlightPlanEntryLatLon(
+        static_cast<dyna::XPLMNavFlightPlan>(lua_tointeger(L, 1)),
         static_cast<int>(lua_tointeger(L, 2)),
         static_cast<float>(lua_tonumber(L, 3)),
         static_cast<float>(lua_tonumber(L, 4)),
@@ -405,7 +405,7 @@ int LuaXPLMSetFMSFlightPlanEntryLatLon(lua_State* L) {
 }
 
 int LuaXPLMSetFMSFlightPlanEntryLatLonWithId(lua_State* L) {
-    if (!XPLMDyn::Has_XPLMSetFMSFlightPlanEntryLatLonWithId()) return 0;
+    if (!dyna::Has_XPLMSetFMSFlightPlanEntryLatLonWithId()) return 0;
     if (!(lua_isnumber(L, 1) && lua_isnumber(L, 2) && lua_isnumber(L, 3) && lua_isnumber(L, 4) &&
           lua_isnumber(L, 5) && lua_isstring(L, 6))) {
         logMsg(logToDevCon, "FlyWithLua Error: Wrong arguments to function XPLMSetFMSFlightPlanEntryLatLonWithId.");
@@ -414,8 +414,8 @@ int LuaXPLMSetFMSFlightPlanEntryLatLonWithId(lua_State* L) {
     }
     size_t idLen = 0;
     const char* idStr = lua_tolstring(L, 6, &idLen);
-    XPLMDyn::XPLMSetFMSFlightPlanEntryLatLonWithId(
-        static_cast<XPLMDyn::XPLMNavFlightPlan>(lua_tointeger(L, 1)),
+    dyna::XPLMSetFMSFlightPlanEntryLatLonWithId(
+        static_cast<dyna::XPLMNavFlightPlan>(lua_tointeger(L, 1)),
         static_cast<int>(lua_tointeger(L, 2)),
         static_cast<float>(lua_tonumber(L, 3)),
         static_cast<float>(lua_tonumber(L, 4)),
@@ -426,20 +426,20 @@ int LuaXPLMSetFMSFlightPlanEntryLatLonWithId(lua_State* L) {
 }
 
 int LuaXPLMClearFMSFlightPlanEntry(lua_State* L) {
-    if (!XPLMDyn::Has_XPLMClearFMSFlightPlanEntry()) return 0;
+    if (!dyna::Has_XPLMClearFMSFlightPlanEntry()) return 0;
     if (!(lua_isnumber(L, 1) && lua_isnumber(L, 2))) {
         logMsg(logToDevCon, "FlyWithLua Error: Wrong arguments to function XPLMClearFMSFlightPlanEntry.");
         LuaIsRunning = false;
         return 0;
     }
-    XPLMDyn::XPLMClearFMSFlightPlanEntry(
-        static_cast<XPLMDyn::XPLMNavFlightPlan>(lua_tointeger(L, 1)),
+    dyna::XPLMClearFMSFlightPlanEntry(
+        static_cast<dyna::XPLMNavFlightPlan>(lua_tointeger(L, 1)),
         static_cast<int>(lua_tointeger(L, 2)));
     return 0;
 }
 
 int LuaXPLMLoadFMSFlightPlan(lua_State* L) {
-    if (!XPLMDyn::Has_XPLMLoadFMSFlightPlan()) {
+    if (!dyna::Has_XPLMLoadFMSFlightPlan()) {
         lua_pushboolean(L, 0);
         return 1;
     }
@@ -450,7 +450,7 @@ int LuaXPLMLoadFMSFlightPlan(lua_State* L) {
     }
     size_t bufLen = 0;
     const char* buf = lua_tolstring(L, 2, &bufLen);
-    XPLMDyn::XPLMLoadFMSFlightPlan(
+    dyna::XPLMLoadFMSFlightPlan(
         static_cast<int>(lua_tointeger(L, 1)),
         buf ? buf : "",
         static_cast<unsigned int>(bufLen));
@@ -459,7 +459,7 @@ int LuaXPLMLoadFMSFlightPlan(lua_State* L) {
 }
 
 int LuaXPLMSaveFMSFlightPlan(lua_State* L) {
-    if (!XPLMDyn::Has_XPLMSaveFMSFlightPlan()) {
+    if (!dyna::Has_XPLMSaveFMSFlightPlan()) {
         lua_pushnil(L);
         return 1;
     }
@@ -469,24 +469,24 @@ int LuaXPLMSaveFMSFlightPlan(lua_State* L) {
         return 0;
     }
     const int device = static_cast<int>(lua_tointeger(L, 1));
-    const unsigned int needed = XPLMDyn::XPLMSaveFMSFlightPlan(device, nullptr, 0u);
+    const unsigned int needed = dyna::XPLMSaveFMSFlightPlan(device, nullptr, 0u);
     if (needed == 0u) {
         lua_pushlstring(L, "", 0);
         return 1;
     }
     std::vector<char> buf(static_cast<size_t>(needed) + 1u, '\0');
-    const unsigned int written = XPLMDyn::XPLMSaveFMSFlightPlan(device, buf.data(), needed);
+    const unsigned int written = dyna::XPLMSaveFMSFlightPlan(device, buf.data(), needed);
     const size_t outLen = (written > 0u && written <= needed) ? static_cast<size_t>(written) : 0u;
     lua_pushlstring(L, buf.data(), outLen);
     return 1;
 }
 
 // ---------------------------------------------------------------------------
-// XPLMUtilities (XPLM 440 via XPLMDyn)
+// XPLMUtilities (XPLM 440 via DynaXPLM)
 // ---------------------------------------------------------------------------
 
 int LuaXPLMGetProLicenseStatus(lua_State* L) {
-    lua_pushinteger(L, static_cast<lua_Integer>(XPLMDyn::XPLMGetProLicenseStatus()));
+    lua_pushinteger(L, static_cast<lua_Integer>(dyna::XPLMGetProLicenseStatus()));
     return 1;
 }
 
@@ -505,11 +505,11 @@ void RegisterModernXPLMAPI(lua_State* L) {
     // XPLMWeather (XPLM 400 / 420 / 440)
     lua_register(L, "XPLMGetMETARForAirport",               LuaXPLMGetMETARForAirport);
     lua_register(L, "XPLMGetWeatherAtLocation",             LuaXPLMGetWeatherAtLocation);
-    lua_pushinteger(L, XPLMDyn::kNumWindLayers);            lua_setglobal(L, "XPLM_NUM_WIND_LAYERS");
-    lua_pushinteger(L, XPLMDyn::kNumCloudLayers);           lua_setglobal(L, "XPLM_NUM_CLOUD_LAYERS");
-    lua_pushinteger(L, XPLMDyn::kNumTemperatureLayers);     lua_setglobal(L, "XPLM_NUM_TEMPERATURE_LAYERS");
-    lua_pushinteger(L, XPLMDyn::kWindUndefinedLayer);       lua_setglobal(L, "XPLM_WIND_UNDEFINED_LAYER");
-    lua_pushinteger(L, XPLMDyn::kTempUndefinedLayer);       lua_setglobal(L, "XPLM_TEMP_UNDEFINED_LAYER");
+    lua_pushinteger(L, dyna::kNumWindLayers);            lua_setglobal(L, "XPLM_NUM_WIND_LAYERS");
+    lua_pushinteger(L, dyna::kNumCloudLayers);           lua_setglobal(L, "XPLM_NUM_CLOUD_LAYERS");
+    lua_pushinteger(L, dyna::kNumTemperatureLayers);     lua_setglobal(L, "XPLM_NUM_TEMPERATURE_LAYERS");
+    lua_pushinteger(L, dyna::kWindUndefinedLayer);       lua_setglobal(L, "XPLM_WIND_UNDEFINED_LAYER");
+    lua_pushinteger(L, dyna::kTempUndefinedLayer);       lua_setglobal(L, "XPLM_TEMP_UNDEFINED_LAYER");
 
     // XPLMNavigation -- Multi-Device FMS Flight Plans (XPLM 410)
     lua_register(L, "XPLMCountFMSFlightPlanEntries",        LuaXPLMCountFMSFlightPlanEntries);
@@ -525,18 +525,18 @@ void RegisterModernXPLMAPI(lua_State* L) {
     lua_register(L, "XPLMClearFMSFlightPlanEntry",          LuaXPLMClearFMSFlightPlanEntry);
     lua_register(L, "XPLMLoadFMSFlightPlan",                LuaXPLMLoadFMSFlightPlan);
     lua_register(L, "XPLMSaveFMSFlightPlan",                LuaXPLMSaveFMSFlightPlan);
-    lua_pushinteger(L, XPLMDyn::xplm_Fpl_Pilot_Primary);    lua_setglobal(L, "xplm_Fpl_Pilot_Primary");
-    lua_pushinteger(L, XPLMDyn::xplm_Fpl_CoPilot_Primary);  lua_setglobal(L, "xplm_Fpl_CoPilot_Primary");
-    lua_pushinteger(L, XPLMDyn::xplm_Fpl_Pilot_Approach);   lua_setglobal(L, "xplm_Fpl_Pilot_Approach");
-    lua_pushinteger(L, XPLMDyn::xplm_Fpl_CoPilot_Approach); lua_setglobal(L, "xplm_Fpl_CoPilot_Approach");
-    lua_pushinteger(L, XPLMDyn::xplm_Fpl_Pilot_Temporary);  lua_setglobal(L, "xplm_Fpl_Pilot_Temporary");
-    lua_pushinteger(L, XPLMDyn::xplm_Fpl_CoPilot_Temporary);lua_setglobal(L, "xplm_Fpl_CoPilot_Temporary");
+    lua_pushinteger(L, dyna::xplm_Fpl_Pilot_Primary);    lua_setglobal(L, "xplm_Fpl_Pilot_Primary");
+    lua_pushinteger(L, dyna::xplm_Fpl_CoPilot_Primary);  lua_setglobal(L, "xplm_Fpl_CoPilot_Primary");
+    lua_pushinteger(L, dyna::xplm_Fpl_Pilot_Approach);   lua_setglobal(L, "xplm_Fpl_Pilot_Approach");
+    lua_pushinteger(L, dyna::xplm_Fpl_CoPilot_Approach); lua_setglobal(L, "xplm_Fpl_CoPilot_Approach");
+    lua_pushinteger(L, dyna::xplm_Fpl_Pilot_Temporary);  lua_setglobal(L, "xplm_Fpl_Pilot_Temporary");
+    lua_pushinteger(L, dyna::xplm_Fpl_CoPilot_Temporary);lua_setglobal(L, "xplm_Fpl_CoPilot_Temporary");
 
     // XPLMUtilities (XPLM 440)
     lua_register(L, "XPLMGetProLicenseStatus",              LuaXPLMGetProLicenseStatus);
-    lua_pushinteger(L, XPLMDyn::xplm_ProLicense_Unknown);     lua_setglobal(L, "xplm_ProLicense_Unknown");
-    lua_pushinteger(L, XPLMDyn::xplm_ProLicense_NotLicensed); lua_setglobal(L, "xplm_ProLicense_NotLicensed");
-    lua_pushinteger(L, XPLMDyn::xplm_ProLicense_Licensed);    lua_setglobal(L, "xplm_ProLicense_Licensed");
+    lua_pushinteger(L, dyna::xplm_ProLicense_Unknown);     lua_setglobal(L, "xplm_ProLicense_Unknown");
+    lua_pushinteger(L, dyna::xplm_ProLicense_NotLicensed); lua_setglobal(L, "xplm_ProLicense_NotLicensed");
+    lua_pushinteger(L, dyna::xplm_ProLicense_Licensed);    lua_setglobal(L, "xplm_ProLicense_Licensed");
 }
 
 } // namespace flywithlua

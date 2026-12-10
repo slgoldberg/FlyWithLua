@@ -1,6 +1,6 @@
 # FlyWithLua Modern XPLM SDK API Guide
 
-**FlyWithLua 2.8.26+ -- Powered by XPLMDyn (XPLM 200 through XPLM 440+)**  
+**FlyWithLua 2.8.26+ -- Powered by DynaXPLM (XPLM 200 through XPLM 440+)**  
 *Developer Reference for Hardened DataRef Accessors, Reload-Safe Custom Menus, Plugin Queries, Live Weather, and Multi-Device FMS Flight Plans*
 
 > **December 2026**  
@@ -13,7 +13,7 @@
 
 FlyWithLua **v2.8.26+** hardens Carsten's classic `XPLMDataAccess` wrappers and adds direct, reload-safe Lua bindings for modern X-Plane SDK entrypoints -- eliminating the need for fragile LuaJIT `ffi` C declarations and raw pointer management for common tasks like custom `Plugins` menus, byte/string DataRefs, DataRef introspection, live METAR/weather queries, and XP12 FMS flight plans.
 
-All `XPLM 400 - 440+` APIs are resolved dynamically at runtime via **`XPLMDyn`** (`XPLMFindSymbol()`) with zero load-time import-table coupling and version-matched `structSize` handling:
+All `XPLM 400 - 440+` APIs are resolved dynamically at runtime via **`DynaXPLM`** (`XPLMFindSymbol()`) with zero load-time import-table coupling and version-matched `structSize` handling:
 - **On X-Plane 12:** Every supported `XPLM 400 / 410 / 420 / 440` function activates automatically (including version-extended fields on XP 12.1.4+ and XP 12.4.4+).
 - **On X-Plane 11:** The exact same `FlyWithLua.xpl` loads cleanly; calling an XP12-only function gracefully returns `nil` (or `false` / no-op) instead of failing to load or crashing.
 
@@ -143,7 +143,7 @@ end
 
 ## 5. Live Weather & METAR (`XPLMWeather`, XPLM 400 / 420 / 440)
 
-Dynamically resolved via `XPLMDyn` with automatic `structSize` matching for XP 12.0 (`400`), XP 12.1.4+ (`420`), and XP 12.4.4+ (`440`):
+Dynamically resolved via `DynaXPLM` with automatic `structSize` matching for XP 12.0 (`400`), XP 12.1.4+ (`420`), and XP 12.4.4+ (`440`):
 - **`metar = XPLMGetMETARForAirport(icao)`** -- Returns the current airport METAR string (empty string if unavailable; `nil` on XP11).
 - **`wx = XPLMGetWeatherAtLocation(lat, lon, alt_m)`** -- Returns a Lua table of live weather at `(lat, lon, alt_m)` (or `nil` on XP11 / no weather data):
   - **XPLM 400+ scalars:** `temperature_alt`, `dewpoint_alt`, `pressure_alt`, `precip_rate_alt`, `wind_dir_alt`, `wind_spd_alt`, `turbulence_alt`, `wave_height`, `wave_length`, `wave_dir`, `wave_speed`, `visibility`, `precip_rate`, `thermal_climb`, `pressure_sl`.
@@ -166,7 +166,7 @@ end
 
 ## 6. Multi-Device FMS Flight Plans (`XPLMNavigation`, XPLM 410)
 
-All 13 XP12 multi-device FMS flight-plan functions are dynamically resolved via `XPLMDyn` (returning `nil` / `false` / no-op on XP11 or XP 12.0):
+All 13 XP12 multi-device FMS flight-plan functions are dynamically resolved via `DynaXPLM` (returning `nil` / `false` / no-op on XP11 or XP 12.0):
 - **Flight Plan Constants:** `xplm_Fpl_Pilot_Primary` (`0`), `xplm_Fpl_CoPilot_Primary` (`1`), `xplm_Fpl_Pilot_Approach` (`2`), `xplm_Fpl_CoPilot_Approach` (`3`), `xplm_Fpl_Pilot_Temporary` (`4`), `xplm_Fpl_CoPilot_Temporary` (`5`).
 - **Queries:**
   - `count = XPLMCountFMSFlightPlanEntries(fpl)`
@@ -186,5 +186,5 @@ All 13 XP12 multi-device FMS flight-plan functions are dynamically resolved via 
 
 ## 7. Utilities (`XPLM 440`) & Reload Safety
 
-- **`status = XPLMGetProLicenseStatus()`** -- Returns `xplm_ProLicense_Unknown` (`0`), `xplm_ProLicense_NotLicensed` (`1`), or `xplm_ProLicense_Licensed` (`2`) (dynamically resolved via `XPLMDyn`; returns `xplm_ProLicense_Unknown` on older X-Plane builds).
+- **`status = XPLMGetProLicenseStatus()`** -- Returns `xplm_ProLicense_Unknown` (`0`), `xplm_ProLicense_NotLicensed` (`1`), or `xplm_ProLicense_Licensed` (`2`) (dynamically resolved via `DynaXPLM`; returns `xplm_ProLicense_Unknown` on older X-Plane builds).
 - **AI Aircraft / FFI Reload Hardening:** On `Reload Scripts` and plugin disable, FlyWithLua defensively calls `XPLMReleasePlanes()` before `lua_close()` so any third-party script that called `XPLMAcquirePlanes()` via LuaJIT FFI cannot leave a dangling C callback pointing into a closed Lua VM.

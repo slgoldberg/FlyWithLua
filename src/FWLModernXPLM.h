@@ -5,7 +5,7 @@
 
 namespace flywithlua {
 
-// Registers dynamic XPLM 400-440+ Lua wrappers powered by ImgWindow/contrib/XPLMDyn:
+// Registers dynamic XPLM 400-440+ Lua wrappers powered by ImgWindow/contrib/DynaXPLM:
 //   - Runtime helpers: XPLMHasSymbol, XPLMGetVersions
 //   - XPLMDataAccess (400): XPLMCountDataRefs, XPLMGetDataRefsByIndex, XPLMGetDataRefInfo
 //   - XPLMWeather (400/420/440): XPLMGetMETARForAirport, XPLMGetWeatherAtLocation + constants
