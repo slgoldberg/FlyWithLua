@@ -96,8 +96,8 @@ Scripts can now create their own submenus directly under X-Plane's **Plugins** m
 - `idx = XPLMAppendMenuItemWithCommand(menu, item_name, cmd_ref_or_path_str)` -- Accepts either an `XPLMCommandRef` handle from `XPLMFindCommand()` **or** a command path string directly!
 - `XPLMAppendMenuSeparator(menu)` *(script-created menus only)*
 - `XPLMSetMenuItemName(menu, idx, new_name)`
-- `XPLMCheckMenuItem(menu, idx, check_state_or_bool)` -- Accepts `0/1/2` (`xplm_Menu_*`) or boolean `true` (`Checked`) / `false` (`Unchecked`).
-- `state = XPLMCheckMenuItemState(menu, idx)`
+- `XPLMCheckMenuItem(menu, idx, check_state_or_bool)` -- Sets the check state: `0` (`xplm_Menu_NoCheck`, no checkmark slot), `1` (`xplm_Menu_Unchecked`, unchecked), or `2` (`xplm_Menu_Checked`, checked); also accepts boolean `true` (`2` / checked) or `false` (`1` / unchecked).
+- `state = XPLMCheckMenuItemState(menu, idx)` -- Returns an integer matching `XPLMMenuCheck`: `0` (`xplm_Menu_NoCheck`), `1` (`xplm_Menu_Unchecked`), or `2` (`xplm_Menu_Checked`).
 - `XPLMEnableMenuItem(menu, idx, enabled_bool_or_int)`
 - `XPLMRemoveMenuItem(menu, idx)`
 - `XPLMClearAllMenuItems(menu)` / `XPLMDestroyMenu(menu)`

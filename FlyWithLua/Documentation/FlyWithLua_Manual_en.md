@@ -3679,7 +3679,8 @@ Scripts can create and manage native X-Plane menus inside the `Plugins` menu, th
 - `idx = XPLMAppendMenuItemWithCommand(menu_id, item_name, cmd_ref_or_name)`
 - `XPLMAppendMenuSeparator(menu_id)`
 - `XPLMSetMenuItemName(menu_id, index, new_name [, deprecated])`
-- `XPLMCheckMenuItem(menu_id, index, check_state)` and `state = XPLMCheckMenuItemState(menu_id, index)` -- using global constants `xplm_Menu_NoCheck` (0), `xplm_Menu_Unchecked` (1), and `xplm_Menu_Checked` (2).
+- `XPLMCheckMenuItem(menu_id, index, check_state_or_bool)` -- Sets the check state: `0` (`xplm_Menu_NoCheck`, no check), `1` (`xplm_Menu_Unchecked`, unchecked), or `2` (`xplm_Menu_Checked`, checked); also accepts boolean `true` (`2` / checked) or `false` (`1` / unchecked).
+- `state = XPLMCheckMenuItemState(menu_id, index)` -- Returns the integer `XPLMMenuCheck` state: `0` (`xplm_Menu_NoCheck`), `1` (`xplm_Menu_Unchecked`), or `2` (`xplm_Menu_Checked`).
 - `XPLMEnableMenuItem(menu_id, index, enabled)`
 - `XPLMRemoveMenuItem(menu_id, index)` and `XPLMClearAllMenuItems(menu_id)`
 
