@@ -118,6 +118,18 @@ struct BuiltInGuideSlot {
     PendingBuiltInGuideAction     pendingAction = PendingBuiltInGuideAction::None;
 };
 
+BuiltInGuideSlot s_ReferenceManualSlot = {
+    "FlyWithLua NG+ Reference Manual",
+    "Documentation/FlyWithLua_Manual_en.md",
+    "Documentation/FlyWithLua_Manual_en.pdf",
+    "# FlyWithLua NG+ Reference Manual\n\n"
+    "> [!WARNING]\n"
+    "> `Documentation/FlyWithLua_Manual_en.md` was not found inside the FlyWithLua plugin folder.",
+    nullptr,
+    SavedBuiltInDocState{},
+    PendingBuiltInGuideAction::None
+};
+
 BuiltInGuideSlot s_LuiGeeGuideSlot = {
     "FlyWithLua LuiGee UX Guide",
     "Documentation/FlyWithLua_LuiGee_UX_Guide.md",
@@ -247,6 +259,14 @@ void RestoreBuiltInGuideSnapshot(BuiltInGuideSlot& slot) {
 } // namespace
 #endif // defined(IMGUI_DOC_VIEWER_H)
 
+bool IsBuiltInReferenceManualVisible() {
+#if defined(IMGUI_DOC_VIEWER_H)
+    return (s_ReferenceManualSlot.window && s_ReferenceManualSlot.window->isVisible());
+#else
+    return false;
+#endif
+}
+
 bool IsBuiltInLuiGeeGuideVisible() {
 #if defined(IMGUI_DOC_VIEWER_H)
     return (s_LuiGeeGuideSlot.window && s_LuiGeeGuideSlot.window->isVisible());
@@ -265,6 +285,13 @@ bool IsBuiltInModernXplmGuideVisible() {
 
 void SyncBuiltInDocMenuCheckmarks() {
 #if defined(IMGUI_DOC_VIEWER_H)
+    if (flywithlua::FlyWithLuaMenuId && flywithlua::ReferenceManualCheckedPosition >= 0) {
+        bool vis = IsBuiltInReferenceManualVisible();
+        XPLMCheckMenuItem(
+            flywithlua::FlyWithLuaMenuId,
+            flywithlua::ReferenceManualCheckedPosition,
+            vis ? xplm_Menu_Checked : xplm_Menu_Unchecked);
+    }
     if (flywithlua::FlyWithLuaMenuId && flywithlua::LuiGeeGuideCheckedPosition >= 0) {
         bool vis = IsBuiltInLuiGeeGuideVisible();
         XPLMCheckMenuItem(
@@ -279,6 +306,26 @@ void SyncBuiltInDocMenuCheckmarks() {
             flywithlua::ModernXplmGuideCheckedPosition,
             vis ? xplm_Menu_Checked : xplm_Menu_Unchecked);
     }
+#endif
+}
+
+void OpenBuiltInReferenceManual() {
+#if defined(IMGUI_DOC_VIEWER_H)
+    if (IsInsideActiveImGuiFrame()) {
+        s_ReferenceManualSlot.pendingAction = PendingBuiltInGuideAction::Open;
+        return;
+    }
+    ExecuteBuiltInGuideAction(s_ReferenceManualSlot, PendingBuiltInGuideAction::Open);
+#endif
+}
+
+void ToggleBuiltInReferenceManual() {
+#if defined(IMGUI_DOC_VIEWER_H)
+    if (IsInsideActiveImGuiFrame()) {
+        s_ReferenceManualSlot.pendingAction = PendingBuiltInGuideAction::Toggle;
+        return;
+    }
+    ExecuteBuiltInGuideAction(s_ReferenceManualSlot, PendingBuiltInGuideAction::Toggle);
 #endif
 }
 
@@ -324,7 +371,7 @@ void ToggleBuiltInModernXplmGuide() {
 
 void CloseBuiltInDocWindows() {
 #if defined(IMGUI_DOC_VIEWER_H)
-    BuiltInGuideSlot* slots[] = { &s_LuiGeeGuideSlot, &s_ModernXplmGuideSlot };
+    BuiltInGuideSlot* slots[] = { &s_ReferenceManualSlot, &s_LuiGeeGuideSlot, &s_ModernXplmGuideSlot };
     for (BuiltInGuideSlot* slot : slots) {
         slot->pendingAction = PendingBuiltInGuideAction::None;
         if (slot->window) {
@@ -338,6 +385,7 @@ void CloseBuiltInDocWindows() {
 
 void SaveAndCloseBuiltInDocWindowsForReload() {
 #if defined(IMGUI_DOC_VIEWER_H)
+    SaveBuiltInGuideSnapshot(s_ReferenceManualSlot);
     SaveBuiltInGuideSnapshot(s_LuiGeeGuideSlot);
     SaveBuiltInGuideSnapshot(s_ModernXplmGuideSlot);
     CloseBuiltInDocWindows();
@@ -346,6 +394,7 @@ void SaveAndCloseBuiltInDocWindowsForReload() {
 
 void RestoreBuiltInDocWindowsAfterReload() {
 #if defined(IMGUI_DOC_VIEWER_H)
+    RestoreBuiltInGuideSnapshot(s_ReferenceManualSlot);
     RestoreBuiltInGuideSnapshot(s_LuiGeeGuideSlot);
     RestoreBuiltInGuideSnapshot(s_ModernXplmGuideSlot);
 #endif
@@ -1693,7 +1742,7 @@ void processPendingWindowActions() {
 
 void onFlightLoop() {
 #if defined(IMGUI_DOC_VIEWER_H)
-    BuiltInGuideSlot* pendingSlots[] = { &s_LuiGeeGuideSlot, &s_ModernXplmGuideSlot };
+    BuiltInGuideSlot* pendingSlots[] = { &s_ReferenceManualSlot, &s_LuiGeeGuideSlot, &s_ModernXplmGuideSlot };
     for (BuiltInGuideSlot* slot : pendingSlots) {
         if (slot->pendingAction != PendingBuiltInGuideAction::None) {
             PendingBuiltInGuideAction action = slot->pendingAction;
@@ -1723,7 +1772,7 @@ void onFlightLoop() {
         }
     }
 #if defined(IMGUI_DOC_VIEWER_H)
-    BuiltInGuideSlot* vrSlots[] = { &s_LuiGeeGuideSlot, &s_ModernXplmGuideSlot };
+    BuiltInGuideSlot* vrSlots[] = { &s_ReferenceManualSlot, &s_LuiGeeGuideSlot, &s_ModernXplmGuideSlot };
     for (BuiltInGuideSlot* slot : vrSlots) {
         if (slot->window && slot->window->isVisible()) {
             slot->window->moveFromOrToVR();

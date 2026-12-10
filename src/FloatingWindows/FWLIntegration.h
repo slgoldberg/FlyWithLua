@@ -28,6 +28,9 @@ void RegisterManagedFloatingWindow(const std::shared_ptr<FloatingWindow>& wnd);
 float GetActiveLuaChromeTopRightInset();
 
 // Built-in native C++ documentation window(s) owned by FlyWithLua itself
+void OpenBuiltInReferenceManual();
+void ToggleBuiltInReferenceManual();
+bool IsBuiltInReferenceManualVisible();
 void OpenBuiltInLuiGeeGuide();
 void ToggleBuiltInLuiGeeGuide();
 bool IsBuiltInLuiGeeGuideVisible();
