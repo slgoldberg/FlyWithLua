@@ -12,8 +12,10 @@
 **Authors:** Carsten Lynker & William R. Good *(with contributions from Steven L. Goldberg and the FlyWithLua community)*
 
 **Companion Guides Included in `FlyWithLua/Documentation/Guides/`:**
-- [FlyWithLua Modern XPLM API Guide](../Guides/FlyWithLua_Modern_XPLM_API_Guide.pdf) *(also live in-sim via `Plugins -> FlyWithLua -> Modern XPLM API Guide`)*
-- [FlyWithLua LuiGee UX Guide](../Guides/FlyWithLua_LuiGee_UX_Guide.pdf) *(also live in-sim via `Plugins -> FlyWithLua -> LuiGee UX Guide`)*
+- [FlyWithLua Modern XPLM API Guide](../Guides/FlyWithLua_Modern_XPLM_API_Guide.pdf)  
+  *(also live in-sim: `Plugins > FlyWithLua > Modern XPLM API Guide`)*
+- [FlyWithLua LuiGee UX Guide](../Guides/FlyWithLua_LuiGee_UX_Guide.pdf)  
+  *(also live in-sim: `Plugins > FlyWithLua > LuiGee UX Guide`)*
 - [FlyWithLua Dear ImGui Font Guide](../Guides/FlyWithLua_Dear_ImGui_Font_Guide.pdf)
 - [FlyWithLua Script Subfolders & SkunkCrafts Guide](../Guides/FlyWithLua_Script_Subfolders_and_Skunkcrafts_Guide.pdf)
 
@@ -79,7 +81,7 @@ I prefer the last way, so you find the folder `Scripts (disabled)` filled with e
 ---
 
 ### 1.4 How to interact with Lua
-Starting with version 2.8.24, FlyWithLua includes a built-in **Developer Console** (`Plugins -> FlyWithLua -> Developer Console`, or command `FlyWithLua/dev_console/toggle`) with an interactive `lua>` prompt at the bottom of the window. Simply open the Developer Console, click the `lua>` input box, and type any Lua statement (no special prefix needed). Try the following code:
+Starting with version 2.8.24, FlyWithLua includes a built-in **Developer Console** (`Plugins > FlyWithLua > Developer Console`, or command `FlyWithLua/dev_console/toggle`) with an interactive `lua>` prompt at the bottom of the window. Simply open the Developer Console, click the `lua>` input box, and type any Lua statement (no special prefix needed). Try the following code:
 <!-- vspace-ui: 8 -->
 ```lua
 print(2+3)
@@ -3302,14 +3304,14 @@ text = ""
 ```
 <!-- vspace-ui: 8 -->
 ### 19.12 LuiGee Managed Windows and Extended Widgets
-Starting with versions 2.8.21-2.8.25, FlyWithLua also includes the optional **LuiGee** managed window API (`create_luigee_window()`) and extended cockpit widget suite (rotary knobs, toggle switches, icon buttons, timed tooltips, Markdown rendering, and turnkey document viewers). All LuiGee windowing and widget features are documented separately in [Documentation/Guides/FlyWithLua_LuiGee_UX_Guide.pdf](../Guides/FlyWithLua_LuiGee_UX_Guide.pdf) and can also be browsed live inside X-Plane via `Plugins -> FlyWithLua -> LuiGee UX Guide`.
+Starting with versions 2.8.21-2.8.25, FlyWithLua also includes the optional **LuiGee** managed window API (`create_luigee_window()`) and extended cockpit widget suite (rotary knobs, toggle switches, icon buttons, timed tooltips, Markdown rendering, and turnkey document viewers). All LuiGee windowing and widget features are documented separately in [Documentation/Guides/FlyWithLua_LuiGee_UX_Guide.pdf](../Guides/FlyWithLua_LuiGee_UX_Guide.pdf) and can also be browsed live inside X-Plane via `Plugins > FlyWithLua > LuiGee UX Guide`.
 
 <!-- pagebreak -->
 
 ## 20. Modern XPLM SDK APIs (v2.8.26+)
 Starting with version 2.8.26, FlyWithLua adds reload-safe custom X-Plane menus (`XPLMMenus`), stateless plugin queries (`XPLMPlugin`), and modern X-Plane 12 SDK wrappers (**XPSDK 4.0-4.4+** / `XPLM 400-440+`; see the `SDK_VERSION` table in Section 2.1) covering DataRef enumeration/introspection, weather queries, multi-device FMS flight plans (also listed in Section 8.2), and Pro license status.
 
-All `XPLM 400--440+` APIs are resolved dynamically at runtime via `DynaXPLM` (`XPLMFindSymbol()`), with zero load-time import dependencies on X-Plane 12 symbols. The same plugin binary loads cleanly on X-Plane 11 and older X-Plane 12 versions, returning `nil`, `false`, or performing a safe no-op whenever a newer symbol is absent. For full examples and return-table field references, see [Documentation/Guides/FlyWithLua_Modern_XPLM_API_Guide.pdf](../Guides/FlyWithLua_Modern_XPLM_API_Guide.pdf) or open `Plugins -> FlyWithLua -> Modern XPLM API Guide` directly inside X-Plane.
+All `XPLM 400--440+` APIs are resolved dynamically at runtime via `DynaXPLM` (`XPLMFindSymbol()`), with zero load-time import dependencies on X-Plane 12 symbols. The same plugin binary loads cleanly on X-Plane 11 and older X-Plane 12 versions, returning `nil`, `false`, or performing a safe no-op whenever a newer symbol is absent. For full examples and return-table field references, see [Documentation/Guides/FlyWithLua_Modern_XPLM_API_Guide.pdf](../Guides/FlyWithLua_Modern_XPLM_API_Guide.pdf) or open `Plugins > FlyWithLua > Modern XPLM API Guide` directly inside X-Plane.
 
 ### 20.1 Runtime Capability and Version Checks
 
@@ -3390,7 +3392,7 @@ Returns `xplm_ProLicense_Unknown` (0), `xplm_ProLicense_NotLicensed` (1), or `xp
 ## 21. Debugging
 
 ### 21.1 Built-In Developer Console and Macros Browser (v2.8.24+)
-Starting with version 2.8.24, FlyWithLua ships with a native **Developer Console** (`Plugins -> FlyWithLua -> Developer Console`, command `FlyWithLua/dev_console/toggle`) that replaces both the legacy red windscreen crash text and the 2013 "Enter a line of code" overlay:
+Starting with version 2.8.24, FlyWithLua ships with a native **Developer Console** (`Plugins > FlyWithLua > Developer Console`, command `FlyWithLua/dev_console/toggle`) that replaces both the legacy red windscreen crash text and the 2013 "Enter a line of code" overlay:
 
 - **Live Log & Filtering:** View FlyWithLua info, warnings, errors (with full `script:line` details), and `print()` output in real time with severity toggles, live text search, script-reload dividers, and selectable copy-to-clipboard lines.
 - **Interactive `lua>` Prompt:** Execute Lua expressions directly inside the running VM (command `FlyWithLua/dev_console/open_prompt`), inspect DataRefs or globals, step through persistent command history, or run built-in console meta-commands such as `:reload`.
