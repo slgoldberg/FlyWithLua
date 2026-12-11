@@ -45,7 +45,28 @@ All classic `XPLMGetData*` and `XPLMSetData*` wrappers have been hardened while 
 - **1-Argument Array Length Query:** Calling `XPLMGetDatavi(ref)` or `XPLMGetDatavf(ref)` with a single argument returns the array's total element count (`integer`).
 
 > [!NOTE]
-> **Table Indexing Compatibility:** `XPLMGetDatavi(ref, start, count)` and `XPLMGetDatavf(ref, start, count)` retain FlyWithLua's original `t[start + i]` table keys (0-based when `start == 0`) so existing scripts continue working unchanged.
+> **Table Indexing Compatibility:** Classic `XPLMGetDatavi(ref, start, count)` / `XPLMGetDatavf(ref, start, count)` and `XPLMSetDatavi(ref, tbl, start, count)` / `XPLMSetDatavf(ref, tbl, start, count)` retain FlyWithLua's original `t[start + i]` table keys (**0-based** when `start == 0`) so existing scripts continue working unchanged. (Only the brand-new XPLM 400 `XPLMGetDataRefsByIndex()` returns a standard 1-based Lua array.)
+
+```lua
+-- Practical array example (0-based keys when start == 0):
+local ref = XPLMFindDataRef("sim/cockpit2/engine/actuators/throttle_ratio")
+local len = XPLMGetDatavf(ref)            -- 1-arg form returns total array length
+
+-- 1) Read-modify-write directly (returned table already uses keys [start .. start+count-1]):
+local t = XPLMGetDatavf(ref, 0, 2)        -- returns { [0] = eng0, [1] = eng1 }
+t[0] = 0.50
+t[1] = 0.50
+XPLMSetDatavf(ref, t, 0, 2)
+
+-- 2) Writing from a fresh Lua table literal -- specify [0] explicitly when start == 0:
+--    NOTE: { 0.25, 0.75 } puts values at [1] and [2] (leaving [0] == nil -> 0)!
+local vals = { [0] = 0.25, [1] = 0.75 }
+XPLMSetDatavf(ref, vals, 0, 2)
+
+-- 3) Writing a non-zero slice (start = 2, count = 2 reads slice[2] and slice[3]):
+local slice = { [2] = 1.0, [3] = 1.0 }
+XPLMSetDatavf(ref, slice, 2, 2)
+```
 
 ### Complete `XPLMDataAccess` Function Reference
 

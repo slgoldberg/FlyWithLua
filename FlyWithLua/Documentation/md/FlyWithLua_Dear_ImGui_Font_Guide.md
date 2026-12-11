@@ -263,6 +263,6 @@ flowchart TD
 ## 6. Complete Demo Script
 
 A complete, working reference script is included in your FlyWithLua installation at:
-[`Resources/plugins/FlyWithLua/Scripts (disabled)/imgui_named_fonts_demo.lua`](file:///Users/brat/Documents/FlyWithLua-pg-test/FlyWithLua/Scripts%20(disabled)/imgui_named_fonts_demo.lua)
+`Resources/plugins/FlyWithLua/Scripts (disabled)/imgui_named_fonts_demo.lua`
 
 Copy it to your `Scripts/` folder to explore all the features in real time!

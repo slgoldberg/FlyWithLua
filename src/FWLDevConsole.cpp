@@ -1149,8 +1149,22 @@ void PrintReplHelp() {
     AppendEntryInternal("  :help           Show this help message", LogSeverity::ReplOutput, false);
 }
 
+std::string StripReplPromptPrefix(const std::string& raw) {
+    std::string s = Trim(raw);
+    if (s.rfind("> ", 0) == 0) {
+        return Trim(s.substr(2));
+    }
+    if (s.rfind("lua> ", 0) == 0) {
+        return Trim(s.substr(5));
+    }
+    if (s.rfind("halted> ", 0) == 0) {
+        return Trim(s.substr(8));
+    }
+    return s;
+}
+
 void ExecuteReplCommand(const std::string& rawCmd) {
-    std::string cmd = Trim(rawCmd);
+    std::string cmd = StripReplPromptPrefix(rawCmd);
     if (cmd.empty()) {
         return;
     }
@@ -1963,6 +1977,24 @@ protected:
 
             auto handleRowSelection = [&](int row, const LogEntry& e, bool doubleClicked) {
                 if (doubleClicked) {
+                    if (e.severity == LogSeverity::ReplInput) {
+                        const std::string cleanCmd = StripReplPromptPrefix(e.text);
+                        ImGui::SetClipboardText(cleanCmd.c_str());
+                        mCopiedToastTimer = 1.5f;
+                        // Also recall straight into the lua> prompt (great on Wayland/VR without clipboard!)
+                        const std::string recallText = mMultilineRepl ? cleanCmd : CollapseNewlinesToSpaces(cleanCmd);
+                        std::snprintf(mReplBuf, sizeof(mReplBuf), "%s", recallText.c_str());
+                        mHistoryPos = -1;
+                        CloseAutocomplete(true);
+                        mAcLastText = recallText;
+                        mAcLastCursor = static_cast<int>(recallText.size());
+                        if (!IsInVR()) {
+                            mRefocusRepl = true;
+                            mMoveCursorToEnd = true;
+                        }
+                        mSelStart = mSelEnd = mSelAnchor = row;
+                        return;
+                    }
                     std::string clipText = (e.severity == LogSeverity::Divider)
                                                ? ("--- " + e.text + " [" + e.timestamp + "] ---")
                                                : e.text;
@@ -2019,7 +2051,11 @@ protected:
                             if (mCopyTimestamps) {
                                 oss << "[" << e.timestamp << "] ";
                             }
-                            oss << e.text;
+                            if (mSelStart == mSelEnd && e.severity == LogSeverity::ReplInput && !mCopyTimestamps) {
+                                oss << StripReplPromptPrefix(e.text);
+                            } else {
+                                oss << e.text;
+                            }
                         }
                         if (mSelStart != mSelEnd) {
                             oss << "\n";
@@ -2269,6 +2305,12 @@ protected:
                 if ((io.KeyCtrl || io.KeySuper) &&
                     (ImGui::IsKeyPressed(ImGuiKey_Enter) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter))) {
                     submitted = true;
+                } else if (io.KeyAlt && !mHistory.empty()) {
+                    if (ImGui::IsKeyPressed(ImGuiKey_UpArrow)) {
+                        mPendingHistoryDelta -= 1;
+                    } else if (ImGui::IsKeyPressed(ImGuiKey_DownArrow)) {
+                        mPendingHistoryDelta += 1;
+                    }
                 }
             }
         } else {
@@ -2546,7 +2588,7 @@ protected:
 
         if (submitted) {
             CloseAutocomplete(false);
-            std::string cmd = Trim(mReplBuf);
+            std::string cmd = StripReplPromptPrefix(mReplBuf);
             if (!cmd.empty()) {
                 if (mHistory.empty() || mHistory.back() != cmd) {
                     mHistory.push_back(cmd);
@@ -2901,7 +2943,8 @@ private:
                 if (prevPos != mHistoryPos) {
                     std::string text;
                     if (mHistoryPos >= 0) {
-                        text = CollapseNewlinesToSpaces(mHistory[static_cast<size_t>(mHistoryPos)]);
+                        const std::string& raw = mHistory[static_cast<size_t>(mHistoryPos)];
+                        text = mMultilineRepl ? raw : CollapseNewlinesToSpaces(raw);
                     }
                     data->DeleteChars(0, data->BufTextLen);
                     data->InsertChars(0, text.c_str());
