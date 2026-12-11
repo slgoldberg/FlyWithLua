@@ -2309,6 +2309,7 @@ protected:
 
         bool submitted = false;
         bool replActive = false;
+        bool replHovered = false;
         bool historyNavTriggered = false;
         ImVec2 replRectMin(0.0f, 0.0f);
         ImVec2 replRectMax(0.0f, 0.0f);
@@ -2342,6 +2343,7 @@ protected:
             mLastReplRectMin = replRectMin;
             mLastReplRectMax = replRectMax;
             replActive = ImGui::IsItemActive();
+            replHovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
             if (replActive) {
                 const ImGuiIO& io = ImGui::GetIO();
                 if ((io.KeyCtrl || io.KeySuper) &&
@@ -2372,6 +2374,7 @@ protected:
             mLastReplRectMin = replRectMin;
             mLastReplRectMax = replRectMax;
             replActive = ImGui::IsItemActive();
+            replHovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
 
             // Mouse-wheel / VR thumbstick history stepping ("thumbstickin' roll-up")
             // with forgiving VR capture halo so wrist drift never slips off onto the log above.
@@ -2683,7 +2686,10 @@ protected:
         } else {
             mAcPopupHovered = false;
             if (mHistoryPopupOpen && !mHistory.empty() && mHistoryPos >= 0 && mHistoryPos < static_cast<int>(mHistory.size())) {
-                if (!replActive && !mHistoryPopupHovered && !mRefocusRepl && !historyNavTriggered) {
+                const bool clickedOutside =
+                    (ImGui::IsMouseClicked(ImGuiMouseButton_Left) || ImGui::IsMouseClicked(ImGuiMouseButton_Right)) &&
+                    !replActive && !replHovered && !mHistoryPopupHovered && !historyNavTriggered;
+                if (clickedOutside) {
                     mHistoryPopupOpen = false;
                 } else {
                     DrawHistoryPopup(consoleWinPos, consoleWinSize, replRectMin, replRectMax, replFont ? replFont : monoFont, inVR);
@@ -2722,7 +2728,8 @@ private:
             CloseAutocomplete(true);
             if (mHistoryPos >= 0) {
                 const std::string& raw = mHistory[static_cast<size_t>(mHistoryPos)];
-                const std::string text = mMultilineRepl ? raw : CollapseNewlinesToSpaces(raw);
+                std::string text = mMultilineRepl ? raw : CollapseNewlinesToSpaces(raw);
+                text.erase(std::remove(text.begin(), text.end(), '\r'), text.end());
                 std::snprintf(mReplBuf, sizeof(mReplBuf), "%s", text.c_str());
                 mHistoryPopupOpen = true;
                 mHistoryScrollToSelected = true;
@@ -3080,21 +3087,36 @@ private:
                     const ImU32 idxCol = isSel ? IM_COL32(175, 212, 255, 235) : IM_COL32(126, 138, 158, 195);
                     dl->AddText(ImVec2(rowMin.x + 5.0f, textY), idxCol, idxBuf);
 
-                    const float badgeW = isMultilineEntry ? 44.0f : 6.0f;
+                    const char* badgeLbl = "multi";
+                    const ImVec2 bSz = isMultilineEntry ? ImGui::CalcTextSize(badgeLbl) : ImVec2(0.0f, 0.0f);
+                    const float pillPadX = 5.0f;
+                    const float pillW = isMultilineEntry ? (bSz.x + 2.0f * pillPadX) : 0.0f;
+                    const float rightReserve = isMultilineEntry ? (pillW + 12.0f) : 8.0f;
                     const float textX = rowMin.x + idxColW;
-                    const float textMaxX = rowMax.x - badgeW - 4.0f;
+                    const float textMaxX = rowMax.x - rightReserve;
                     const float availTextW = std::max(24.0f, textMaxX - textX);
                     const ImVec2 fullSz = ImGui::CalcTextSize(preview.c_str());
                     const bool isClipped = (fullSz.x > availTextW);
+                    const float ellipsisW = isClipped ? (ImGui::CalcTextSize("...").x + 3.0f) : 0.0f;
+                    const float textClipMaxX = std::max(textX + 8.0f, textMaxX - ellipsisW);
 
-                    dl->PushClipRect(ImVec2(textX, rowMin.y), ImVec2(textMaxX, rowMax.y), true);
+                    dl->PushClipRect(ImVec2(textX, rowMin.y), ImVec2(textClipMaxX, rowMax.y), true);
                     const ImU32 textCol = isSel ? IM_COL32(246, 250, 255, 255) : IM_COL32(214, 222, 234, 240);
                     dl->AddText(ImVec2(textX, textY), textCol, preview.c_str());
                     dl->PopClipRect();
 
+                    if (isClipped) {
+                        dl->AddText(ImVec2(textClipMaxX + 1.0f, textY), IM_COL32(150, 164, 186, 220), "...");
+                    }
+
                     if (isMultilineEntry) {
-                        const ImVec2 bSz = ImGui::CalcTextSize("multi");
-                        dl->AddText(ImVec2(rowMax.x - bSz.x - 6.0f, textY), IM_COL32(186, 152, 255, 225), "multi");
+                        const float pillX1 = rowMax.x - 5.0f;
+                        const float pillX0 = pillX1 - pillW;
+                        const float pillY0 = rowMin.y + 2.0f;
+                        const float pillY1 = rowMax.y - 2.0f;
+                        dl->AddRectFilled(ImVec2(pillX0, pillY0), ImVec2(pillX1, pillY1), IM_COL32(94, 72, 148, 105), 3.0f);
+                        dl->AddRect(ImVec2(pillX0, pillY0), ImVec2(pillX1, pillY1), IM_COL32(186, 152, 255, 135), 3.0f, 0, 1.0f);
+                        dl->AddText(ImVec2(pillX0 + pillPadX, textY), IM_COL32(222, 200, 255, 245), badgeLbl);
                     }
 
                     if (rowHov && (isClipped || isMultilineEntry)) {
@@ -3154,7 +3176,8 @@ private:
                 }
             } else {
                 mHistoryPos = clickedIdx;
-                const std::string text = mMultilineRepl ? raw : CollapseNewlinesToSpaces(raw);
+                std::string text = mMultilineRepl ? raw : CollapseNewlinesToSpaces(raw);
+                text.erase(std::remove(text.begin(), text.end(), '\r'), text.end());
                 std::snprintf(mReplBuf, sizeof(mReplBuf), "%s", text.c_str());
                 mAcLastText = mReplBuf;
                 mAcLastCursor = 0;
@@ -3214,6 +3237,7 @@ private:
                     if (mHistoryPos >= 0) {
                         const std::string& raw = mHistory[static_cast<size_t>(mHistoryPos)];
                         text = mMultilineRepl ? raw : CollapseNewlinesToSpaces(raw);
+                        text.erase(std::remove(text.begin(), text.end(), '\r'), text.end());
                         mHistoryPopupOpen = true;
                         mHistoryScrollToSelected = true;
                     } else {
