@@ -120,11 +120,11 @@ struct BuiltInGuideSlot {
 
 BuiltInGuideSlot s_ReferenceManualSlot = {
     "FlyWithLua NG+ Reference Manual",
-    "Documentation/FlyWithLua_Manual_en.md",
+    "Documentation/md/FlyWithLua_Manual_en.md",
     "Documentation/FlyWithLua_Manual_en.pdf",
     "# FlyWithLua NG+ Reference Manual\n\n"
     "> [!WARNING]\n"
-    "> `Documentation/FlyWithLua_Manual_en.md` was not found inside the FlyWithLua plugin folder.",
+    "> `Documentation/md/FlyWithLua_Manual_en.md` was not found inside the FlyWithLua plugin folder.",
     nullptr,
     SavedBuiltInDocState{},
     PendingBuiltInGuideAction::None
@@ -132,11 +132,11 @@ BuiltInGuideSlot s_ReferenceManualSlot = {
 
 BuiltInGuideSlot s_LuiGeeGuideSlot = {
     "FlyWithLua LuiGee UX Guide",
-    "Documentation/Guides/FlyWithLua_LuiGee_UX_Guide.md",
+    "Documentation/md/FlyWithLua_LuiGee_UX_Guide.md",
     "Documentation/Guides/FlyWithLua_LuiGee_UX_Guide.pdf",
     "# FlyWithLua LuiGee UX Guide\n\n"
     "> [!WARNING]\n"
-    "> `Documentation/Guides/FlyWithLua_LuiGee_UX_Guide.md` was not found inside the FlyWithLua plugin folder.",
+    "> `Documentation/md/FlyWithLua_LuiGee_UX_Guide.md` was not found inside the FlyWithLua plugin folder.",
     nullptr,
     SavedBuiltInDocState{},
     PendingBuiltInGuideAction::None
@@ -144,11 +144,11 @@ BuiltInGuideSlot s_LuiGeeGuideSlot = {
 
 BuiltInGuideSlot s_ModernXplmGuideSlot = {
     "FlyWithLua Modern XPLM API Guide",
-    "Documentation/Guides/FlyWithLua_Modern_XPLM_API_Guide.md",
+    "Documentation/md/FlyWithLua_Modern_XPLM_API_Guide.md",
     "Documentation/Guides/FlyWithLua_Modern_XPLM_API_Guide.pdf",
     "# FlyWithLua Modern XPLM API Guide\n\n"
     "> [!WARNING]\n"
-    "> `Documentation/Guides/FlyWithLua_Modern_XPLM_API_Guide.md` was not found inside the FlyWithLua plugin folder.",
+    "> `Documentation/md/FlyWithLua_Modern_XPLM_API_Guide.md` was not found inside the FlyWithLua plugin folder.",
     nullptr,
     SavedBuiltInDocState{},
     PendingBuiltInGuideAction::None

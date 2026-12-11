@@ -1455,7 +1455,7 @@ imgui.MD.Text("Status: <pill icon=live_radar color=#3498db>ONLINE</pill>")
                     elseif imgui.Button("Open Illustrated LuiGee UX Guide Window") then
                         open_luigee_user_guide()
                     end
-                    imgui.TimedTooltip.TextMD("Launches `Documentation/Guides/FlyWithLua_LuiGee_UX_Guide.md` in a dedicated `ImgDocWindow` with TOC jump, **Find in Doc**, opacity, themes, and Retina lightboxes.")
+                    imgui.TimedTooltip.TextMD("Launches `Documentation/md/FlyWithLua_LuiGee_UX_Guide.md` in a dedicated `ImgDocWindow` with TOC jump, **Find in Doc**, opacity, themes, and Retina lightboxes.")
 
                     if imgui.ShowImGeeDemoContent then
                         imgui.SameLine()

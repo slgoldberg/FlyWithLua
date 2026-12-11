@@ -1,3 +1,8 @@
+<!-- NOTE: This Markdown (.md) file is the source document used by FlyWithLua's built-in in-sim documentation viewer and PDF generator. -->
+<!-- For standalone reading outside X-Plane, please open the formatted PDF version at FlyWithLua/Documentation/Guides/FlyWithLua_Script_Subfolders_and_Skunkcrafts_Guide.pdf instead. -->
+<!-- doc-style: preset=manual -->
+<!-- doc-style-ui: h1-scale=1.28 h2-scale=1.15 h3-scale=1.04 h4-scale=1.00 -->
+
 # FlyWithLua Script Subfolders & SkunkCrafts Updater Guide
 
 **FlyWithLua 2.8.20+ -- SkunkCrafts Updater v4.2.7+**  

@@ -1,3 +1,8 @@
+<!-- NOTE: This Markdown (.md) file is the source document used by FlyWithLua's built-in in-sim documentation viewer and PDF generator. -->
+<!-- For standalone reading outside X-Plane, please open the formatted PDF version at FlyWithLua/Documentation/Guides/FlyWithLua_Dear_ImGui_Font_Guide.pdf instead. -->
+<!-- doc-style: preset=manual -->
+<!-- doc-style-ui: h1-scale=1.28 h2-scale=1.15 h3-scale=1.04 h4-scale=1.00 -->
+
 # FlyWithLua Dear ImGui Font Guide
 
 **FlyWithLua 2.8.20+ -- ImgWindow v2.3.0+ -- Dear ImGui 1.92.8**  

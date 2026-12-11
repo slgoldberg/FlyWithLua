@@ -1,16 +1,21 @@
+<!-- NOTE: This Markdown (.md) file is the source document used by FlyWithLua's built-in in-sim documentation viewer and PDF generator. -->
+<!-- For standalone reading outside X-Plane, please open the formatted PDF version at FlyWithLua/Documentation/FlyWithLua_Manual_en.pdf instead. -->
+<!-- doc-style: preset=reference -->
+<!-- doc-style-ui: h1-scale=1.28 h2-scale=1.15 h3-scale=1.04 h4-scale=1.00 -->
+
 # FlyWithLua NG+ Reference Manual
 
 **Version:** FlyWithLua NG+ v2.8.26+ (X-Plane 12 & X-Plane 11 -- macOS, Linux, Windows)  
 **Updated:** December 10, 2026  
 **Authors:** Carsten Lynker & William R. Good *(with contributions from Steven L. Goldberg and the FlyWithLua community)*
 
-![FlyWithLua Logo](images/manual/FlyWithLua_logo.jpg)
+![FlyWithLua Logo](../images/manual/FlyWithLua_logo.jpg)
 
 > **Companion Guides Included in `FlyWithLua/Documentation/Guides/`:**  
-> - [FlyWithLua Modern XPLM API Guide](Guides/FlyWithLua_Modern_XPLM_API_Guide.pdf) *(also live in-sim via `Plugins -> FlyWithLua -> Modern XPLM API Guide`)*  
-> - [FlyWithLua LuiGee UX Guide](Guides/FlyWithLua_LuiGee_UX_Guide.pdf) *(also live in-sim via `Plugins -> FlyWithLua -> LuiGee UX Guide`)*  
-> - [FlyWithLua Dear ImGui Font Guide](Guides/FlyWithLua_Dear_ImGui_Font_Guide.pdf)  
-> - [FlyWithLua Script Subfolders & SkunkCrafts Guide](Guides/FlyWithLua_Script_Subfolders_and_Skunkcrafts_Guide.pdf)  
+> - [FlyWithLua Modern XPLM API Guide](../Guides/FlyWithLua_Modern_XPLM_API_Guide.pdf) *(also live in-sim via `Plugins -> FlyWithLua -> Modern XPLM API Guide`)*  
+> - [FlyWithLua LuiGee UX Guide](../Guides/FlyWithLua_LuiGee_UX_Guide.pdf) *(also live in-sim via `Plugins -> FlyWithLua -> LuiGee UX Guide`)*  
+> - [FlyWithLua Dear ImGui Font Guide](../Guides/FlyWithLua_Dear_ImGui_Font_Guide.pdf)  
+> - [FlyWithLua Script Subfolders & SkunkCrafts Guide](../Guides/FlyWithLua_Script_Subfolders_and_Skunkcrafts_Guide.pdf)  
 > *(Historical tutorials and specialty manuals live in `FlyWithLua/Documentation/Examples/`.)*
 
 ---
@@ -37,7 +42,7 @@ To use FlyWithLua, you will need following:
 - **Automatic Updates (SkunkCrafts Updater):** FlyWithLua NG+ includes built-in support for the free [SkunkCrafts Updater v4](https://updater.skunkcrafts.com) with two release channels:
   - **`Stable`** -- The thoroughly battle-tested baseline release (ideal if you prefer maximum stability).
   - **`Latest`** -- The newest official release with the latest features and fixes.
-  By default, FlyWithLua also checks your chosen channel at startup and notifies you when a newer version is available (`CheckForUpdates = 1` in `fwl_prefs.ini`). See [`Documentation/Guides/FlyWithLua_Script_Subfolders_and_Skunkcrafts_Guide.pdf`](Guides/FlyWithLua_Script_Subfolders_and_Skunkcrafts_Guide.pdf) for full details.
+  By default, FlyWithLua also checks your chosen channel at startup and notifies you when a newer version is available (`CheckForUpdates = 1` in `fwl_prefs.ini`). See [`Documentation/Guides/FlyWithLua_Script_Subfolders_and_Skunkcrafts_Guide.pdf`](../Guides/FlyWithLua_Script_Subfolders_and_Skunkcrafts_Guide.pdf) for full details.
 - **Community Support:** If you run into a problem, please check that you are on the latest version and post a description along with your `Log.txt` and `FlyWithLua_debug.txt` in the [FlyWithLua HelpMe Support Forum](https://forums.x-plane.org/index.php?/forums/forum/335-help-me-i-have-a-problem-with-flywithlua/).
 - **Open Source (MIT License):** The full C/C++ source code is published on GitHub at [github.com/sparker256/FlyWithLua](https://github.com/sparker256/FlyWithLua) (continuing Carsten Lynker's original open-source project). FlyWithLua is published under the MIT license -- years of hard work are our free gift to the X-Plane community. Use it with respect and honor.
 
@@ -57,7 +62,7 @@ with at least one file in it (no matter if it is a Lua script or not). When you 
 
 Starting with version 2.8.20, FlyWithLua also supports **1-level script subfolders** inside `Scripts/` (for example `Scripts/MyAddon/MyAddon.lua`) so standalone add-ons and SkunkCrafts Updater packages can live in their own directories. This behavior is enabled by default and can be configured via `EnableScriptSubfolders` and `SubfolderSetsScriptDirectory` in `fwl_prefs.ini`. FlyWithLua also ships with built-in **SkunkCrafts Updater** support (`Stable` and `Latest` channels) and startup update notifications (`CheckForUpdates`). For full details, see:
 
-[`Documentation/Guides/FlyWithLua_Script_Subfolders_and_Skunkcrafts_Guide.pdf`](Guides/FlyWithLua_Script_Subfolders_and_Skunkcrafts_Guide.pdf)
+[`Documentation/Guides/FlyWithLua_Script_Subfolders_and_Skunkcrafts_Guide.pdf`](../Guides/FlyWithLua_Script_Subfolders_and_Skunkcrafts_Guide.pdf)
 
 When the plugin starts, it loads and executes all valid Lua script files inside the `Scripts` folder. Only files ending with `.lua`, `.fwl`, or `.lua64` (case-insensitive, e.g., `.Lua`, `.LUA`, `.FWL`) are loaded and executed. Any file whose name begins with a dot (`.`, such as hidden files or macOS metadata files) or ends with another extension (such as `.disabled` or `.ignored`) is ignored completely.
 
@@ -390,7 +395,7 @@ Starting with version 2.8.20 (1-level script subfolders inside `Scripts/`), thre
 - `CURRENT_SCRIPT_DIRECTORY` -- Always points to the directory containing the currently loading script (either `Scripts/` or `Scripts/<Subfolder>/`).
 - `SCRIPT_SUBDIRECTORY` -- The 1-level subfolder name (e.g. `"MyAddon"`), or `""` for scripts directly in `Scripts/`.
 
-When `SubfolderSetsScriptDirectory = 1` in `fwl_prefs.ini` (the default), `SCRIPT_DIRECTORY` is automatically scoped to `CURRENT_SCRIPT_DIRECTORY` while each subfolder script executes, so existing scripts that load local assets via `SCRIPT_DIRECTORY .. "asset.png"` work seamlessly inside subfolders. Helper sub-scripts loaded via `dofile()` from inside a script subfolder (such as `dofile(SCRIPT_DIRECTORY .. "sub_scripts/helper.lua")`) automatically inherit and lexically capture the same `SCRIPT_DIRECTORY`, `CURRENT_SCRIPT_DIRECTORY`, and `SCRIPT_SUBDIRECTORY` values, even inside callbacks executed after startup. When `SubfolderSetsScriptDirectory = 0`, `SCRIPT_DIRECTORY` always stays equal to `ROOT_SCRIPT_DIRECTORY`. See [`Documentation/Guides/FlyWithLua_Script_Subfolders_and_Skunkcrafts_Guide.pdf`](Guides/FlyWithLua_Script_Subfolders_and_Skunkcrafts_Guide.pdf) for details.
+When `SubfolderSetsScriptDirectory = 1` in `fwl_prefs.ini` (the default), `SCRIPT_DIRECTORY` is automatically scoped to `CURRENT_SCRIPT_DIRECTORY` while each subfolder script executes, so existing scripts that load local assets via `SCRIPT_DIRECTORY .. "asset.png"` work seamlessly inside subfolders. Helper sub-scripts loaded via `dofile()` from inside a script subfolder (such as `dofile(SCRIPT_DIRECTORY .. "sub_scripts/helper.lua")`) automatically inherit and lexically capture the same `SCRIPT_DIRECTORY`, `CURRENT_SCRIPT_DIRECTORY`, and `SCRIPT_SUBDIRECTORY` values, even inside callbacks executed after startup. When `SubfolderSetsScriptDirectory = 0`, `SCRIPT_DIRECTORY` always stays equal to `ROOT_SCRIPT_DIRECTORY`. See [`Documentation/Guides/FlyWithLua_Script_Subfolders_and_Skunkcrafts_Guide.pdf`](../Guides/FlyWithLua_Script_Subfolders_and_Skunkcrafts_Guide.pdf) for details.
 
 #### 2.1.25 `INTERNALS_DIRECTORY`
 
@@ -1289,7 +1294,7 @@ This functions pause the sound at the given index. This is especially useful, if
 
 This functions rewinds the sound at the given index. In other words, the sound will continue at the beginning position, if you restart playing.
 
-![FMOD Logo](images/manual/FMOD_Logo.png)
+![FMOD Logo](../images/manual/FMOD_Logo.png)
 
 <!-- pagebreak -->
 
@@ -2250,7 +2255,7 @@ See the example script `little arcaze radio.lua` to see the usage of seven segme
 All scripts are "modern type" scripts, until you use one of the functions `XPLMSetDatai()`,  
  `XPLMSetDataf()`, `XPLMSetDatad()`, `XPLMSetDatavi()` or `XPLMSetDatavf()`. If a script uses one of these functions, in FlyWithLua version 2.1 the use of `dataref()`, `get()`, `set()` and `set_array()` is prohibited. Since version 2.2.1 you can mix them without any error.
 
-The command `XPLMSetDatab()` (along with `XPLMGetDatab()`, `XPLMCanWriteDataRef()`, `XPLMIsDataRefGood()`, and modern XPLM 400+ APIs) is now available directly in FlyWithLua v2.8.26+ -- see [`Documentation/Guides/FlyWithLua_Modern_XPLM_API_Guide.pdf`](Guides/FlyWithLua_Modern_XPLM_API_Guide.pdf) for the complete reference. For quick high-level access, you can also use `get()` and `set()`. Remember that the most important strings are in the predefined variables `PLANE_ICAO`, `PLANE_TAILNUMBER` and `XSB_METAR`.
+The command `XPLMSetDatab()` (along with `XPLMGetDatab()`, `XPLMCanWriteDataRef()`, `XPLMIsDataRefGood()`, and modern XPLM 400+ APIs) is now available directly in FlyWithLua v2.8.26+ -- see [`Documentation/Guides/FlyWithLua_Modern_XPLM_API_Guide.pdf`](../Guides/FlyWithLua_Modern_XPLM_API_Guide.pdf) for the complete reference. For quick high-level access, you can also use `get()` and `set()`. Remember that the most important strings are in the predefined variables `PLANE_ICAO`, `PLANE_TAILNUMBER` and `XSB_METAR`.
 
 All modern script files work like a big PLC. You define the DataRefs you want as input and/or output, and FlyWithLua handles all the value transfer from/to the simulator. No worry about different types, clean code with perfect readability. But all the comfort you get will cost a little bit of performance. If you are a performance fetishist wanting to squeeze out your CPU, but you only have poor skills in C/C++, then you will probably want to write "classic mode" script files.
 
@@ -2338,7 +2343,7 @@ The Lua variable will be filled with an integer bitmask showing the type(s) of t
 
 This is a little example:
 
-![Classic Mode DataRef Example](images/manual/FWLclassic.jpg)
+![Classic Mode DataRef Example](../images/manual/FWLclassic.jpg)
 
 Forget the rest of the code and look at lines 8 to 25. They show how to handle an array DataRef by reading and manipulation the battery. (In the more modern versions of X-Plane there is in fact more than one battery! But most planes only interact with the first battery.)
 
@@ -3077,13 +3082,13 @@ lua?
 
 Here are a few teasing images to see what is now possible.
 
-![ImGui Demo Window](images/manual/imgui_demo.jpg)
+![ImGui Demo Window](../images/manual/imgui_demo.jpg)
 
-![ImGui Plots Example](images/manual/imgui_plots.jpg)
+![ImGui Plots Example](../images/manual/imgui_plots.jpg)
 
-![Radio Entry Window](images/manual/Radio_Entry_Window.jpg)
+![Radio Entry Window](../images/manual/Radio_Entry_Window.jpg)
 
-![Log Pilot Head Position](images/manual/LogPilotHeadPosition.jpg)
+![Log Pilot Head Position](../images/manual/LogPilotHeadPosition.jpg)
 
 The following functions don't work with floating windows in VR anymore, no matter if using imgui or FWL: do_every_frame, do_on_mouse_click.
 
@@ -3128,7 +3133,7 @@ return true in the next frame, resulting in your action being only called once a
 for other controls like sliders and checkboxes - they return a boolean to indicate if you need to react on
 a change.
 
-![FlyWithLua Floating Window](images/manual/FlyWithLuaFloatingWindow.jpg)
+![FlyWithLua Floating Window](../images/manual/FlyWithLuaFloatingWindow.jpg)
 
 <!-- pagebreak -->
 
@@ -3492,7 +3497,7 @@ Example for monitor 1: tOS[1].inLeft; tOS[1].inBottom; monitor 2: tOS[2].inLeft;
 
 Starting with version 2.7.0 NG we have imgui windows that can be in 2d, popped out or in VR. They are X-Plane 11 Window API style windows that use imgui widgets and can be created with Lua. There are examples of these kind of windows in the "Scripts (disabled)" folder and are prefaced with "imgui_".
 
-Starting with version 2.8.17 NG+, all ImGui windows automatically render via X-Plane's modern **Panel Graphics** backend on X-Plane 12.4.4+ while retaining seamless automatic OpenGL fallback on X-Plane 11 and earlier X-Plane 12 builds. Starting with version 2.8.18 NG+ (Dear ImGui 1.92.8), FlyWithLua ships with bundled scalable TrueType fonts (`Roboto-Light`, `Roboto-Regular`, `Roboto-Medium`, `Roboto-Italic`, and `RobotoMono-Regular`), a modern **Named Font Registry** with dynamic runtime point-size scaling (`imgui.PushFont(name [, size])`), drop-in `.ttf`/`.otf` fonts in `Resources/plugins/FlyWithLua/Custom_Fonts/`, and live mid-flight font reloading. See [`Documentation/Guides/FlyWithLua_Dear_ImGui_Font_Guide.pdf`](Guides/FlyWithLua_Dear_ImGui_Font_Guide.pdf) for the complete font reference.
+Starting with version 2.8.17 NG+, all ImGui windows automatically render via X-Plane's modern **Panel Graphics** backend on X-Plane 12.4.4+ while retaining seamless automatic OpenGL fallback on X-Plane 11 and earlier X-Plane 12 builds. Starting with version 2.8.18 NG+ (Dear ImGui 1.92.8), FlyWithLua ships with bundled scalable TrueType fonts (`Roboto-Light`, `Roboto-Regular`, `Roboto-Medium`, `Roboto-Italic`, and `RobotoMono-Regular`), a modern **Named Font Registry** with dynamic runtime point-size scaling (`imgui.PushFont(name [, size])`), drop-in `.ttf`/`.otf` fonts in `Resources/plugins/FlyWithLua/Custom_Fonts/`, and live mid-flight font reloading. See [`Documentation/Guides/FlyWithLua_Dear_ImGui_Font_Guide.pdf`](../Guides/FlyWithLua_Dear_ImGui_Font_Guide.pdf) for the complete font reference.
 
 ### 19.1 demo_wnd = float_wnd_create(800, 450, 1, true)
 
@@ -3591,7 +3596,7 @@ imgui.TextUnformatted("26px Dynamic Text")
 imgui.PopFont()
 ```
 
-Bundled names include `"Roboto-Light"`, `"Roboto-Regular"`, `"Roboto-Medium"`, `"Roboto-Italic"`, `"RobotoMono-Regular"`, `"ProggyForever"`, `"ProggyClean"`, and `"default"` (plus any `.ttf`/`.otf` files dropped into `Resources/plugins/FlyWithLua/Custom_Fonts/` or named `Font.<Alias>` entries in `fwl_prefs.ini`). All casing aliases (`imgui.PushFont`, `imgui.push_font`, `imgui_push_font` and corresponding `PopFont` aliases) are supported, and the legacy numeric slot syntax `imgui_push_font(1..9)` remains supported for backward compatibility with older scripts. See [`Documentation/Guides/FlyWithLua_Dear_ImGui_Font_Guide.pdf`](Guides/FlyWithLua_Dear_ImGui_Font_Guide.pdf) for complete details.
+Bundled names include `"Roboto-Light"`, `"Roboto-Regular"`, `"Roboto-Medium"`, `"Roboto-Italic"`, `"RobotoMono-Regular"`, `"ProggyForever"`, `"ProggyClean"`, and `"default"` (plus any `.ttf`/`.otf` files dropped into `Resources/plugins/FlyWithLua/Custom_Fonts/` or named `Font.<Alias>` entries in `fwl_prefs.ini`). All casing aliases (`imgui.PushFont`, `imgui.push_font`, `imgui_push_font` and corresponding `PopFont` aliases) are supported, and the legacy numeric slot syntax `imgui_push_font(1..9)` remains supported for backward compatibility with older scripts. See [`Documentation/Guides/FlyWithLua_Dear_ImGui_Font_Guide.pdf`](../Guides/FlyWithLua_Dear_ImGui_Font_Guide.pdf) for complete details.
 
 ### 19.11 Storing Widget State
 
@@ -3607,7 +3612,7 @@ text = ""
 
 ### 19.12 LuiGee Managed Windows and Extended Widgets
 
-Starting with versions 2.8.21-2.8.25, FlyWithLua also includes the optional **LuiGee** managed window API (`create_luigee_window()`) and extended cockpit widget suite (rotary knobs, toggle switches, icon buttons, timed tooltips, Markdown rendering, and turnkey document viewers). All LuiGee windowing and widget features are documented separately in [`Documentation/Guides/FlyWithLua_LuiGee_UX_Guide.pdf`](Guides/FlyWithLua_LuiGee_UX_Guide.pdf) and can also be browsed live inside X-Plane via `Plugins -> FlyWithLua -> LuiGee UX Guide`.
+Starting with versions 2.8.21-2.8.25, FlyWithLua also includes the optional **LuiGee** managed window API (`create_luigee_window()`) and extended cockpit widget suite (rotary knobs, toggle switches, icon buttons, timed tooltips, Markdown rendering, and turnkey document viewers). All LuiGee windowing and widget features are documented separately in [`Documentation/Guides/FlyWithLua_LuiGee_UX_Guide.pdf`](../Guides/FlyWithLua_LuiGee_UX_Guide.pdf) and can also be browsed live inside X-Plane via `Plugins -> FlyWithLua -> LuiGee UX Guide`.
 
 <!-- pagebreak -->
 
@@ -3615,7 +3620,7 @@ Starting with versions 2.8.21-2.8.25, FlyWithLua also includes the optional **Lu
 
 Starting with version 2.8.26, FlyWithLua adds reload-safe custom X-Plane menus (`XPLMMenus`), stateless plugin queries (`XPLMPlugin`), and modern X-Plane 12 SDK wrappers (**XPSDK 4.0-4.4+** / `XPLM 400-440+`; see the `SDK_VERSION` table in Section 2.1) covering DataRef enumeration/introspection, weather queries, multi-device FMS flight plans (also listed in Section 8.2), and Pro license status.
 
-All `XPLM 400--440+` APIs are resolved dynamically at runtime via `DynaXPLM` (`XPLMFindSymbol()`), with zero load-time import dependencies on X-Plane 12 symbols. The same plugin binary loads cleanly on X-Plane 11 and older X-Plane 12 versions, returning `nil`, `false`, or performing a safe no-op whenever a newer symbol is absent. For full examples and return-table field references, see [`Documentation/Guides/FlyWithLua_Modern_XPLM_API_Guide.pdf`](Guides/FlyWithLua_Modern_XPLM_API_Guide.pdf) or open `Plugins -> FlyWithLua -> Modern XPLM API Guide` directly inside X-Plane.
+All `XPLM 400--440+` APIs are resolved dynamically at runtime via `DynaXPLM` (`XPLMFindSymbol()`), with zero load-time import dependencies on X-Plane 12 symbols. The same plugin binary loads cleanly on X-Plane 11 and older X-Plane 12 versions, returning `nil`, `false`, or performing a safe no-op whenever a newer symbol is absent. For full examples and return-table field references, see [`Documentation/Guides/FlyWithLua_Modern_XPLM_API_Guide.pdf`](../Guides/FlyWithLua_Modern_XPLM_API_Guide.pdf) or open `Plugins -> FlyWithLua -> Modern XPLM API Guide` directly inside X-Plane.
 
 ### 20.1 Runtime Capability and Version Checks
 
@@ -3935,7 +3940,7 @@ ImguiCustomFont3 = Roboto-Medium.ttf
 ; Font.Heading = Roboto-Medium.ttf, 24
 ```
 
-Setting `DeveloperMode = 1` disables automatic movement of failing scripts into `Scripts (Quarantine)`. Setting `ImguiDebugPopup = 0` hides the ImGui debug popup for non-developers. See [`Documentation/Guides/FlyWithLua_Dear_ImGui_Font_Guide.pdf`](Guides/FlyWithLua_Dear_ImGui_Font_Guide.pdf) and [`Documentation/Guides/FlyWithLua_Script_Subfolders_and_Skunkcrafts_Guide.pdf`](Guides/FlyWithLua_Script_Subfolders_and_Skunkcrafts_Guide.pdf) for additional details on font aliases, script subfolders, and SkunkCrafts update checking.
+Setting `DeveloperMode = 1` disables automatic movement of failing scripts into `Scripts (Quarantine)`. Setting `ImguiDebugPopup = 0` hides the ImGui debug popup for non-developers. See [`Documentation/Guides/FlyWithLua_Dear_ImGui_Font_Guide.pdf`](../Guides/FlyWithLua_Dear_ImGui_Font_Guide.pdf) and [`Documentation/Guides/FlyWithLua_Script_Subfolders_and_Skunkcrafts_Guide.pdf`](../Guides/FlyWithLua_Script_Subfolders_and_Skunkcrafts_Guide.pdf) for additional details on font aliases, script subfolders, and SkunkCrafts update checking.
 
 ---
 

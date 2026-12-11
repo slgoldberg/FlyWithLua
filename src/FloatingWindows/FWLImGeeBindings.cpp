@@ -406,20 +406,9 @@ void UpdateImGeeMarkdownFonts() {
     if (!bold) bold = flywithlua::GetFontByName("Roboto-Medium");
     if (!bold) bold = flywithlua::GetDefaultFont();
 
-    ImFont* h1 = flywithlua::GetFontByName("Roboto-Bold-24");
-    if (!h1) h1 = flywithlua::GetFontByName("Roboto-Bold-20");
-    if (!h1) h1 = flywithlua::GetFontByName("Roboto-Medium-20");
-    if (!h1) h1 = bold;
-
-    ImFont* h2 = flywithlua::GetFontByName("Roboto-Bold-20");
-    if (!h2) h2 = flywithlua::GetFontByName("Roboto-Medium-20");
-    if (!h2) h2 = flywithlua::GetFontByName("Roboto-Bold-16");
-    if (!h2) h2 = bold;
-
-    ImFont* h3 = flywithlua::GetFontByName("Roboto-Bold-18");
-    if (!h3) h3 = flywithlua::GetFontByName("Roboto-Bold-16");
-    if (!h3) h3 = flywithlua::GetFontByName("Roboto-Medium-16");
-    if (!h3) h3 = bold;
+    ImFont* bold_large = flywithlua::GetFontByName("Roboto-Bold-20");
+    if (!bold_large) bold_large = flywithlua::GetFontByName("Roboto-Medium-20");
+    if (!bold_large) bold_large = bold;
 
     ImFont* bold_italic = flywithlua::GetFontByName("Roboto-BoldItalic-16");
     if (!bold_italic) bold_italic = flywithlua::GetFontByName("Roboto-BoldItalic");
@@ -431,12 +420,8 @@ void UpdateImGeeMarkdownFonts() {
     if (!italic) italic = flywithlua::GetFontByName("Roboto-Light");
     if (!italic) italic = flywithlua::GetDefaultFont();
 
-    ImFont* h1_italic = flywithlua::GetFontByName("Roboto-Italic-20");
-    if (!h1_italic) h1_italic = flywithlua::GetFontByName("Roboto-Italic");
-    if (!h1_italic) h1_italic = italic;
-
-    ImFont* h2_italic = flywithlua::GetFontByName("Roboto-Italic-16");
-    if (!h2_italic) h2_italic = italic;
+    ImFont* h1_italic = bold_italic;
+    ImFont* h2_italic = bold_italic;
 
     ImFont* mono = flywithlua::GetFontByName("RobotoMono-Regular-16");
     if (!mono) mono = flywithlua::GetFontByName("RobotoMono-Regular");
@@ -450,9 +435,9 @@ void UpdateImGeeMarkdownFonts() {
     if (!mono_medium) mono_medium = flywithlua::GetFontByName("RobotoMono-Bold");
     if (!mono_medium) mono_medium = mono;
 
-    s_FWLMarkdownConfig.h1Font            = h1;
-    s_FWLMarkdownConfig.h2Font            = h2;
-    s_FWLMarkdownConfig.h3Font            = h3;
+    s_FWLMarkdownConfig.h1Font            = nullptr;
+    s_FWLMarkdownConfig.h2Font            = nullptr;
+    s_FWLMarkdownConfig.h3Font            = nullptr;
     s_FWLMarkdownConfig.h1ItalicFont      = h1_italic;
     s_FWLMarkdownConfig.h2ItalicFont      = h2_italic;
     s_FWLMarkdownConfig.h3ItalicFont      = h2_italic;
@@ -464,10 +449,12 @@ void UpdateImGeeMarkdownFonts() {
     s_FWLMarkdownConfig.regularFont       = regular;
     s_FWLMarkdownConfig.captionFont       = small_font;
 
-    s_FWLMarkdownConfig.headingFormats[0] = { h1, true };
-    s_FWLMarkdownConfig.headingFormats[1] = { h2, true };
-    s_FWLMarkdownConfig.headingFormats[2] = { h3, false };
-    s_FWLMarkdownConfig.headingFormats[3] = { bold, false };
+    // ImGee v1.6.1 proportional bold heading hierarchy (~20.5 / 18.4 / 16.6 / 16px on 16px body):
+    s_FWLMarkdownConfig.ApplyProportionalHeadings(bold, 1.28f, 1.15f, 1.04f, 1.00f);
+    s_FWLMarkdownConfig.headingFormats[0].separator = true;
+    s_FWLMarkdownConfig.headingFormats[1].separator = true;
+    s_FWLMarkdownConfig.headingFormats[2].separator = false;
+    s_FWLMarkdownConfig.headingFormats[3].separator = false;
 
     s_FWLMarkdownConfig.linkCallback    = DefaultMarkdownLinkCallback;
     s_FWLMarkdownConfig.tooltipCallback = FWLMarkdownTooltipCallback;
@@ -476,17 +463,17 @@ void UpdateImGeeMarkdownFonts() {
 
     // Synchronize semantic Font Role registry with active FlyWithLua font atlas
     ImGui::SetFontRole(ImGui::ImFontRole::Regular, regular);
-    ImGui::SetFontRole(ImGui::ImFontRole::Title, h2);
+    ImGui::SetFontRole(ImGui::ImFontRole::Title, bold_large);
     ImGui::SetFontRole(ImGui::ImFontRole::Small, small_font);
     ImGui::SetFontRole(ImGui::ImFontRole::Bold, bold);
-    ImGui::SetFontRole(ImGui::ImFontRole::BoldLarge, h1);
+    ImGui::SetFontRole(ImGui::ImFontRole::BoldLarge, bold_large);
     ImGui::SetFontRole(ImGui::ImFontRole::Monospace, mono);
     ImGui::SetFontRole(ImGui::ImFontRole::Italic, italic);
     ImGui::SetFontRole(ImGui::ImFontRole::MonospaceMedium, mono_medium);
     ImGui::SetFontRole(ImGui::ImFontRole::BoldItalic, bold_italic);
-    ImGui::SetFontRole(ImGui::ImFontRole::Heading1, h1);
-    ImGui::SetFontRole(ImGui::ImFontRole::Heading2, h2);
-    ImGui::SetFontRole(ImGui::ImFontRole::Heading3, h3);
+    ImGui::SetFontRole(ImGui::ImFontRole::Heading1, bold_large);
+    ImGui::SetFontRole(ImGui::ImFontRole::Heading2, bold);
+    ImGui::SetFontRole(ImGui::ImFontRole::Heading3, bold);
     ImGui::SetFontRole(ImGui::ImFontRole::Tiny, small_font);
 
     auto& tt_cfg = GetFWLTooltipConfig();

@@ -1,3 +1,8 @@
+<!-- NOTE: This Markdown (.md) file is the source document used by FlyWithLua's built-in in-sim documentation viewer and PDF generator. -->
+<!-- For standalone reading outside X-Plane, please open the formatted PDF version at FlyWithLua/Documentation/Guides/FlyWithLua_LuiGee_UX_Guide.pdf instead. -->
+<!-- doc-style: preset=manual -->
+<!-- doc-style-ui: h1-scale=1.28 h2-scale=1.15 h3-scale=1.04 h4-scale=1.00 -->
+
 # FlyWithLua LuiGee Modern UI & Flight-Deck UX Guide
 
 **FlyWithLua 2.8.25+ -- ImGee v1.6.0 Suite -- ImgWindow v2.6.0 -- Dear ImGui 1.92.8**  

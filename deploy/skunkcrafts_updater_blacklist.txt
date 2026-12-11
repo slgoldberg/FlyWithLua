@@ -60,7 +60,8 @@ Documentation/FlyWithLua_FloatingWindows_Imgui_Info.pdf
 Documentation/FlyWithLua_NG_en_Manual.odt
 Documentation/FlyWithLua_NG_en_Manual.pdf
 
-# Companion guides moved to Documentation/Guides/ (v2.8.26+)
+# Companion guides moved to Documentation/Guides/ (PDF) and Documentation/md/ (Markdown) (v2.8.26+)
+Documentation/FlyWithLua_Manual_en.md
 Documentation/FlyWithLua_Dear_ImGui_Font_Guide.md
 Documentation/FlyWithLua_Dear_ImGui_Font_Guide.pdf
 Documentation/FlyWithLua_LuiGee_UX_Guide.md
@@ -69,6 +70,10 @@ Documentation/FlyWithLua_Modern_XPLM_API_Guide.md
 Documentation/FlyWithLua_Modern_XPLM_API_Guide.pdf
 Documentation/FlyWithLua_Script_Subfolders_and_Skunkcrafts_Guide.md
 Documentation/FlyWithLua_Script_Subfolders_and_Skunkcrafts_Guide.pdf
+Documentation/Guides/FlyWithLua_Dear_ImGui_Font_Guide.md
+Documentation/Guides/FlyWithLua_LuiGee_UX_Guide.md
+Documentation/Guides/FlyWithLua_Modern_XPLM_API_Guide.md
+Documentation/Guides/FlyWithLua_Script_Subfolders_and_Skunkcrafts_Guide.md
 
 # Legacy tutorials & specialty manuals moved to Documentation/Examples/ (v2.8.26+)
 Documentation/Creating a digital instrument.pdf

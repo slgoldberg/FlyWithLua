@@ -1,3 +1,8 @@
+<!-- NOTE: This Markdown (.md) file is the source document used by FlyWithLua's built-in in-sim documentation viewer and PDF generator. -->
+<!-- For standalone reading outside X-Plane, please open the formatted PDF version at FlyWithLua/Documentation/Guides/FlyWithLua_Modern_XPLM_API_Guide.pdf instead. -->
+<!-- doc-style: preset=reference -->
+<!-- doc-style-ui: h1-scale=1.28 h2-scale=1.15 h3-scale=1.04 h4-scale=1.00 -->
+
 # FlyWithLua Modern XPLM SDK API Guide
 
 **FlyWithLua 2.8.26+ -- Powered by DynaXPLM (XPLM 200 through XPLM 440+)**  

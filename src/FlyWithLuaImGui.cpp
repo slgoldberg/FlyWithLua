@@ -355,18 +355,6 @@ bool InitializeImGui()
     if (flywithlua::GetFontByName("Roboto-Bold") == nullptr && std::ifstream(std::string(kCustomFontDir) + "Roboto-Bold.ttf")) {
         LoadFontTriplet("Roboto-Bold.ttf", font_size1, font_size2, font_size3);
     }
-    if (std::ifstream(std::string(kCustomFontDir) + "Roboto-Bold.ttf")) {
-        if (flywithlua::GetFontByName("Roboto-Bold-24") == nullptr) {
-            if (ImFont* fBold24 = LoadCustomFont("Roboto-Bold.ttf", 24.0f)) {
-                RegisterFontInternal("Roboto-Bold-24", fBold24, true);
-            }
-        }
-        if (flywithlua::GetFontByName("Roboto-Bold-18") == nullptr) {
-            if (ImFont* fBold18 = LoadCustomFont("Roboto-Bold.ttf", 18.0f)) {
-                RegisterFontInternal("Roboto-Bold-18", fBold18, true);
-            }
-        }
-    }
     if (flywithlua::GetFontByName("Roboto-BoldItalic") == nullptr && std::ifstream(std::string(kCustomFontDir) + "Roboto-BoldItalic.ttf")) {
         LoadFontTriplet("Roboto-BoldItalic.ttf", font_size1, font_size2, font_size3);
     }
