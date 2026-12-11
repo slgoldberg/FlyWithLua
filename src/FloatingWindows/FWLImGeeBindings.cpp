@@ -391,18 +391,6 @@ static ImGui::TimedTooltip::TooltipConfig& GetFWLTooltipConfig() {
 }
 
 void UpdateImGeeMarkdownFonts() {
-    ImFont* h1 = flywithlua::GetFontByName("Roboto-Medium-20");
-    if (!h1) h1 = flywithlua::GetFontByName("Roboto-Medium");
-    if (!h1) h1 = flywithlua::GetDefaultFont();
-
-    ImFont* h2 = flywithlua::GetFontByName("Roboto-Medium-16");
-    if (!h2) h2 = flywithlua::GetFontByName("Roboto-Medium");
-    if (!h2) h2 = flywithlua::GetDefaultFont();
-
-    ImFont* h3 = flywithlua::GetFontByName("Roboto-Regular-16");
-    if (!h3) h3 = flywithlua::GetFontByName("Roboto-Regular");
-    if (!h3) h3 = flywithlua::GetDefaultFont();
-
     ImFont* regular = flywithlua::GetFontByName("Roboto-Regular-16");
     if (!regular) regular = flywithlua::GetFontByName("Roboto-Regular");
     if (!regular) regular = flywithlua::GetDefaultFont();
@@ -417,6 +405,21 @@ void UpdateImGeeMarkdownFonts() {
     if (!bold) bold = flywithlua::GetFontByName("Roboto-Medium-16");
     if (!bold) bold = flywithlua::GetFontByName("Roboto-Medium");
     if (!bold) bold = flywithlua::GetDefaultFont();
+
+    ImFont* h1 = flywithlua::GetFontByName("Roboto-Bold-24");
+    if (!h1) h1 = flywithlua::GetFontByName("Roboto-Bold-20");
+    if (!h1) h1 = flywithlua::GetFontByName("Roboto-Medium-20");
+    if (!h1) h1 = bold;
+
+    ImFont* h2 = flywithlua::GetFontByName("Roboto-Bold-20");
+    if (!h2) h2 = flywithlua::GetFontByName("Roboto-Medium-20");
+    if (!h2) h2 = flywithlua::GetFontByName("Roboto-Bold-16");
+    if (!h2) h2 = bold;
+
+    ImFont* h3 = flywithlua::GetFontByName("Roboto-Bold-18");
+    if (!h3) h3 = flywithlua::GetFontByName("Roboto-Bold-16");
+    if (!h3) h3 = flywithlua::GetFontByName("Roboto-Medium-16");
+    if (!h3) h3 = bold;
 
     ImFont* bold_italic = flywithlua::GetFontByName("Roboto-BoldItalic-16");
     if (!bold_italic) bold_italic = flywithlua::GetFontByName("Roboto-BoldItalic");
