@@ -82,7 +82,7 @@ Everything in this demo is pure Lua! Open and inspect the source code of:
 `FlyWithLua/Scripts/ImGui_LuiGee_Demo.lua`
 
 For complete tutorials, API references, and architectural guides, see:
-* **User Guide:** [FlyWithLua_LuiGee_UX_Guide.pdf](file://Resources/plugins/FlyWithLua/Documentation/FlyWithLua_LuiGee_UX_Guide.pdf)
+* **User Guide:** [FlyWithLua_LuiGee_UX_Guide.pdf](file://Resources/plugins/FlyWithLua/Documentation/Guides/FlyWithLua_LuiGee_UX_Guide.pdf)
 * **ImGee Live Browser Playground (WASM):** [slgoldberg.github.io/ImGee/playground](https://slgoldberg.github.io/ImGee/playground/)
 * **ImGee Visual Dashboard:** [slgoldberg.github.io/ImGee](https://slgoldberg.github.io/ImGee/)
 * **ImGee C++ Architecture:** [slgoldberg/ImGee](https://github.com/slgoldberg/ImGee)
@@ -182,7 +182,7 @@ function open_luigee_user_guide()
     if imgui.OpenLuiGeeGuide then
         imgui.OpenLuiGeeGuide()
     elseif imgui.OpenDocument then
-        imgui.OpenDocument("Resources/plugins/FlyWithLua/Documentation/FlyWithLua_LuiGee_UX_Guide.pdf")
+        imgui.OpenDocument("Resources/plugins/FlyWithLua/Documentation/Guides/FlyWithLua_LuiGee_UX_Guide.pdf")
     end
 end
 
@@ -1455,7 +1455,7 @@ imgui.MD.Text("Status: <pill icon=live_radar color=#3498db>ONLINE</pill>")
                     elseif imgui.Button("Open Illustrated LuiGee UX Guide Window") then
                         open_luigee_user_guide()
                     end
-                    imgui.TimedTooltip.TextMD("Launches `Documentation/FlyWithLua_LuiGee_UX_Guide.md` in a dedicated `ImgDocWindow` with TOC jump, **Find in Doc**, opacity, themes, and Retina lightboxes.")
+                    imgui.TimedTooltip.TextMD("Launches `Documentation/Guides/FlyWithLua_LuiGee_UX_Guide.md` in a dedicated `ImgDocWindow` with TOC jump, **Find in Doc**, opacity, themes, and Retina lightboxes.")
 
                     if imgui.ShowImGeeDemoContent then
                         imgui.SameLine()

@@ -132,11 +132,11 @@ BuiltInGuideSlot s_ReferenceManualSlot = {
 
 BuiltInGuideSlot s_LuiGeeGuideSlot = {
     "FlyWithLua LuiGee UX Guide",
-    "Documentation/FlyWithLua_LuiGee_UX_Guide.md",
-    "Documentation/FlyWithLua_LuiGee_UX_Guide.pdf",
+    "Documentation/Guides/FlyWithLua_LuiGee_UX_Guide.md",
+    "Documentation/Guides/FlyWithLua_LuiGee_UX_Guide.pdf",
     "# FlyWithLua LuiGee UX Guide\n\n"
     "> [!WARNING]\n"
-    "> `Documentation/FlyWithLua_LuiGee_UX_Guide.md` was not found inside the FlyWithLua plugin folder.",
+    "> `Documentation/Guides/FlyWithLua_LuiGee_UX_Guide.md` was not found inside the FlyWithLua plugin folder.",
     nullptr,
     SavedBuiltInDocState{},
     PendingBuiltInGuideAction::None
@@ -144,11 +144,11 @@ BuiltInGuideSlot s_LuiGeeGuideSlot = {
 
 BuiltInGuideSlot s_ModernXplmGuideSlot = {
     "FlyWithLua Modern XPLM API Guide",
-    "Documentation/FlyWithLua_Modern_XPLM_API_Guide.md",
-    "Documentation/FlyWithLua_Modern_XPLM_API_Guide.pdf",
+    "Documentation/Guides/FlyWithLua_Modern_XPLM_API_Guide.md",
+    "Documentation/Guides/FlyWithLua_Modern_XPLM_API_Guide.pdf",
     "# FlyWithLua Modern XPLM API Guide\n\n"
     "> [!WARNING]\n"
-    "> `Documentation/FlyWithLua_Modern_XPLM_API_Guide.md` was not found inside the FlyWithLua plugin folder.",
+    "> `Documentation/Guides/FlyWithLua_Modern_XPLM_API_Guide.md` was not found inside the FlyWithLua plugin folder.",
     nullptr,
     SavedBuiltInDocState{},
     PendingBuiltInGuideAction::None

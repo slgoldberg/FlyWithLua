@@ -8,7 +8,7 @@
 > **Target Release:** FlyWithLua 2.8.25+ (Built against [Dear ImGui](https://github.com/ocornut/imgui) 1.92.8 & ImGee Suite v1.6.0 / ImgWindow v2.6.0)  
 > **Visual Gallery & Live Browser Playground:** [slgoldberg.github.io/ImGee](https://slgoldberg.github.io/ImGee/) | [Live WASM Playground](https://slgoldberg.github.io/ImGee/playground/)
 
-![LuiGee in Action: Turnkey DocumentViewer with 1.0x header toolbars, section-jump pulldown, opacity and theme controls, floated schematics, and GFM callouts](<images/fig_doc_viewer.png =540 center>)
+![LuiGee in Action: Turnkey DocumentViewer with 1.0x header toolbars, section-jump pulldown, opacity and theme controls, floated schematics, and GFM callouts](<../images/imgee/fig_doc_viewer.png =540 center>)
 
 ---
 
@@ -29,7 +29,7 @@ All bindings live natively in `src/FloatingWindows/FWLImGeeBindings.cpp`, `FWLLu
 - **Tactile Widgets, Active Cursors & VR Ergonomics:** Animated `ToggleButton` switches, `Knob` / `DimmerKnob` potentiometers with two-step `OFF` detents, `2%` auto-stepping mouse-wheel sliders/drags/combos with 1-click A/B Reset-with-Undo (`↺` / `↻`), upward-blossoming `SelectPulldown` menus with Lens UI tooltip latching, non-blocking in-sim file dialogs, and automatic VR laser-wand cadence/ratchet/tremor tuning (while keeping 2D desktop and 3D VR Mouse Cursor 1:1 untouched).
 - **Semantic Typography & Themes:** 9-slot `ImFontRole` hierarchy, baseline-aligned inline `StyledText` (`<tiny>`, `<small>`, `<big>`, `<huge>`, `<mono>`), zero-disk `RegisterMemoryImage` textures, and curated `Charcoal`, `Rusty`, `Dark`, `Classic`, and `Paper Light` palettes.
 
-![Combining LuiGee Subsystems & Widgets: Live Markdown scratchpad with interactive toolbar, status capsules, GFM tables, and procedural vector icons](<images/fig_cockpit_scratchpad.png =500 center>)
+![Combining LuiGee Subsystems & Widgets: Live Markdown scratchpad with interactive toolbar, status capsules, GFM tables, and procedural vector icons](<../images/imgee/fig_cockpit_scratchpad.png =500 center>)
 
 ### Orientation Roadmap
 - **[1. Overview & Architecture](#1-overview--architecture)** -- Immediate-mode UI architecture, key capabilities, and font auto-wiring.
@@ -104,7 +104,7 @@ end
 
 #### Dedicated Vector Icons & Icon Buttons
 
-<img src="images/fig_vector_icons.png" align="right" width="450" alt="Procedural Vector Icons, IconButton, and ButtonIcon"/>
+<img src="../images/imgee/fig_vector_icons.png" align="right" width="450" alt="Procedural Vector Icons, IconButton, and ButtonIcon"/>
 
 - `imgui.Icon(icon_name, [size], [color], [tooltip])`: Draws a standalone antialiased vector icon inline (`"plane"`, `"search"`, `"gear"`, `"star"`, `"check"`, `"warning"`, `"lightbulb"`, `"important"`, `"caution"`, `"undo"`, `"copy"`, `"external-link"`, etc.). Clicking an icon with a trailing `TimedTooltip` pins or dismisses the tooltip.
 - `imgui.IconButton(str_id, icon_name, [w, h], [tooltip], [icon_color]) -> clicked`: Pure vector icon button auto-sized to a crisp square.
@@ -135,7 +135,7 @@ You can also customize individual tables inline by placing an HTML comment direc
 - `tip0="..."`, `tip1="..."`, `tip3=off` -- Override or silence individual column header tooltips (supports `\n`, `\t`, `\"`, `\'`, and `\\` escapes inside quoted values, including on non-sortable static tables).
 - `grip-tooltip="..."` or `grip-tooltip=off` -- Customize or suppress the right-edge resize grip tooltip.
 
-![Interactive GFM Markdown Tables: Tristate column sorting, drag-resizable dividers, and inline status badges](<images/fig_gfm_tables.png =500 center>)
+![Interactive GFM Markdown Tables: Tristate column sorting, drag-resizable dividers, and inline status badges](<../images/imgee/fig_gfm_tables.png =500 center>)
 
 #### `imgui.Markdown.DelayedTooltipMD(markdown_str, [wrap_width])` and `clicked = imgui.Markdown.TextLink(format_string, ...)`
 - `DelayedTooltipMD` (also on root `imgui.DelayedTooltipMD`): Attaches a delayed rich Markdown tooltip directly to the preceding item.
@@ -151,7 +151,7 @@ local w, h = imgui.Markdown.CalcTextSize("### Heading Example", 360, 1.0)
 
 ## 3. Inline Styling: Pills, Badges, Keys & Colors
 
-<img src="images/fig_pills_and_badges.png" align="right" width="455" alt="Status Badges, Pills, PillNamed, and 3D Kbd keycaps"/>
+<img src="../images/imgee/fig_pills_and_badges.png" align="right" width="455" alt="Status Badges, Pills, PillNamed, and 3D Kbd keycaps"/>
 
 FlyWithLua supports inline XML-style tags embedded directly inside Markdown text (as well as standalone immediate-mode widgets in Section 5):
 
@@ -262,7 +262,7 @@ set("sim/cockpit2/autopilot/vvi_dial_fpm", target_vvi)
 ```
 ````
 
-![Fenced Code Containers: Shaded charcoal blocks with language chips and 1-click clipboard copy](<images/fig_code_blocks.png =500 center>)
+![Fenced Code Containers: Shaded charcoal blocks with language chips and 1-click clipboard copy](<../images/imgee/fig_code_blocks.png =500 center>)
 
 ### 7. Native Blockquotes & GFM Callout Cards
 Standard `>` blockquotes (including nested `> >` levels and fenced code blocks inside quotes) and all five GitHub Flavored Markdown callout alerts render as accented cards with dedicated procedural vector icons:
@@ -278,7 +278,7 @@ imgui.MD.TextWrapped([=[
 ]=])
 ```
 
-![GFM Alert Callout Cards: All five callout variants with procedural vector icons and tinted underlays](<images/fig_callout_cards.png =620 center>)
+![GFM Alert Callout Cards: All five callout variants with procedural vector icons and tinted underlays](<../images/imgee/fig_callout_cards.png =620 center>)
 
 ### 8. Clickable Hyperlinks, Floated Figures, Lightboxes & Smart `baseDir`
 Standard CommonMark Markdown links and rich figure modifiers are supported out of the box:
@@ -301,13 +301,13 @@ imgui.MD.Configure({ show_image_captions = true, enable_image_lightbox = true })
 imgui.MD.Text("For aircraft manuals, see the [FlyWithLua Documentation](https://github.com/sparker256/FlyWithLua).")
 ```
 
-![Text-Wrapping Image Floats & Figure Captions: Mid-paragraph reflow around a floated schematic with lightbox affordance](<images/fig_markdown_floats_captions.png =500 center>)
+![Text-Wrapping Image Floats & Figure Captions: Mid-paragraph reflow around a floated schematic with lightbox affordance](<../images/imgee/fig_markdown_floats_captions.png =500 center>)
 
 ---
 
 ## 4. TimedTooltip Extension (`imgui.TimedTooltip` / `TimedTooltip`)
 
-<img src="images/fig_timed_tooltips.png" align="right" width="460" alt="Stationary TimedTooltip with dwell delay and embedded status pills"/>
+<img src="../images/imgee/fig_timed_tooltips.png" align="right" width="460" alt="Stationary TimedTooltip with dwell delay and embedded status pills"/>
 
 The standard ImGui tooltip (`imgui.SetTooltip`) suffers from several UX limitations in desktop flight simulators:
 - **Cursor tracking / Jitter:** The tooltip position moves with every sub-pixel mouse movement, distracting the pilot.
@@ -362,7 +362,7 @@ The `ImGee` widgets suite (`imgui.*`) adds tactile, immediate-mode controls with
 
 ### Tactile Animated Toggle Switches (`ToggleButton` & `ToggleButtons`)
 
-<img src="images/fig_toggle_switches.png" align="right" width="450" alt="Animated ToggleButton and segmented ToggleButtons"/>
+<img src="../images/imgee/fig_toggle_switches.png" align="right" width="450" alt="Animated ToggleButton and segmented ToggleButtons"/>
 
 - **`changed, new_val = imgui.ToggleButton(label, bool_or_int_val, [w, h], [allow_mouse_wheel], [hover_cursor])`**: Smooth `io.DeltaTime`-animated pill switch with clamped mouse-wheel stepping over the track. Accepts either a `boolean` or `0`/`1` integer and returns the matching Lua type. Global defaults can be tuned via `imgui.SetDefaultToggleButtonScale(scale)` and `imgui.SetDefaultToggleButtonColors(active_bg, inactive_bg, knob_col)`.
 - **`changed, new_state, hovered_item = imgui.ToggleButtons(label, state, off_label, on_label, [item_tooltips], [allow_mouse_wheel], [hover_cursor])`**: Segmented two-state mode selector with optional per-segment tooltips (`{ "Off tip", "On tip" }`) and mouse-wheel stepping.
@@ -380,7 +380,7 @@ if m_chg then light_mode = new_mode end
 
 ### Mouse-Wheel Sliders, Drags, Combos & Resettable Controls
 
-<img src="images/fig_sliders_reset.png" align="right" width="460" alt="Mouse-Wheel Sliders & Combos with Reset: Natural wheel stepping and flush 1-click A/B undo chasers"/>
+<img src="../images/imgee/fig_sliders_reset.png" align="right" width="460" alt="Mouse-Wheel Sliders & Combos with Reset: Natural wheel stepping and flush 1-click A/B undo chasers"/>
 
 All scalar and preset controls support hover-and-scroll mouse-wheel adjustment (`Shift` for `0.25x` fine, `Ctrl`/`Cmd` for `4x` coarse, plus `Ctrl`/`Cmd+Click` on a slider or drag to type an exact value) and optional 1-click Reset/Undo memory (`imgui.SetResetButtonUndoEnabled(true)`). Omitting `wheel_step` (or passing `0`) on float sliders and drags automatically scales each notch to **2% of the control's span** (`(max - min) * 0.02`), giving uniform smooth gliding across arbitrary ranges (such as `-1..1`, `0..1`, or `0..100`) in both 2D and VR. Every `*WithReset` control also returns the prior pre-reset value as an optional 3rd return value (`changed, new_val, last_val`):
 - `changed, new_val [, last_val] = imgui.SliderWithReset(label, val, min, max, default_val, [format], [flags], [wheel_step], [reset_tooltip])`
@@ -415,7 +415,7 @@ if baro_chg then baro_idx = new_baro end
 
 ### Avionics Rotary Knobs & Dimmer Dials (`imgui.Knob`, `imgui.KnobWithReset`, `imgui.DimmerKnob`)
 
-<img src="images/fig_rotary_knobs.png" align="right" width="465" alt="Rotary Knobs & Dimmer Dials: 270-degree potentiometers with graduation ticks, two-step OFF detente, and 1-click reset"/>
+<img src="../images/imgee/fig_rotary_knobs.png" align="right" width="465" alt="Rotary Knobs & Dimmer Dials: 270-degree potentiometers with graduation ticks, two-step OFF detente, and 1-click reset"/>
 
 Compact 270-degree rotary potentiometers (`imgui_knobs.h`) designed for dense cockpit panels, lighting controls, and multi-channel audio mixers.
 - **Dual-Mode Input:** Hover and roll the mouse wheel (`Shift` for fine, `Ctrl`/`Cmd` for coarse) or click-and-drag vertically/horizontally. Automatically consumes wheel input while hovered so parent windows do not scroll inadvertently.
@@ -498,7 +498,7 @@ end
 
 ### Clickable Links & Active Cursor Affordances (`imgui.ButtonLink`, `TextLink`, `ExternalTextLink`, `CheckboxLink`, ...)
 
-<img src="images/fig_clickable_links.png" align="right" width="460" alt="ButtonLink, TextLink, CheckboxLink, and RadioButtonLink with Hand cursor"/>
+<img src="../images/imgee/fig_clickable_links.png" align="right" width="460" alt="ButtonLink, TextLink, CheckboxLink, and RadioButtonLink with Hand cursor"/>
 
 Ergonomic controls that automatically display a pointing-hand cursor (`ImGuiMouseCursor_Hand`) on hover:
 - `clicked = imgui.ButtonLink(label, [url_or_w], [h])` and `imgui.SmallButtonLink(label, [url])`
@@ -523,7 +523,7 @@ imgui.TimedTooltip.TextMD("Click again to dismiss this pinned briefing card.")
 
 ### Activity Spinners & Radial Countdown Dials (`Spinner`, `RadialTimer`, `CountdownTimer`)
 
-<img src="images/fig_spinners_and_dials.png" align="right" width="460" alt="Activity Spinners, ProgressDial, and CountdownTimer dials"/>
+<img src="../images/imgee/fig_spinners_and_dials.png" align="right" width="460" alt="Activity Spinners, ProgressDial, and CountdownTimer dials"/>
 
 Antialiased `ImDrawList` activity arcs and 12-o'clock radial countdown dials with zero texture or font dependencies and built-in click-to-toggle `TimedTooltip` support:
 - **`imgui.Spinner(label, [radius], [thickness], [color], [speed])`** (`ActivitySpinner`) -- Sinusoidal expanding/contracting activity ring (`radius = 0` scales automatically with `GetFontSize()`).
@@ -551,7 +551,7 @@ end
 
 ### Clipboard Copy Buttons (`CopyButton` & `CopyLastItemButton`)
 
-<img src="images/fig_copy_button.png" align="left" width="455" alt="CopyButton and CopyLastItemButton with transient Copied! state"/>
+<img src="../images/imgee/fig_copy_button.png" align="left" width="455" alt="CopyButton and CopyLastItemButton with transient Copied! state"/>
 
 - **`clicked, is_copied = imgui.CopyButton(str_id, text_to_copy, [duration], [w, h], [tooltip])`** (`CopyBufferButton`): 1-click clipboard copy button with anti-twitch geometry, transient green checkmark `"Copied!"` confirmation (`duration` defaults to `1.5` seconds), and built-in `TimedTooltip` integration. Pass optional `tooltip` (`nil` = default, `""` = suppress, or custom Markdown text while keeping the `"Copied!"` flash).
 - **`clicked, is_copied = imgui.CopyLastItemButton(str_id, [duration], [w, h], [tooltip])`** (`CopyTextFieldButton`): Non-intrusive chaser copy button that attaches to the preceding `InputText` or label on the same line and copies its buffer.
@@ -639,7 +639,7 @@ end
 is_save_open = still_open
 ```
 
-![Non-Blocking In-Cockpit File Picker & Modal Browser](<images/fig_file_dialog.png =430 center>)
+![Non-Blocking In-Cockpit File Picker & Modal Browser](<../images/imgee/fig_file_dialog.png =430 center>)
 
 ---
 
@@ -682,7 +682,7 @@ FlyWithLua includes directional popup placement, Lens UI pulldowns, inline `Styl
 
 ### 1. `imgui.SelectPulldown(label, current_item, items, [tooltips], [width], [anchor], [align], [wrap], [natural_list_order]) -> changed, new_item`
 
-<img src="images/fig_popup_menus.png" align="right" width="450" alt="Directional Anchored Popups & SelectPulldown: Scroll pass-through when closed and live wheel stepping when open"/>
+<img src="../images/imgee/fig_popup_menus.png" align="right" width="450" alt="Directional Anchored Popups & SelectPulldown: Scroll pass-through when closed and live wheel stepping when open"/>
 
 Renders a compact, single-line dataref / options dropdown selector with a clean, procedural antialiased vector caret (or custom icon font glyph).
 - **Procedural Vector Carets:** When no icon font is defined, renders a crisp vector triangle via `ImDrawList` that scales perfectly and never suffers from missing-glyph Unicode diamonds.
@@ -754,7 +754,7 @@ local width, height = imgui.GetLastPopupSize("##ViewMenu")
 ### 2b. Hover-Latching Menu Strip (`BeginMenuStrip` / `BeginStripMenu`)
 Builds classic horizontal menu bars or bottom cockpit status strips using plain `Begin` / `End` scoping with zero callbacks. Click any trigger once to open its anchored popup, then glide the pointer horizontally across sibling triggers to switch menus on the exact same frame without overlap or re-clicking. Clicking the active trigger again toggles it closed cleanly; clicking outside or pressing `Esc` unlatches the strip.
 
-![Hover-Latching Menu Strip and Directional Anchored Popups](<images/fig_popup_menus.png =500 center>)
+![Hover-Latching Menu Strip and Directional Anchored Popups](<../images/imgee/fig_popup_menus.png =500 center>)
 
 - `ok = imgui.BeginMenuStrip(str_id, [config_table])` -- Opens a menu strip scope. Always pair with `imgui.EndMenuStrip()`.
   - Optional `config_table` keys (`snake_case` or `camelCase`): `anchor` (`PopupAnchor.BelowItem` / `AboveItem` / `Auto`), `align` (`PopupAlign.Left` / `Right` / `Center` / `Auto`), `auto_same_line` (`true`), `item_spacing_x` (`-1` uses style default), `show_caret` (`true`), `flip_caret_on_open` (`true`), `match_trigger_width` (`true`), `dynamic_cursors` (`true`), and `popup_flags` (`0`).
@@ -808,7 +808,7 @@ imgui.TextStyled("Heading: <huge>FL340</huge> <small color=gray>(Optimal)</small
 imgui.TextStyledWrapped("<i>This paragraph</i> wraps automatically across the column width using the native StyledText wrapping engine.")
 ```
 
-![Semantic Typography & Inline StyledText: Font role hierarchy, baseline-aligned badges and pills, keycaps, and vector icons](<images/fig_typography_styled_text.png =500 center>)
+![Semantic Typography & Inline StyledText: Font role hierarchy, baseline-aligned badges and pills, keycaps, and vector icons](<../images/imgee/fig_typography_styled_text.png =500 center>)
 
 ### 4. Semantic Font Role Direct Text Helpers
 Direct immediate-mode text rendering helpers mapped to the typography hierarchy:
@@ -867,7 +867,7 @@ Switch curated ImGee cockpit color themes per window context, or launch external
 - `imgui.StyleColorsDark()`, `imgui.StyleColorsLight()`, `imgui.StyleColorsClassic()` -- Standard ImGui palettes.
 - `ok = imgui.OpenURL(url_or_path)` and `ok = imgui.OpenDocument(local_path)` -- Opens web URLs or simulator-relative PDF/text documents in the user's native viewer.
 
-![Curated Color Themes: Charcoal studio slate default and Rusty warm bronze side-by-side](<images/fig_themes_comparison.png =780 center>)
+![Curated Color Themes: Charcoal studio slate default and Rusty warm bronze side-by-side](<../images/imgee/fig_themes_comparison.png =780 center>)
 
 ### 9. Two-Layer Zoomable Viewport (`imgui.BeginZoomedViewport` / `ZoomViewportControls`)
 Renders unscaled `1.0x` header, toolbar, and footer chrome alongside a scrollable `Nx`-zoomed (`50% .. 250%`) inner child region with toolbar stepper buttons and 1-click A/B toggle:
