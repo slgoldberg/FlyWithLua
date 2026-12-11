@@ -956,10 +956,10 @@ void FWLLuiGeeWindow::renderZoomSuite(bool compact) {
         }
         mContentZoom = newZ;
         mHasPriorFitGeom = false;
-        // Match ImGee/ImgDocWindow: debounce wheel, [-]/[+], and Reset window-resize commits
-        // by 0.50s in both 2D and VR so rapid ticks trigger a single clean resize on pause
+        // Match FWLDocWindow: debounce wheel, [-]/[+], and Reset window-resize commits
+        // by 0.25s in both 2D and VR so rapid ticks trigger a single snappy resize on pause
         // (left-click slider drags still commit immediately on mouse-up).
-        mZoomDebounceUntil = mZoomSliderDragging ? -1.0 : (ImGui::GetTime() + 0.50);
+        mZoomDebounceUntil = mZoomSliderDragging ? -1.0 : (ImGui::GetTime() + 0.25);
         mPrefsDirty = true;
         savePrefsNow();
     }
