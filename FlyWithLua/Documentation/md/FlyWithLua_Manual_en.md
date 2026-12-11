@@ -77,6 +77,7 @@ I prefer the last way, so you find the folder `Scripts (disabled)` filled with e
 
 ### 1.4 How to interact with Lua
 Starting with version 2.8.24, FlyWithLua includes a built-in **Developer Console** (`Plugins -> FlyWithLua -> Developer Console`, or command `FlyWithLua/dev_console/toggle`) with an interactive `lua>` prompt at the bottom of the window. Simply open the Developer Console, click the `lua>` input box, and type any Lua statement (no special prefix needed). Try the following code:
+<!-- vspace-ui: 4 -->
 ```lua
 print(2+3)
 ```
@@ -89,18 +90,21 @@ So FlyWithLua is a little pocket calculator? Hmm, why not. But this is not the m
 
 ### 1.5 Lua variables and DataRefs
 Lua can handle variables. Try typing these lines one at a time into the Developer Console's `lua>` prompt:
+<!-- vspace-ui: 4 -->
 ```lua
 LuaIsNice = true
 print(LuaIsNice)
 ```
 <!-- vspace-ui: 8 -->
 Not very spectacular yet, so let's tell Lua to bind a variable to a DataRef:
+<!-- vspace-ui: 4 -->
 ```lua
 DataRef("battery", "sim/cockpit/electrical/battery_on", "writable")
 print(battery)
 ```
 <!-- vspace-ui: 8 -->
 Wow! Lua prints out a `1` if the battery is on, or a `0` when the battery is off. That's magic! And it goes even better. Turn on your plane and type this into the Developer Console:
+<!-- vspace-ui: 4 -->
 ```lua
 battery = 0
 ```
@@ -112,6 +116,7 @@ all changes on the variable will be pushed to the DataRef instantly.
 
 ### 1.6 Writing a first config file
 With the knowledge now, we can write a little config script like this:
+<!-- vspace-ui: 4 -->
 ```lua
 DataRef("pitch_nullzone", "sim/joystick/joystick_pitch_nullzone", "writable" )
 pitch_nullzone = 0.0
@@ -122,6 +127,7 @@ heading_nullzone = 0.0
 ```
 <!-- vspace-ui: 8 -->
 This works very well, but it is not really user friendly. So I decided to give FlyWithLua some extra functions that make the code more cheerful. The config file can be alternatively written as:
+<!-- vspace-ui: 4 -->
 ```lua
 set( "sim/joystick/joystick_pitch_nullzone",   0.0 )
 set( "sim/joystick/joystick_roll_nullzone",    0.0 )
@@ -134,6 +140,7 @@ Much easier to read, isn't it?
 
 ### 1.7 Pre-defined variables
 But what to code if you want a nullzone of 0.1 in your piston, but 0.0 in your helicopter? You can use the pre-defined variable `PLANE_ICAO`.
+<!-- vspace-ui: 4 -->
 ```lua
 -- nullzone of my little Cessna
 if (PLANE_ICAO == "C172") then
@@ -157,6 +164,7 @@ All your code will be calculated automatically during startup, if you change the
 If this is not enough to you, you can generate code, that will be calculated continuously in a loop callback.
 
 These two commands typed into the Developer Console's `lua>` prompt (one line at a time) will produce a mischievous live loop callback:
+<!-- vspace-ui: 4 -->
 ```lua
 DataRef("poslight", "sim/cockpit/electrical/nav_lights_on", "writable")
 do_sometimes("poslight = 0")
@@ -170,6 +178,7 @@ Now, every 10 seconds, Lua will keep turning off your navigation lights until yo
 Every time you get your little bird back to [Paderborn/Lippstadt (EDLP)](http://nav.vatsim-germany.org/files/edgg/charts/edlp/public/EDLP_ILS24.pdf), you want to talk to the tower controller (on frequency 133.375) to initialize your VFR approach, and want your needle pointing to PAD (on frequency 354). Maybe you want to tune in the ILS signal.
 
 You can define an ATC menu entry to script it. This will help a lot, because the code will only be calculated if you click on the menu entry. Nobody always want to fly around Paderborn, right? Write a little file like this and name it "`EDLP_VFR_Approach.lua`".
+<!-- vspace-ui: 4 -->
 ```lua
 DataRef("COM1", "sim/cockpit/radios/com1_freq_hz", "writable")
 DataRef("NAV1", "sim/cockpit/radios/nav1_freq_hz", "writable")
@@ -191,6 +200,7 @@ If you want to toggle a special behavior of your simulator, defined in a script,
 It's just as easy as giving Lua's `add_macro` function two additional string parameters. Write a file like this and name it "`transponder_helper.lua`".
 
 If you don't want to copy&paste the code, just take a look into the `Scripts (disabled)` folder.
+<!-- vspace-ui: 4 -->
 ```lua
 -- The groundspeed is in m/s (meter per second), not kn (knots), and always readonly
 DataRef("groundspeed", "sim/flightmodel/position/groundspeed")
@@ -311,6 +321,7 @@ A number either 32 or 64, depending on the architecture. 64 means X-Plane is run
 A string value showing the language of X-Plane's menus. The value can be `"English"`, `"French"`, `"German"`, `"Italian"`, `"Spanish"`, `"Korean"`, `"Russian"`, `"Greek"`, `"Japanese"`, `"Chinese"` or `"Unknown"`.
 
 Since FlyWithLua version 2.0 all menu entries are no longer forced to English. To create a multiple language support for your plugin, write code like this *(All text other than English or German was translated using [Google Translator](http://translate.google.com/).)*:
+<!-- vspace-ui: 4 -->
 ```lua
 dataref("COM1", "sim/cockpit/radios/com1_freq_hz", "writable")
 
@@ -417,6 +428,7 @@ Binds a Lua variable to a DataRef. The connection will be writalbe if you say `"
 2. *DataRef name* = Name of the DataRef. Look at the local `Resources/plugins/DataRefs.txt` or [X-Plane DataRefs](https://developer.x-plane.com/datarefs/).
 
 This function will create a table variable to access a DataRef. You can use it for any type of DataRef, no matter if the DataRef is an array or not. Here are some examples:
+<!-- vspace-ui: 4 -->
 ```lua
 -- the battery DataRef is an array of up to 8 battery switches
 battery = dataref_table("sim/cockpit2/electrical/battery_on")
@@ -447,6 +459,7 @@ With this function you will create a DataRef of the given type if it does not ex
 Here you have the best way to create a new DataRef and connect it to a table variable inside Lua.
 
 This is an example:
+<!-- vspace-ui: 4 -->
 ```lua
 -- A string must be created as a "Data" type
 my_welcome_string = create_dataref_table("FlyWithLua/useless_samples/welcome", "Data")
@@ -902,6 +915,7 @@ Lua will be stopped for a moment and the plane will be replaced. This can take s
 Lua will be stopped for a moment and the plane will be changed. This can take some time, so please be patient. Please remember that all Lua scripts will be reloaded after this action!
 
 This is an example:
+<!-- vspace-ui: 4 -->
 ```lua
 load_aircraft("Aircraft/General Aviation/Cessna 172SP/Cessna_172SP.acf")
 ```
@@ -942,6 +956,7 @@ For the more advanced Lua coders, the Lua engine will look for modules inside th
 If you do not understand it, don't matter. This will be a quick and ugly info:
 
 Create a file with an ending `.lua` and start with a first line exactly as shown:
+<!-- vspace-ui: 4 -->
 ```lua
 module(..., package.seeall);
 
@@ -952,6 +967,7 @@ end
 ```
 <!-- vspace-ui: 8 -->
 When the first line is spelled 100% correct, you can get access to the module from every script inside the `Scripts` folder. Just start with the name of the module followed by "`.`" (a dot) followed by what you want to access. If you named the file shown above "`nonsense.lua`", then you can write a script like this.
+<!-- vspace-ui: 4 -->
 ```lua
 require("nonsense")
 
@@ -1008,6 +1024,7 @@ This function fires the flightplan filled by the DataRefs directly to VATSIM, wi
 
 #### 3.2.6 `frequency = XSBLookupATC( "name string" )`
 This function wants a string as it's argument and returns an integer value showing the frequency of the ATC you ask for, or 0 (zero) if a controller with the given name is not online. This allows a script like this:
+<!-- vspace-ui: 4 -->
 ```lua
 local informed_the_user = false
 
@@ -1054,6 +1071,7 @@ You fill the sound system table by loading a WAV file and remembering the positi
 2. *filename* = The name of the WAV file to load.
 
 This function loads a WAV file into the sound system table and gives back the index value. This is an example:
+<!-- vspace-ui: 4 -->
 ```lua
 rotate_sound = load_WAV_file(SCRIPT_DIRECTORY .. "sounds/rotate.wav")
 ```
@@ -1073,6 +1091,7 @@ After you have loaded a sound file, you can define some parameters to the sound,
 2. *float value* = The value for the gain. The default value is 1.0 for full gain.
 
 Here is an example:
+<!-- vspace-ui: 4 -->
 ```lua
 -- load sound "cabin crew, prepare for landing"
 cc_prepare_landing_sound = load_WAV_file(SCRIPT_DIRECTORY .. "sounds/ccprepland.wav")
@@ -1093,6 +1112,7 @@ FlyWithLua uses this function to clean up the memory before reloading all script
 This function loads a WAV file into a given position of the sound system table. The position must contain a sound file, as this function only replaces the WAV buffer in memory. You can't create a new element in the sound system table.
 
 You can use this to adjust the content of sounds. This is an example:
+<!-- vspace-ui: 4 -->
 ```lua
 ...
 
@@ -1148,6 +1168,7 @@ You fill the sound system table by loading a sound file and remembering the posi
 2. *filename* = The name of the sound file to load.
 
 This function loads a sound file into the sound system table and gives back the index value. This is an example:
+<!-- vspace-ui: 4 -->
 ```lua
 tenft_wav = load_fmod_sound(SYSTEM_DIRECTORY .. "Resources/sounds/alert/10ft.wav")
 ```
@@ -1159,6 +1180,7 @@ After you filled the sound system table with sound files you can use the sounds 
 1. *table position* = The index value, where your sound is stored into the sound system table. Index values starts from 0 (Zero).
 
 This function plays a sound file on com1 bus at the given index. This is an example:
+<!-- vspace-ui: 4 -->
 ```lua
 play_sound_on_com1_bus(tenft_wav)
 ```
@@ -1185,6 +1207,7 @@ After you filled the sound system table with sound files you can use the sounds 
 1. *table position* = The index value, where your sound is stored into the sound system table. Index values starts from 0 (Zero).
 
 This function plays a sound file on interior bus at the given index. This is an example:
+<!-- vspace-ui: 4 -->
 ```lua
 play_sound_on_interior_bus(tenft_wav)
 ```
@@ -1211,6 +1234,7 @@ After you filled the sound system table with sound files you can use the sounds 
 1. *table position* = The index value, where your sound is stored into the sound system table. Index values starts from 0 (Zero).
 
 This function plays a sound file on ui bus at the given index. This is an example:
+<!-- vspace-ui: 4 -->
 ```lua
 play_sound_on_ui_bus(tenft_wav)
 ```
@@ -1237,6 +1261,7 @@ After you filled the sound system table with sound files you can use the sounds 
 1. *table position* = The index value, where your sound is stored into the sound system table. Index values starts from 0 (Zero).
 
 This function plays a sound file on master bus at the given index. This is an example:
+<!-- vspace-ui: 4 -->
 ```lua
 play_sound_on_master_bus(tenft_wav)
 ```
@@ -1420,6 +1445,7 @@ The module allows to define multiples "HUDs". A HUD, as defined by the module, i
 
 ### 8.2 An Example
 Let's start with an example.
+<!-- vspace-ui: 4 -->
 ```lua
 require "HUD"
 
@@ -1434,6 +1460,7 @@ HUD.end_HUD()
 Create a Lua script file with these code and execute it. Now change the view to forward with HUD and you will see your result.
 
 Seeing "Hello World!" isn't really cool for pilots, so we modify the script a little bit.
+<!-- vspace-ui: 4 -->
 ```lua
 require "HUD"
 
@@ -1466,6 +1493,7 @@ This is a big advantage, as you can move the whole container or element, just by
 The function `draw_fstring()` allows us to format the output. The fourth parameter must be a string, not an expression! If you forget the brackets around `QNH_Pilot`, your code won't work.
 
 To make it even more useful, we will now add some interaction.
+<!-- vspace-ui: 4 -->
 ```lua
 require "HUD"
 
@@ -1491,6 +1519,7 @@ An element is made with a border around it. You can give the color values red, g
 The most important change is in line no. 9. We define an action, when the user (pilot) clicks inside the element. The action itself must be given as a string, not as an expression.
 
 But we are not limited to mouse clicks. We can also react on mouse wheel movements. Let's modify the code once again.
+<!-- vspace-ui: 4 -->
 ```lua
 require "HUD"
 
@@ -1513,6 +1542,7 @@ HUD.end_HUD()
 One more line of code adds a lot of additional fun. In line no. 14 we create a reaction on mouse wheel movement. The variable `MOUSE_WHEEL_CLICKS` is a read-only FlyWithLua predefined variable. It's value is positive or negative depending on the direction of the movement.
 
 Now we make the last modification of the example.
+<!-- vspace-ui: 4 -->
 ```lua
 require "HUD"
 
@@ -1722,6 +1752,7 @@ Integer value showing the number of HID devices, you can access from FlyWithLua.
 
 #### 10.1.2 `ALL_HID_DEVICES`
 All HID devices found are stored in a table `ALL_HID_DEVICES`. The table has elements indexed from 1 to `NUMBER_OF_HID_DEVICES`. Each elements has sub-elements. You can see all sub-elements when you write a debug file. Here is an example of the first HID device on my Windows 7 development system:
+<!-- vspace-ui: 4 -->
 ```lua
 ALL_HID_DEVICES[1].vendor_id         = 1103 (0x44f)
 ALL_HID_DEVICES[1].product_id          = 45322 (0xb10a)
@@ -1804,6 +1835,7 @@ The same as above, but without a timeout. If the device declines to answer, the 
 This function sends a feature report to the HID device.
 
 Time for an example? Let's set the brightness of a Saitek BIP panel to 80%.
+<!-- vspace-ui: 4 -->
 ```lua
 -- define the brightness we want to set (range 0 to 100)
 BIP_brightness = 80
@@ -1898,6 +1930,7 @@ This will open the first Arcaze USB board FlyWithLua will find. If there is no A
 This will fill up to 40 variables with the value 0 (zero) or 1 (one), depending on the input pins on the Arcaze Board. The first variable will be filled depending on the two pins labled `A1`, the second depending on `A2` and so on. If the pin pair is connected (closed), than a value of 1 is returned, else the value is 0 (and the pin pair isn't connected or open).
 
 Use the underscore to skip a value. If the pin pairs `A3` and `A4` are connected to a rotary encoder, and `A1`, `A2` and `A5` should control battery, avoinics and generator switch, than you can write a little script like this:
+<!-- vspace-ui: 4 -->
 ```lua
 require "arcaze"
 
@@ -2135,6 +2168,7 @@ Classic code can be fine and super fast, but it is hard to read (and write). And
 The Lua way of life is to use a metatable. Metatables are one of the primary features making Lua unique to other programming languages. FlyWithLua respects this of course, and provides a magic metatable `DATAREF_META_TABLE`.
 
 The magic metatable is defined in the file FlyWithLua.ini:
+<!-- vspace-ui: 4 -->
 ```lua
 -- create a magic metatable
 DATAREF_META_TABLE = {}
@@ -2147,6 +2181,7 @@ There are two undocumented functions in this metatable, `peek()` and `poke()`. D
 More important is, how the metatable works. It expects two values, `reference` and `reftype` as elements of the table it is attached to.
 
 Let's create an empty table, add the elements needed by the metatable and attach the metatable to the table. In this example, we will access the well known battery DataRef.
+<!-- vspace-ui: 4 -->
 ```lua
 battery = {}
 battery.reference = XPLMFindDataRef( "sim/cockpit/electrical/battery_array_on" )
@@ -2205,6 +2240,7 @@ Then restart X-Plane (with the same plane). Every time X-Plane is shut down, it 
 `"/path/to/X-Plane 12/Output/preferences/X-Plane.prf"`
 
 This file keeps all joystick settings for the next run in a non Lua friendly way:
+<!-- vspace-ui: 4 -->
 ```lua
 ...
 _joy_AXIS_use97 0
@@ -2227,6 +2263,7 @@ You could copy&paste the values out of this code, but there is an easier way. Fl
 And yes, it's a "`txt`" file, not a script file, because it is made for copy&paste only.
 
 You will find the lines above translated into:
+<!-- vspace-ui: 4 -->
 ```lua
 ...
 clear_all_button_assignments()
@@ -2256,6 +2293,7 @@ Go to the beginning of your configuration script and type in a line like this:
 Then use your editor to replace all "`(0*40)`" with "`LeftHandSteeringStick`".
 
 The result will look similar to this code:
+<!-- vspace-ui: 4 -->
 ```lua
 ...
 LeftHandSteeringStick = 0
@@ -2279,6 +2317,7 @@ Next step is to define settings, where plane types other than your favorite one 
 The helicopter needs all "little helpers" like nullzone, sensitivity or augment at value 0.0 - to give maximum control into your hand.
 
 And of course the throttle has to be replaced by a collective.
+<!-- vspace-ui: 4 -->
 ```lua
 -- all helicopter will get a unique setting as default
 function set_helicopter_assignments()
@@ -2296,6 +2335,7 @@ end
 ```
 <!-- vspace-ui: 8 -->
 After these lines of code, you can bind individual Helicopters (or Planes) to your aircraft types:
+<!-- vspace-ui: 4 -->
 ```lua
 -- MD902 Explorer (EXPL)
 if PLANE_ICAO == "EXPL" then
@@ -2329,6 +2369,7 @@ This is a typical configuration of a switch firing into a joystick button. If it
 
 `#IF BUTTON 13 SWITCHES FROM 1 TO 1 SET sim/cockpit/electrical/battery_on TO 1`
 `#IF BUTTON 13 SWITCHES FROM 0 TO 0 SET sim/cockpit/electrical/battery_on TO 0`
+<!-- vspace-ui: 4 -->
 ```lua
 if button(13) then
    set( "sim/cockpit/electrical/battery_on", 1 )
@@ -2340,6 +2381,7 @@ end
 Next we want to release the parking brake if button 166 is released:
 
 `#IF BUTTON 166 SWITCHES FROM 1 TO 0 SET sim/flightmodel/controls/parkbrake TO 0`
+<!-- vspace-ui: 4 -->
 ```lua
 if not button(166) and last_button(166) then
    set( "sim/flightmodel/controls/parkbrake", 0 )
@@ -2347,6 +2389,7 @@ end
 ```
 <!-- vspace-ui: 8 -->
 Remember to put all your "button code" into a function called every frame. This can be done in this way:
+<!-- vspace-ui: 4 -->
 ```lua
 function parkbrake_button()
    if not button(166) and last_button(166) then
@@ -2358,6 +2401,7 @@ do_every_frame( "parkbrake_button()" )
 ```
 <!-- vspace-ui: 8 -->
 Or shorter by using the "`[[`" and "`]]`" string delimiters:
+<!-- vspace-ui: 4 -->
 ```lua
 do_every_frame( [[
 if not button(166) and last_button(166) then
@@ -2368,6 +2412,7 @@ end]] )
 It will produce an useless empty line of code inside the `do_every_frame()` routine, but this is not a performance issue, as Lua will interpret a byte-code. The byte-code is compiled on the fly and does not contain empty lines or comments slowing down the interpreter.
 
 The next bad thing different to Button2DataRef is, that the function `set()` is much slower than `SET` in B2D code. If you want the speed of Button2DataRef, define a DataRef first. A fast code looks like this:
+<!-- vspace-ui: 4 -->
 ```lua
 dataref( "xp_parkbrake", "sim/flightmodel/controls/parkbrake", "writable" )
 do_every_frame( [[
@@ -2390,6 +2435,7 @@ A [programmable logic controller](http://en.wikipedia.org/wiki/Programmable_logi
 3. Write the output values.
 
 The "modern part" of FlyWithLua works like a PLC. Let's have a look into an example file:
+<!-- vspace-ui: 4 -->
 ```lua
 dataref("xp_battery", "sim/cockpit/electrical/battery_on", "writable")
 dataref("ro_battery", "sim/cockpit/electrical/battery_on")
@@ -2414,6 +2460,7 @@ If you do not "think as a PLC does", you might get unexpected results from your 
 There are three possible solution. The first is to learn to think like a PLC.
 
 But if you don't like PLCs logic, you can use the functions `get()`, `set()` and `set_array()`. This is the second solution. Look at the screen shot some pages before. The program starts:
+<!-- vspace-ui: 4 -->
 ```lua
 dataref("battery", "sim/cockpit/electrical/battery_on", "writable")
 set("sim/cockpit/electrical/battery_on", 1)
@@ -2427,6 +2474,7 @@ The result of this code is (reloading again with batteries off):
 Hey! Is this real? Didn't we say `battery` was filled with the value of `0` during the pulling step before calculation?
 
 Sure, we can try it out by adding a line of code:
+<!-- vspace-ui: 4 -->
 ```lua
 dataref("battery", "sim/cockpit/electrical/battery_on", "writable")
 print(battery)
@@ -2493,6 +2541,7 @@ If you want access to a DataRef, you will first have to find out the reference. 
 `battery_ref = XPLMFindDataRef("sim/cockpit/electrical/battery_array_on")`
 
 Now you have the reference address stored in a variable named `battery_ref`. If you want to turn on the third battery, you must access the value stored behind the DataRef like this:
+<!-- vspace-ui: 4 -->
 ```lua
 -- find out the reference
 battery_ref = XPLMFindDataRef("sim/cockpit/electrical/battery_array_on")
@@ -2510,6 +2559,7 @@ XPLMSetDatavi(battery_ref, battery_array, 0, 8)
 In this code, you change `battery_array[2]` to turn on the third battery. All of X-Plane's arrays start at level 0 (like C/C++ does), not level 1 (like Lua does). The last value is `battery_array[7]`. In the functions `XPLMGetDatavi()` and `XPLMSetDatavi()` your arguments are "0, 8", you start at position 0 and get/set 8 values.
 
 You can get all batteries into one table, do your changes to them, and at the last step write them all back to X-Plane. Between getting and setting the values can be as much of code as you like. But you do not need to get/set them all. If you only want to access to the third value, write a code like this instead:
+<!-- vspace-ui: 4 -->
 ```lua
 -- find out the reference
 battery_ref = XPLMFindDataRef("sim/cockpit/electrical/battery_array_on")
@@ -2527,6 +2577,7 @@ XPLMSetDatavi(battery_ref, battery_array, 2, 1)
 Keep in mind that you still use a table, even if you want to access a single value. If the DataRef points to an array, you must use the "array-function".
 
 If you use the modern code to access, FlyWithLua will always translate into single values. The same code written in modern style will look like this:
+<!-- vspace-ui: 4 -->
 ```lua
 -- define the connection to the third battery
 dataref("third_battery_on", "sim/cockpit/electrical/battery_array_on", "writable", 2)
@@ -2543,6 +2594,7 @@ The modern code style is shorter, but it is impossible to get/set complete array
 You should observe the live behavior of a DataRef with [DataRefTool (DRT)](https://datareftool.com/). Sometimes a DataRef (to be exact: the value behind it) will not behave as you expect it to.
 
 Let's have an example. You want to turn on the carb heat if there is ice in the engine. Your code is this:
+<!-- vspace-ui: 4 -->
 ```lua
 dataref("carb_heat", "sim/cockpit2/engine/actuators/carb_heat_ratio", "writable", 0)
 dataref("icing", "sim/flightmodel/engine/ENGN_crbice", "readonly")
@@ -2562,6 +2614,7 @@ Everything seems to be fine, FlyWithLua didn't produce an error message and all 
 Your code expects an integer value (yes = 1, no = 0), like the `third_battery_on` in the example above. But `sim/flightmodel/engine/ENGN_crbice` is an array of `float` values, representing a ratio of icing. The values start at zero, but they will grow up slowly. Before they reach a value of `1.0`, your plane usually crashed into ground.
 
 If you absolutely dislike ice in your engine, change the code to:
+<!-- vspace-ui: 4 -->
 ```lua
 dataref("carb_heat", "sim/cockpit2/engine/actuators/carb_heat_ratio", "writable", 0)
 dataref("icing", "sim/flightmodel/engine/ENGN_crbice", "readonly")
@@ -2577,6 +2630,7 @@ end
 ```
 <!-- vspace-ui: 8 -->
 As the value for the carb heat is a ratio too, but you are firing all or nothing, you may be too power consuming. In times fuel gets more and more expansive, it might be better to give more power to the carb heat, if there is more ice in the engine. Let your fantasy create a nice mathematic model for the relationship level of ice  -- > level of carb heat.
+<!-- vspace-ui: 4 -->
 ```lua
 dataref("carb_heat", "sim/cockpit2/engine/actuators/carb_heat_ratio", "writable", 0)
 dataref("icing", "sim/flightmodel/engine/ENGN_crbice", "readonly")
@@ -2602,12 +2656,14 @@ We will write an example file, not included in the FlyWithLua package. To follow
 
 ### 16.1 Strings inside of strings
 Let's start with a typical script. You make a script printing out the solution of the universe.
+<!-- vspace-ui: 4 -->
 ```lua
 xyz = 42
 do_every_draw("draw_string(50, 500, string.format("The solution is %i", xyz))")
 ```
 <!-- vspace-ui: 8 -->
 The script seems to be ok, but FlyWithLua reacts like this (lines copied from Log.txt):
+<!-- vspace-ui: 4 -->
 ```lua
 FlyWithLua Info: Lua engine (re)started. LUA_RUN = 2, SDK_VERSION = 210, XPLANE_VERSION = 10101, XPLANE_LANGUAGE = German and XPLANE_HOSTID = 1
 FlyWithLua: Load ini file.
@@ -2627,12 +2683,14 @@ Lua crashes! The reason is, that you put a string into a string the wrong way. T
 A string can be set between the char "`"`" (double quotation), but you can also use "`'`" (single quotation). This can set an inner string into an outer string.
 
 The correct script looks like this:
+<!-- vspace-ui: 4 -->
 ```lua
 xyz = 42
 do_every_draw('draw_string(50, 500, string.format("The solution is %i", xyz))')
 ```
 <!-- vspace-ui: 8 -->
 Or you can write it this way:
+<!-- vspace-ui: 4 -->
 ```lua
 xyz = 42
 do_every_draw("draw_string(50, 500, string.format('The solution is %i', xyz))")
@@ -2642,6 +2700,7 @@ do_every_draw("draw_string(50, 500, string.format('The solution is %i', xyz))")
 
 ### 16.2 Multiple line strings
 If you want to declare a string over more than one line, you must use the delimiters "`[[`" (at the beginning) and "`]]`" (at the end). This can look like:
+<!-- vspace-ui: 4 -->
 ```lua
 xyz = 42
 do_every_draw([[draw_string(50, 520, "This is all you need to know:")
@@ -2654,6 +2713,7 @@ There are a lot of more tricks handling strings. Please take a look into the [of
 
 ### 16.3 Global or local variables?
 We will now name the script from above to `ALPHA.lua` and write a second script named `BETA.lua`:
+<!-- vspace-ui: 4 -->
 ```lua
 xyz = 17
 
@@ -2669,6 +2729,7 @@ This will produce no error message, all scripts run as they should, but the solu
 Why? It is because the first line of `BETA.lua` will overwrite variable `xyz` first initialized in line 1 of script `ALPHA.lua` (all scripts are compiled in alphabetical order). All variables used in Lua are global variables, and every code can see and manipulate the variable!
 
 But you can make a variable local. Make it local means, it can't be seen from code outside of the block it is declared in. To declare a local variable, just write "`local`" in front of the first use of the variable. Change `BETA.lua` to:
+<!-- vspace-ui: 4 -->
 ```lua
 local xyz = 17
 
@@ -2684,6 +2745,7 @@ Now the solution switches back to 42. What happened here? The first line of `BET
 A function defined in the same block will now see the local variable `xyz` of the code block made by the script file (a file is a block of code).
 
 Now we know how clever a script can be written, we will change the code of `ALPHA.lua` too. This will avoid conflicts with scripts using a global variable named `xyz`, even if we do not have a script like this at the moment. But we could get one from a friend or download one from the Internet.
+<!-- vspace-ui: 4 -->
 ```lua
 local xyz = 42
 do_every_draw([[draw_string(50, 520, "This is all you need to know:")
@@ -2710,12 +2772,14 @@ The trick in `BETA.lua` is, that we call a function `beta_print_xyz()` from the 
 
 ### 16.4 Tables are tables
 If you use tables in Lua, you can't use the name of the table as a variable. This code will fail without a warning (it simply redefines the variable to hold a number instead of a table):
+<!-- vspace-ui: 4 -->
 ```lua
 local battery = dataref_table( "sim/cockpit/electrical/battery_on" )
 battery = 1
 ```
 <!-- vspace-ui: 8 -->
 If you want to turn on the battery, use this code:
+<!-- vspace-ui: 4 -->
 ```lua
 local battery = dataref_table( "sim/cockpit/electrical/battery_on" )
 battery[0] = 1
@@ -3209,6 +3273,7 @@ This function is called when the user closes the window. Drawing or calling imgu
 
 ### 19.10 imgui.PushFont( name [, size] ) and imgui.PopFont()
 Starting with version 2.8.18 NG+, the recommended way to select fonts inside an ImGui builder callback is the **Named Font Registry**:
+<!-- vspace-ui: 4 -->
 ```lua
 imgui.PushFont("Roboto-Medium-20")
 imgui.TextUnformatted("Section Heading")
@@ -3224,6 +3289,7 @@ Bundled names include `"Roboto-Light"`, `"Roboto-Regular"`, `"Roboto-Medium"`, `
 
 ### 19.11 Storing Widget State
 imgui widgets have no state, that means we need to store states of checkboxes, radio buttons etc. globally.
+<!-- vspace-ui: 4 -->
 ```lua
 makeRed = false
 sliderVal = 0
@@ -3339,6 +3405,7 @@ Inside the file you will find the content of Lua's stack, the list of DataRefs h
 The debug info will show all global variables too. They are shown as name plus value. The debug info ends with a list of all global tables and functions. A lot of information to dive deep into FlyWithLua's bowels.
 
 If this is still not enough, and you need to look into a local variable or need a continuous observation of a variable, write a debug code like this (debugging the example one section before):
+<!-- vspace-ui: 4 -->
 ```lua
 dataref("carb_heat", "sim/cockpit2/engine/actuators/carb_heat_ratio", "writable", 0)
 dataref("icing", "sim/flightmodel/engine/ENGN_crbice", "readonly")
@@ -3387,6 +3454,7 @@ Using the library in a script file will force you not only to load the module (w
 To avoid a fail like this, FlyWithLua gives you two files in it's main folder you can edit, `user.ini` and `user.exit`.
 
 During startup, the script `user.ini` will be executed. So fill this script with code like this:
+<!-- vspace-ui: 4 -->
 ```lua
 -- load the sound library and init it
 require("proAudioRt")
@@ -3398,6 +3466,7 @@ end
 ```
 <!-- vspace-ui: 8 -->
 And shut down the sound device inside the file `user.exit`:
+<!-- vspace-ui: 4 -->
 ```lua
 -- shot down sound engine
 proAudio.destroy()
@@ -3491,6 +3560,7 @@ Lua will stop and also create a FlyWithLua_Debug.txt file that hopefully you can
 
 ## 28. fwl_prefs.ini file
 FlyWithLua reads `Resources/plugins/FlyWithLua/fwl_prefs.ini` at startup so users and developers can customize default plugin behavior without editing scripts. Any line starting with a semicolon (`;`) is treated as a comment.
+<!-- vspace-ui: 4 -->
 ```ini
 ;DeveloperMode = 0 Disabled  = 1 Enabled (disable auto-quarantine)
 DeveloperMode = 0
@@ -3554,6 +3624,7 @@ You can read out the global variable `SYSTEM_ARCHITECTURE`. It contains a number
 If you want to use a dynamic library, you can call the library with the `require` command. The DLL's name must end as "`_64.dll`" on Windows, "`_64.so`" on Mac or Linux, if it has to be loaded in 64-bit.
 
 If your script starts with a line like this:
+<!-- vspace-ui: 4 -->
 ```lua
 require("LuaXML_lib")
 ```
@@ -3624,6 +3695,7 @@ If you want to make a mixture spline, where half way of your input device divide
 `1 1`
 
 Click on the "Output Form" button to get a result like this:
+<!-- vspace-ui: 4 -->
 ```lua
 Mode: normal x,y analysis
 Polynomial degree 2, 3 x,y data pairs.
@@ -3652,6 +3724,7 @@ If you need a feature FlyWithLua doesn't provide, you can start your own trunk o
 
 ### 30.6 Can I store Lua files inside the aircraft's folder?
 Not by default. You should leave an aircraft as it is, to avoid surprising behavior when you (or X-Plane) update the plane. But if you want to store all your joystick configuration inside the aircraft's folder, write a "loader" script into the script folder and fill it like this:
+<!-- vspace-ui: 4 -->
 ```lua
 dofile(AIRCRAFT_PATH .. "my_joystick_configuration.lua")
 ```
@@ -3668,6 +3741,7 @@ The nice side effect of choosing LuaJIT (unified on modern LuaJIT 2.1 across mac
 [http://luajit.org/ext_ffi.html](http://luajit.org/ext_ffi.html)
 
 Let's make an example. Reloading the scenery is possible, even if there is no XPLMReloadScenery() function provided by FlyWithLua. We will create a macro doing the reload:
+<!-- vspace-ui: 4 -->
 ```lua
 -- load the XPLM library
 local ffi = require( "ffi" )
