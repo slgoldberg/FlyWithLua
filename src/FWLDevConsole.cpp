@@ -2284,8 +2284,7 @@ protected:
             mVrWheelLatch.Reset();
             const ImGuiInputTextFlags multiFlags =
                 ImGuiInputTextFlags_CallbackAlways |
-                ImGuiInputTextFlags_CallbackCompletion |
-                (mAcOpen ? ImGuiInputTextFlags_None : ImGuiInputTextFlags_AllowTabInput);
+                ImGuiInputTextFlags_CallbackCompletion;
             ImGui::InputTextMultiline(
                 "##DevConReplMulti",
                 mReplBuf,
@@ -2981,6 +2980,11 @@ private:
                 mAcDismissed = false;
                 RefreshAutocomplete(data->Buf, data->CursorPos, true);
                 if (!mAcOpen || mAcCandidates.empty()) {
+                    if (mMultilineRepl) {
+                        data->InsertChars(data->CursorPos, "    ");
+                        mAcLastText.assign(data->Buf, static_cast<size_t>(data->BufTextLen));
+                        mAcLastCursor = data->CursorPos;
+                    }
                     return 0;
                 }
                 // If Tab found multiple matches and popup wasn't open yet, open it first (unless 1 exact match)
