@@ -7,6 +7,7 @@
 #include "FWLWindowChrome.h"
 #include "ImgWindow.h"
 #include "contrib/imgee.h"
+#include "contrib/DynaXPLM/dyna_XPLMDataAccess.h"
 #include "imgui_internal.h"
 
 #include <XPLMDataAccess.h>
@@ -46,6 +47,428 @@ constexpr size_t kMaxLogEntries = 2500;
 constexpr size_t kMaxReplHistory = 100;
 constexpr double kQuarantineScanIntervalSec = 1.5;
 constexpr const char* kReplHistoryFilePath = "./Resources/plugins/FlyWithLua/dev_console_history.txt";
+constexpr size_t kMaxAcCandidates = 40;
+
+enum class AcKind {
+    None = 0,
+    ColonCmd,
+    DataRef,
+    LuaMember,
+    LuaGlobal
+};
+
+struct AcCandidate {
+    std::string text;
+    std::string badge;
+    int         rank = 0;       // 0 = exact-case prefix, 1 = ci prefix, 2 = ci substring
+    int         matchStart = 0; // byte offset in text where query matched
+    int         matchLen = 0;   // byte length of matched segment
+    bool        isTable = false;
+    bool        isWritable = false;
+};
+
+struct AcQueryContext {
+    AcKind                   kind = AcKind::None;
+    int                      tokenStart = 0;
+    int                      tokenEnd = 0;
+    std::string              query;
+    std::vector<std::string> tableChain;
+};
+
+struct CachedDataRefEntry {
+    std::string name;
+    std::string lowerName;
+    std::string badge;
+    bool        writable = false;
+};
+
+std::vector<CachedDataRefEntry> gDataRefAcCache;
+bool gDataRefAcCacheLoaded = false;
+
+void InvalidateDataRefAcCache() {
+    gDataRefAcCache.clear();
+    gDataRefAcCacheLoaded = false;
+}
+
+std::string ToLowerAscii(const std::string& s) {
+    std::string out = s;
+    for (char& c : out) {
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    }
+    return out;
+}
+
+bool IsLuaIdentChar(char c) {
+    const unsigned char uc = static_cast<unsigned char>(c);
+    return (std::isalnum(uc) != 0) || (c == '_');
+}
+
+bool IsDataRefPathChar(char c) {
+    const unsigned char uc = static_cast<unsigned char>(c);
+    return (std::isalnum(uc) != 0) || c == '_' || c == '/' || c == '-' || c == '.';
+}
+
+std::string FormatDataRefTypeBadge(XPLMDataTypeID t, bool writable) {
+    std::string b;
+    if ((t & xplmType_Data) != 0) b = "str";
+    else if ((t & xplmType_FloatArray) != 0) b = "f[]";
+    else if ((t & xplmType_IntArray) != 0) b = "i[]";
+    else if ((t & xplmType_Double) != 0) b = "dbl";
+    else if ((t & xplmType_Float) != 0) b = "flt";
+    else if ((t & xplmType_Int) != 0) b = "int";
+    else b = "dr";
+    if (writable) {
+        b += " W";
+    }
+    return b;
+}
+
+void EnsureDataRefAcCacheLoaded() {
+    if (gDataRefAcCacheLoaded) {
+        return;
+    }
+    gDataRefAcCacheLoaded = true;
+    if (!dyna::Has400() || !dyna::Has_XPLMCountDataRefs() || !dyna::Has_XPLMGetDataRefsByIndex() || !dyna::Has_XPLMGetDataRefInfo()) {
+        return;
+    }
+    const int total = dyna::XPLMCountDataRefs();
+    if (total <= 0) {
+        return;
+    }
+    gDataRefAcCache.reserve(static_cast<size_t>(total));
+    constexpr int kChunk = 512;
+    std::vector<XPLMDataRef> refs(static_cast<size_t>(kChunk));
+    for (int offset = 0; offset < total; offset += kChunk) {
+        const int want = std::min(kChunk, total - offset);
+        dyna::XPLMGetDataRefsByIndex(offset, want, refs.data());
+        for (int i = 0; i < want; ++i) {
+            if (refs[static_cast<size_t>(i)] == nullptr) continue;
+            dyna::XPLMDataRefInfo_t info{};
+            if (!dyna::GetDataRefInfoSafe(refs[static_cast<size_t>(i)], &info)) continue;
+            if (info.name == nullptr || info.name[0] == '\0') continue;
+            CachedDataRefEntry e;
+            e.name = info.name;
+            e.lowerName = ToLowerAscii(e.name);
+            e.writable = (info.writable != 0);
+            e.badge = FormatDataRefTypeBadge(info.type, e.writable);
+            gDataRefAcCache.push_back(std::move(e));
+        }
+    }
+}
+
+AcQueryContext ParseAutocompleteContext(const char* buf, int cursorPos, bool forced) {
+    AcQueryContext ctx;
+    if (buf == nullptr) {
+        return ctx;
+    }
+    const int bufLen = static_cast<int>(std::strlen(buf));
+    if (cursorPos < 0) cursorPos = 0;
+    if (cursorPos > bufLen) cursorPos = bufLen;
+
+    // Find start of current line
+    int lineStart = cursorPos;
+    while (lineStart > 0 && buf[lineStart - 1] != '\n') {
+        --lineStart;
+    }
+
+    // 1. Check if cursor is inside an open string literal on the current line
+    char openQuote = '\0';
+    int quotePos = -1;
+    for (int i = lineStart; i < cursorPos; ++i) {
+        const char ch = buf[i];
+        if (openQuote != '\0') {
+            if (ch == '\\' && i + 1 < cursorPos) {
+                ++i; // skip escaped char
+                continue;
+            }
+            if (ch == openQuote) {
+                openQuote = '\0';
+                quotePos = -1;
+            }
+        } else if (ch == '"' || ch == '\'') {
+            openQuote = ch;
+            quotePos = i;
+        }
+    }
+    if (openQuote != '\0' && quotePos >= lineStart) {
+        const int start = quotePos + 1;
+        const std::string inner(buf + start, static_cast<size_t>(cursorPos - start));
+        const bool hasSlash = (inner.find('/') != std::string::npos);
+        const bool looksLikeDr = hasSlash || (forced && inner.size() >= 2 &&
+            std::all_of(inner.begin(), inner.end(), [](char c) { return IsDataRefPathChar(c); }));
+        if (looksLikeDr && (forced || inner.size() >= 3)) {
+            ctx.kind = AcKind::DataRef;
+            ctx.tokenStart = start;
+            ctx.tokenEnd = cursorPos;
+            ctx.query = inner;
+        }
+        return ctx;
+    }
+
+    // 2. Console :command on first line
+    if (lineStart == 0) {
+        int ws = 0;
+        while (ws < cursorPos && (buf[ws] == ' ' || buf[ws] == '\t')) ++ws;
+        if (ws < cursorPos && buf[ws] == ':') {
+            bool hasSpaceAfter = false;
+            for (int i = ws + 1; i < cursorPos; ++i) {
+                if (buf[i] == ' ' || buf[i] == '\t') {
+                    hasSpaceAfter = true;
+                    break;
+                }
+            }
+            if (!hasSpaceAfter) {
+                ctx.kind = AcKind::ColonCmd;
+                ctx.tokenStart = ws;
+                ctx.tokenEnd = cursorPos;
+                ctx.query.assign(buf + ws, static_cast<size_t>(cursorPos - ws));
+                return ctx;
+            }
+        }
+
+        // 3. Bare DataRef inspection path on first line (e.g. sim/flightmodel/pos)
+        if (ws < cursorPos && buf[ws] != '=') {
+            bool allPathChars = true;
+            bool hasSlash = false;
+            for (int i = ws; i < cursorPos; ++i) {
+                if (!IsDataRefPathChar(buf[i])) {
+                    allPathChars = false;
+                    break;
+                }
+                if (buf[i] == '/') hasSlash = true;
+            }
+            if (allPathChars && hasSlash && (forced || (cursorPos - ws) >= 3)) {
+                ctx.kind = AcKind::DataRef;
+                ctx.tokenStart = ws;
+                ctx.tokenEnd = cursorPos;
+                ctx.query.assign(buf + ws, static_cast<size_t>(cursorPos - ws));
+                return ctx;
+            }
+        }
+    }
+
+    // 4. Lua identifier or nested table chain (a.b.c or a:b)
+    int identStart = cursorPos;
+    while (identStart > lineStart && IsLuaIdentChar(buf[identStart - 1])) {
+        --identStart;
+    }
+    const std::string ident(buf + identStart, static_cast<size_t>(cursorPos - identStart));
+
+    if (identStart > lineStart && (buf[identStart - 1] == '.' || buf[identStart - 1] == ':')) {
+        // Walk backward to gather dot-separated table chain before the separator
+        std::vector<std::string> revChain;
+        int pos = identStart - 1;
+        while (pos > lineStart && (buf[pos] == '.' || buf[pos] == ':')) {
+            const int segEnd = pos;
+            int segStart = segEnd;
+            while (segStart > lineStart && IsLuaIdentChar(buf[segStart - 1])) {
+                --segStart;
+            }
+            if (segStart == segEnd) {
+                revChain.clear();
+                break;
+            }
+            revChain.emplace_back(buf + segStart, static_cast<size_t>(segEnd - segStart));
+            pos = segStart - 1;
+            if (pos >= lineStart && buf[pos] != '.') {
+                break;
+            }
+        }
+        if (!revChain.empty()) {
+            std::reverse(revChain.begin(), revChain.end());
+            ctx.kind = AcKind::LuaMember;
+            ctx.tokenStart = identStart;
+            ctx.tokenEnd = cursorPos;
+            ctx.query = ident;
+            ctx.tableChain = std::move(revChain);
+            return ctx;
+        }
+    }
+
+    // Global Lua identifier: auto-open at 2+ chars (and non-digit start), or 1+ char when forced via Tab
+    if (!ident.empty() && !std::isdigit(static_cast<unsigned char>(ident[0]))) {
+        if (forced || ident.size() >= 2) {
+            ctx.kind = AcKind::LuaGlobal;
+            ctx.tokenStart = identStart;
+            ctx.tokenEnd = cursorPos;
+            ctx.query = ident;
+        }
+    }
+    return ctx;
+}
+
+bool TryScoreCandidate(
+    const std::string& text,
+    const std::string& lowerText,
+    const std::string& query,
+    const std::string& lowerQuery,
+    bool allowSubstring,
+    int& outRank,
+    int& outMatchStart,
+    int& outMatchLen) {
+    if (query.empty()) {
+        outRank = 0;
+        outMatchStart = 0;
+        outMatchLen = 0;
+        return true;
+    }
+    if (text.size() >= query.size() && text.compare(0, query.size(), query) == 0) {
+        outRank = 0;
+        outMatchStart = 0;
+        outMatchLen = static_cast<int>(query.size());
+        return true;
+    }
+    if (lowerText.size() >= lowerQuery.size() && lowerText.compare(0, lowerQuery.size(), lowerQuery) == 0) {
+        outRank = 1;
+        outMatchStart = 0;
+        outMatchLen = static_cast<int>(lowerQuery.size());
+        return true;
+    }
+    if (allowSubstring && lowerQuery.size() >= 3) {
+        const size_t pos = lowerText.find(lowerQuery);
+        if (pos != std::string::npos) {
+            outRank = 2;
+            outMatchStart = static_cast<int>(pos);
+            outMatchLen = static_cast<int>(lowerQuery.size());
+            return true;
+        }
+    }
+    return false;
+}
+
+const char* LuaTypeBadge(int luaType) {
+    switch (luaType) {
+        case LUA_TFUNCTION: return "fn";
+        case LUA_TTABLE:    return "tbl";
+        case LUA_TNUMBER:   return "num";
+        case LUA_TSTRING:   return "str";
+        case LUA_TBOOLEAN:  return "bool";
+        case LUA_TUSERDATA:
+        case LUA_TLIGHTUSERDATA: return "ud";
+        default:            return "val";
+    }
+}
+
+void CollectAutocompleteCandidates(
+    const AcQueryContext& ctx,
+    bool forced,
+    std::vector<AcCandidate>& out) {
+    out.clear();
+    if (ctx.kind == AcKind::None) {
+        return;
+    }
+    const std::string lowerQuery = ToLowerAscii(ctx.query);
+
+    if (ctx.kind == AcKind::ColonCmd) {
+        static const char* kColonCmds[] = {
+            ":help", ":reload", ":qt", ":quarantine", ":clear", ":cls"
+        };
+        for (const char* cmd : kColonCmds) {
+            const std::string text(cmd);
+            int rank = 0, mStart = 0, mLen = 0;
+            if (TryScoreCandidate(text, ToLowerAscii(text), ctx.query, lowerQuery, false, rank, mStart, mLen)) {
+                out.push_back(AcCandidate{text, "cmd", rank, mStart, mLen, false, false});
+            }
+        }
+    } else if (ctx.kind == AcKind::DataRef) {
+        EnsureDataRefAcCacheLoaded();
+        for (const auto& dr : gDataRefAcCache) {
+            int rank = 0, mStart = 0, mLen = 0;
+            if (TryScoreCandidate(dr.name, dr.lowerName, ctx.query, lowerQuery, true, rank, mStart, mLen)) {
+                out.push_back(AcCandidate{dr.name, dr.badge, rank, mStart, mLen, false, dr.writable});
+            }
+        }
+    } else if (ctx.kind == AcKind::LuaMember || ctx.kind == AcKind::LuaGlobal) {
+        lua_State* L = flywithlua::FWLLua;
+        if (L != nullptr && flywithlua::LuaIsRunning) {
+            const int savedTop = lua_gettop(L);
+            lua_pushvalue(L, LUA_GLOBALSINDEX);
+            bool validTable = lua_istable(L, -1);
+
+            if (ctx.kind == AcKind::LuaMember) {
+                for (const std::string& seg : ctx.tableChain) {
+                    if (!validTable) break;
+                    lua_pushlstring(L, seg.c_str(), seg.size());
+                    lua_rawget(L, -2);
+                    lua_remove(L, -2); // pop parent table
+                    validTable = lua_istable(L, -1);
+                }
+            }
+
+            if (validTable) {
+                const bool showLeadingUnderscore = (!ctx.query.empty() && ctx.query[0] == '_');
+                lua_pushnil(L);
+                while (lua_next(L, -2) != 0) {
+                    if (lua_type(L, -2) == LUA_TSTRING) {
+                        size_t keyLen = 0;
+                        const char* keyStr = lua_tolstring(L, -2, &keyLen);
+                        if (keyStr != nullptr && keyLen > 0) {
+                            if (showLeadingUnderscore || keyStr[0] != '_') {
+                                const std::string key(keyStr, keyLen);
+                                const std::string lowerKey = ToLowerAscii(key);
+                                int rank = 0, mStart = 0, mLen = 0;
+                                if (TryScoreCandidate(key, lowerKey, ctx.query, lowerQuery, true, rank, mStart, mLen)) {
+                                    const int valType = lua_type(L, -1);
+                                    out.push_back(AcCandidate{
+                                        key,
+                                        LuaTypeBadge(valType),
+                                        rank,
+                                        mStart,
+                                        mLen,
+                                        (valType == LUA_TTABLE),
+                                        false
+                                    });
+                                }
+                            }
+                        }
+                    }
+                    lua_pop(L, 1); // pop value, keep key
+                }
+            }
+            lua_settop(L, savedTop);
+        }
+
+        if (ctx.kind == AcKind::LuaGlobal) {
+            static const char* kLuaKeywords[] = {
+                "and", "break", "do", "else", "elseif", "end", "false", "for",
+                "function", "if", "in", "local", "nil", "not", "or", "repeat",
+                "return", "then", "true", "until", "while"
+            };
+            for (const char* kw : kLuaKeywords) {
+                const std::string text(kw);
+                int rank = 0, mStart = 0, mLen = 0;
+                if (TryScoreCandidate(text, text, ctx.query, lowerQuery, false, rank, mStart, mLen)) {
+                    out.push_back(AcCandidate{text, "kw", rank, mStart, mLen, false, false});
+                }
+            }
+        }
+    }
+
+    std::sort(out.begin(), out.end(), [](const AcCandidate& a, const AcCandidate& b) {
+        if (a.rank != b.rank) return a.rank < b.rank;
+        const std::string la = ToLowerAscii(a.text);
+        const std::string lb = ToLowerAscii(b.text);
+        if (la != lb) return la < lb;
+        return a.text < b.text;
+    });
+
+    // Deduplicate identical names (e.g., if a global matched a keyword)
+    out.erase(
+        std::unique(out.begin(), out.end(), [](const AcCandidate& a, const AcCandidate& b) {
+            return a.text == b.text;
+        }),
+        out.end());
+
+    // If not forced and the user already typed the exact sole match, close politely
+    if (!forced && out.size() == 1 && out[0].text == ctx.query) {
+        out.clear();
+        return;
+    }
+
+    if (out.size() > kMaxAcCandidates) {
+        out.resize(kMaxAcCandidates);
+    }
+}
 
 std::string EscapeHistoryLine(const std::string& raw) {
     std::string out;
@@ -404,14 +827,6 @@ bool SplitDataRefIndex(const std::string& expr, std::string& outBase, int& outIn
     outBase = expr.substr(0, openPos);
     outIndex = std::atoi(expr.c_str() + openPos + 1);
     return true;
-}
-
-std::string ToLowerAscii(const std::string& s) {
-    std::string out = s;
-    for (char& c : out) {
-        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    }
-    return out;
 }
 
 bool TryInspectDataRef(const std::string& rawExpr) {
@@ -1815,6 +2230,7 @@ protected:
             ImGui::GetContentRegionAvail().x - promptClusterW - gapBeforeAction - actionSlotW - gapAfterAction - multiToggleW - spacing - helpBtnWidth);
 
         bool submitted = false;
+        bool replActive = false;
         ImVec2 replRectMin(0.0f, 0.0f);
         ImVec2 replRectMax(0.0f, 0.0f);
         if (replFont) {
@@ -1830,12 +2246,16 @@ protected:
         }
         if (mMultilineRepl) {
             mVrWheelLatch.Reset();
+            const ImGuiInputTextFlags multiFlags =
+                ImGuiInputTextFlags_CallbackAlways |
+                ImGuiInputTextFlags_CallbackCompletion |
+                (mAcOpen ? ImGuiInputTextFlags_None : ImGuiInputTextFlags_AllowTabInput);
             ImGui::InputTextMultiline(
                 "##DevConReplMulti",
                 mReplBuf,
                 sizeof(mReplBuf),
                 ImVec2(inputWidth, replBoxH),
-                ImGuiInputTextFlags_AllowTabInput | ImGuiInputTextFlags_CallbackAlways,
+                multiFlags,
                 &FWLDevConsoleWindow::ReplHistoryCallbackStub,
                 this);
             mReplItemId = ImGui::GetItemID();
@@ -1843,7 +2263,8 @@ protected:
             replRectMax = ImGui::GetItemRectMax();
             mLastReplRectMin = replRectMin;
             mLastReplRectMax = replRectMax;
-            if (ImGui::IsItemActive()) {
+            replActive = ImGui::IsItemActive();
+            if (replActive) {
                 const ImGuiIO& io = ImGui::GetIO();
                 if ((io.KeyCtrl || io.KeySuper) &&
                     (ImGui::IsKeyPressed(ImGuiKey_Enter) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter))) {
@@ -1856,7 +2277,7 @@ protected:
                 "##DevConReplInput",
                 mReplBuf,
                 sizeof(mReplBuf),
-                ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CallbackHistory | ImGuiInputTextFlags_CallbackAlways,
+                ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CallbackHistory | ImGuiInputTextFlags_CallbackCompletion | ImGuiInputTextFlags_CallbackAlways,
                 &FWLDevConsoleWindow::ReplHistoryCallbackStub,
                 this);
             mReplItemId = ImGui::GetItemID();
@@ -1864,6 +2285,7 @@ protected:
             replRectMax = ImGui::GetItemRectMax();
             mLastReplRectMin = replRectMin;
             mLastReplRectMax = replRectMax;
+            replActive = ImGui::IsItemActive();
 
             // Mouse-wheel / VR thumbstick history stepping ("thumbstickin' roll-up")
             // with forgiving VR capture halo so wrist drift never slips off onto the log above.
@@ -1876,7 +2298,7 @@ protected:
             if (std::fabs(wheel) > 0.001f) {
                 // Wheel UP (> 0) -> older history (same as Up arrow); wheel DOWN (< 0) -> newer / empty
                 const int delta = (wheel > 0.0f) ? -1 : 1;
-                if (ImGui::IsItemActive()) {
+                if (replActive) {
                     mPendingHistoryDelta += delta;
                 } else {
                     StepHistory(delta, false);
@@ -1886,6 +2308,19 @@ protected:
         ImGui::PopStyleColor(2);
         if (replFont) {
             ImGui::PopFont();
+        }
+
+        // Handle Esc dismissal & Enter acceptance when user explicitly navigated suggestions
+        if (mAcOpen && ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+            CloseAutocomplete(true);
+        }
+        if (submitted && mAcOpen && mAcUserNavigated && !mAcCandidates.empty()) {
+            const int selIdx = std::max(0, std::min(mAcSelected, static_cast<int>(mAcCandidates.size()) - 1));
+            QueueAcAcceptance(mAcCandidates[static_cast<size_t>(selIdx)]);
+            submitted = false;
+            if (!inVR) {
+                mRefocusRepl = true;
+            }
         }
 
         // Draw crisp 1-step-smaller monospace hint + inline [Up] keycap when 1-line prompt is empty
@@ -1949,6 +2384,9 @@ protected:
                 "**Clear Prompt Input**  <pill bg=#555B66 fg=#F0F2F5>EMPTY</pill>\n\nThe prompt is already empty.")) {
             mReplBuf[0] = '\0';
             mHistoryPos = -1;
+            CloseAutocomplete(false);
+            mAcLastText.clear();
+            mAcLastCursor = 0;
             if (!inVR) {
                 mRefocusRepl = true;
                 mMoveCursorToEnd = true;
@@ -2077,6 +2515,7 @@ protected:
             ImGui::TimedTooltip::TextMD(
                 "**Protected Lua Prompt** (Press <kbd>Enter</kbd> to Run)\n\n"
                 "Everything typed here executes safely inside `lua_pcall` -- syntax or runtime errors print in red and **never** halt Lua or move scripts to Quarantine.\n\n"
+                "* **Live Autocomplete:** Pops up automatically for Lua globals, `table.member`, `:commands`, and XP12 DataRefs inside quotes -- press <kbd>Tab</kbd> (or click) to accept, <kbd>\xE2\x86\x91</kbd>/<kbd>\xE2\x86\x93</kbd> to pick, <kbd>Esc</kbd> to close\n"
                 "* Press <kbd>Enter</kbd> to run (toggle **Multi** for a 4-line editor)\n"
                 "* Press <kbd>\xE2\x86\x91</kbd> / <kbd>\xE2\x86\x93</kbd> (or scroll wheel over prompt) for persistent command history\n"
                 "* Type `=expr` or any `path/to/dataref[i]` to inspect values directly (even when Lua is halted)");
@@ -2106,6 +2545,7 @@ protected:
             "**Run `:help`**\n\nInjects `:help` into the console above to list prompt shortcuts (`=expr`, `path/to/dr[i]`, `:reload`, `:qt`, `:clear`).");
 
         if (submitted) {
+            CloseAutocomplete(false);
             std::string cmd = Trim(mReplBuf);
             if (!cmd.empty()) {
                 if (mHistory.empty() || mHistory.back() != cmd) {
@@ -2119,12 +2559,28 @@ protected:
                 gPendingReplCommand = cmd;
             }
             mReplBuf[0] = '\0';
+            mAcLastText.clear();
+            mAcLastCursor = 0;
             if (!inVR) {
                 mRefocusRepl = true;
             }
         }
 
+        const ImVec2 consoleWinPos = ImGui::GetWindowPos();
+        const ImVec2 consoleWinSize = ImGui::GetWindowSize();
+
         flywithlua::EndWindowChromeBody();
+
+        // Draw floating live autocomplete popup strictly inside Dev Console bounds right above the REPL bar
+        if (mAcOpen && !mAcCandidates.empty()) {
+            if (!replActive && !mAcPopupHovered && !mPendingAcApply && !mRefocusRepl) {
+                CloseAutocomplete(false);
+            } else {
+                DrawAutocompletePopup(consoleWinPos, consoleWinSize, replRectMin, replRectMax, replFont ? replFont : monoFont, inVR);
+            }
+        } else {
+            mAcPopupHovered = false;
+        }
 
         if (bodyFont) {
             ImGui::PopFont();
@@ -2151,6 +2607,7 @@ private:
             }
         }
         if (prevPos != mHistoryPos) {
+            CloseAutocomplete(true);
             if (mHistoryPos >= 0) {
                 const std::string& raw = mHistory[static_cast<size_t>(mHistoryPos)];
                 const std::string text = mMultilineRepl ? raw : CollapseNewlinesToSpaces(raw);
@@ -2165,6 +2622,241 @@ private:
         }
     }
 
+    void CloseAutocomplete(bool dismissed) {
+        mAcOpen = false;
+        mAcCandidates.clear();
+        mAcSelected = 0;
+        mAcUserNavigated = false;
+        mAcScrollToSelected = false;
+        mAcPopupHovered = false;
+        if (dismissed) {
+            mAcDismissed = true;
+        }
+    }
+
+    void QueueAcAcceptance(const AcCandidate& cand) {
+        mPendingAcApply = true;
+        mPendingAcStart = mAcCtx.tokenStart;
+        mPendingAcEnd = mAcCtx.tokenEnd;
+        mPendingAcText = cand.text;
+        mPendingAcIsTable = cand.isTable;
+        CloseAutocomplete(false);
+    }
+
+    void RefreshAutocomplete(const char* buf, int cursorPos, bool forced) {
+        if (!forced && mAcDismissed) {
+            return;
+        }
+        AcQueryContext ctx = ParseAutocompleteContext(buf, cursorPos, forced);
+        if (ctx.kind == AcKind::None) {
+            CloseAutocomplete(false);
+            return;
+        }
+        std::vector<AcCandidate> next;
+        CollectAutocompleteCandidates(ctx, forced, next);
+        if (next.empty()) {
+            CloseAutocomplete(false);
+            return;
+        }
+        // Preserve previously selected candidate text if still present
+        std::string prevText;
+        if (mAcOpen && mAcSelected >= 0 && mAcSelected < static_cast<int>(mAcCandidates.size())) {
+            prevText = mAcCandidates[static_cast<size_t>(mAcSelected)].text;
+        }
+        mAcCtx = std::move(ctx);
+        mAcCandidates = std::move(next);
+        mAcOpen = true;
+        mAcSelected = 0;
+        mAcUserNavigated = false;
+        if (!prevText.empty()) {
+            for (size_t i = 0; i < mAcCandidates.size(); ++i) {
+                if (mAcCandidates[i].text == prevText) {
+                    mAcSelected = static_cast<int>(i);
+                    break;
+                }
+            }
+        }
+        mAcScrollToSelected = true;
+    }
+
+    void DrawAutocompletePopup(
+        const ImVec2& consoleWinPos,
+        const ImVec2& consoleWinSize,
+        const ImVec2& replRectMin,
+        const ImVec2& replRectMax,
+        ImFont* monoFont,
+        bool inVR) {
+        const size_t count = mAcCandidates.size();
+        if (count == 0 || replRectMax.x <= replRectMin.x) {
+            return;
+        }
+
+        const float pad = 8.0f;
+        const float maxAvailW = std::max(220.0f, consoleWinSize.x - 2.0f * pad);
+        const float desiredW = (mAcCtx.kind == AcKind::DataRef)
+            ? std::min(maxAvailW, std::max(420.0f, replRectMax.x - replRectMin.x))
+            : std::min(maxAvailW, std::max(300.0f, std::min(480.0f, replRectMax.x - replRectMin.x)));
+
+        const float rowH = 21.0f;
+        const float footerH = 20.0f;
+        const int visibleRows = std::min(static_cast<int>(count), 9);
+        const float maxAvailH = std::max(72.0f, (replRectMin.y - consoleWinPos.y) - 16.0f);
+        const float listH = std::min(static_cast<float>(visibleRows) * rowH + 6.0f, std::max(rowH + 6.0f, maxAvailH - footerH - 12.0f));
+        const float popupH = listH + footerH + 12.0f;
+
+        float popupX = replRectMin.x;
+        if (popupX + desiredW > consoleWinPos.x + consoleWinSize.x - pad) {
+            popupX = consoleWinPos.x + consoleWinSize.x - pad - desiredW;
+        }
+        if (popupX < consoleWinPos.x + pad) {
+            popupX = consoleWinPos.x + pad;
+        }
+        const float popupY = std::max(consoleWinPos.y + pad, replRectMin.y - popupH - 4.0f);
+
+        ImGui::SetNextWindowPos(ImVec2(std::floor(popupX), std::floor(popupY)), ImGuiCond_Always);
+        ImGui::SetNextWindowSize(ImVec2(std::floor(desiredW), std::floor(popupH)), ImGuiCond_Always);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 6.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(6.0f, 5.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.0f);
+        ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.095f, 0.115f, 0.150f, 0.97f));
+        ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.35f, 0.52f, 0.76f, 0.85f));
+
+        const ImGuiWindowFlags flags =
+            ImGuiWindowFlags_NoTitleBar |
+            ImGuiWindowFlags_NoResize |
+            ImGuiWindowFlags_NoMove |
+            ImGuiWindowFlags_NoSavedSettings |
+            ImGuiWindowFlags_NoFocusOnAppearing |
+            ImGuiWindowFlags_NoNav |
+            ImGuiWindowFlags_NoScrollbar |
+            ImGuiWindowFlags_NoScrollWithMouse;
+
+        bool hoveredAny = false;
+        if (ImGui::Begin("##DevConAcPopup", nullptr, flags)) {
+            ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
+            hoveredAny = ImGui::IsWindowHovered(ImGuiHoveredFlags_RootAndChildWindows);
+
+            if (ImGui::BeginChild("##DevConAcList", ImVec2(0.0f, listH), false)) {
+                if (ImGui::IsWindowHovered()) {
+                    hoveredAny = true;
+                }
+                if (monoFont) {
+                    ImGui::PushFont(monoFont);
+                }
+                ImDrawList* dl = ImGui::GetWindowDrawList();
+                const float badgeAreaW = (mAcCtx.kind == AcKind::DataRef) ? 48.0f : 38.0f;
+
+                for (size_t i = 0; i < count; ++i) {
+                    const AcCandidate& c = mAcCandidates[i];
+                    const bool isSel = (static_cast<int>(i) == mAcSelected);
+
+                    ImGui::PushID(static_cast<int>(i));
+                    const ImVec2 rowMin = ImGui::GetCursorScreenPos();
+                    const float rowW = std::max(100.0f, ImGui::GetContentRegionAvail().x);
+                    const ImVec2 rowMax(rowMin.x + rowW, rowMin.y + rowH);
+
+                    const bool clicked = ImGui::InvisibleButton("##ac_row", ImVec2(rowW, rowH));
+                    const bool rowHov = ImGui::IsItemHovered();
+                    if (rowHov) {
+                        ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                        hoveredAny = true;
+                    }
+
+                    if (isSel) {
+                        const ImU32 bgCol = mAcUserNavigated
+                            ? IM_COL32(52, 92, 146, 225)
+                            : IM_COL32(42, 68, 108, 175);
+                        dl->AddRectFilled(rowMin, rowMax, bgCol, 3.0f);
+                        if (mAcScrollToSelected) {
+                            ImGui::SetScrollHereY(0.5f);
+                            mAcScrollToSelected = false;
+                        }
+                    } else if (rowHov) {
+                        dl->AddRectFilled(rowMin, rowMax, IM_COL32(46, 56, 74, 155), 3.0f);
+                    }
+
+                    // Candidate text with highlighted matching prefix/substring
+                    const float textY = std::floor(rowMin.y + (rowH - ImGui::GetTextLineHeight()) * 0.5f);
+                    const float textX = rowMin.x + 6.0f;
+                    const float textMaxX = rowMax.x - badgeAreaW - 6.0f;
+                    dl->PushClipRect(ImVec2(textX, rowMin.y), ImVec2(textMaxX, rowMax.y), true);
+
+                    const ImU32 baseCol = isSel ? IM_COL32(246, 250, 255, 255) : IM_COL32(214, 222, 234, 240);
+                    const ImU32 hiCol = IM_COL32(105, 206, 255, 255);
+                    if (c.matchLen > 0 && c.matchStart >= 0 &&
+                        static_cast<size_t>(c.matchStart + c.matchLen) <= c.text.size()) {
+                        float x = textX;
+                        if (c.matchStart > 0) {
+                            const char* p0 = c.text.c_str();
+                            const char* p1 = p0 + c.matchStart;
+                            dl->AddText(ImVec2(x, textY), baseCol, p0, p1);
+                            x += ImGui::CalcTextSize(p0, p1).x;
+                        }
+                        const char* m0 = c.text.c_str() + c.matchStart;
+                        const char* m1 = m0 + c.matchLen;
+                        dl->AddText(ImVec2(x, textY), hiCol, m0, m1);
+                        x += ImGui::CalcTextSize(m0, m1).x;
+                        if (static_cast<size_t>(c.matchStart + c.matchLen) < c.text.size()) {
+                            const char* t0 = m1;
+                            const char* t1 = c.text.c_str() + c.text.size();
+                            dl->AddText(ImVec2(x, textY), baseCol, t0, t1);
+                        }
+                    } else {
+                        dl->AddText(ImVec2(textX, textY), baseCol, c.text.c_str());
+                    }
+                    dl->PopClipRect();
+
+                    // Color-coded right-aligned type badge
+                    ImU32 badgeCol = IM_COL32(148, 163, 184, 220);
+                    if (c.badge == "fn") badgeCol = IM_COL32(110, 195, 255, 240);
+                    else if (c.badge == "tbl") badgeCol = IM_COL32(250, 196, 102, 240);
+                    else if (c.badge == "cmd") badgeCol = IM_COL32(94, 234, 212, 240);
+                    else if (c.badge == "kw") badgeCol = IM_COL32(186, 152, 255, 235);
+                    else if (c.isWritable) badgeCol = IM_COL32(116, 224, 154, 240);
+                    else if (c.badge == "num" || c.badge == "int" || c.badge == "flt" || c.badge == "dbl") badgeCol = IM_COL32(138, 224, 184, 230);
+                    else if (c.badge == "str") badgeCol = IM_COL32(248, 165, 134, 230);
+
+                    const ImVec2 bSz = ImGui::CalcTextSize(c.badge.c_str());
+                    dl->AddText(ImVec2(rowMax.x - bSz.x - 6.0f, textY), badgeCol, c.badge.c_str());
+
+                    if (clicked) {
+                        QueueAcAcceptance(c);
+                        if (!inVR) {
+                            mRefocusRepl = true;
+                        }
+                    }
+                    ImGui::PopID();
+                }
+
+                if (monoFont) {
+                    ImGui::PopFont();
+                }
+            }
+            ImGui::EndChild();
+
+            // Subtle hint footer
+            ImGui::Separator();
+            const char* kindLabel = "Lua";
+            if (mAcCtx.kind == AcKind::DataRef) kindLabel = "DataRef";
+            else if (mAcCtx.kind == AcKind::ColonCmd) kindLabel = "Command";
+            else if (mAcCtx.kind == AcKind::LuaMember) kindLabel = "Member";
+
+            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.58f, 0.66f, 0.78f, 0.90f));
+            ImGui::SetWindowFontScale(0.86f);
+            ImGui::Text("%s (%zu%s)  |  Tab accept   Up/Dn pick   Esc close",
+                        kindLabel,
+                        count,
+                        (count >= kMaxAcCandidates) ? "+" : "");
+            ImGui::SetWindowFontScale(1.0f);
+            ImGui::PopStyleColor();
+        }
+        ImGui::End();
+        mAcPopupHovered = hoveredAny;
+
+        ImGui::PopStyleColor(2);
+        ImGui::PopStyleVar(3);
+    }
+
     static int ReplHistoryCallbackStub(ImGuiInputTextCallbackData* data) {
         auto* self = static_cast<FWLDevConsoleWindow*>(data->UserData);
         return self ? self->HandleReplHistory(data) : 0;
@@ -2172,9 +2864,27 @@ private:
 
     int HandleReplHistory(ImGuiInputTextCallbackData* data) {
         if (data->EventFlag == ImGuiInputTextFlags_CallbackAlways) {
+            if (mPendingAcApply) {
+                mPendingAcApply = false;
+                const int start = std::max(0, std::min(mPendingAcStart, data->BufTextLen));
+                const int end = std::max(start, std::min(mPendingAcEnd, data->BufTextLen));
+                if (end > start) {
+                    data->DeleteChars(start, end - start);
+                }
+                data->InsertChars(start, mPendingAcText.c_str());
+                const int newPos = std::min(data->BufTextLen, start + static_cast<int>(mPendingAcText.size()));
+                data->CursorPos = newPos;
+                data->SelectionStart = newPos;
+                data->SelectionEnd = newPos;
+                mAcLastText.assign(data->Buf, static_cast<size_t>(data->BufTextLen));
+                mAcLastCursor = data->CursorPos;
+                mAcDismissed = false;
+                return 0;
+            }
             if (mPendingHistoryDelta != 0 && !mHistory.empty()) {
                 const int delta = mPendingHistoryDelta;
                 mPendingHistoryDelta = 0;
+                CloseAutocomplete(false);
                 const int prevPos = mHistoryPos;
                 if (delta < 0) {
                     if (mHistoryPos == -1) {
@@ -2198,6 +2908,8 @@ private:
                     data->CursorPos = data->BufTextLen;
                     data->SelectionStart = data->BufTextLen;
                     data->SelectionEnd = data->BufTextLen;
+                    mAcLastText.assign(data->Buf, static_cast<size_t>(data->BufTextLen));
+                    mAcLastCursor = data->CursorPos;
                 }
             }
             if (mMoveCursorToEnd) {
@@ -2206,33 +2918,93 @@ private:
                 data->SelectionEnd = data->BufTextLen;
                 mMoveCursorToEnd = false;
             }
-            return 0;
-        }
-        if (data->EventFlag != ImGuiInputTextFlags_CallbackHistory || mHistory.empty()) {
-            return 0;
-        }
-        const int prevPos = mHistoryPos;
-        if (data->EventKey == ImGuiKey_UpArrow) {
-            if (mHistoryPos == -1) {
-                mHistoryPos = static_cast<int>(mHistory.size()) - 1;
-            } else if (mHistoryPos > 0) {
-                --mHistoryPos;
-            }
-        } else if (data->EventKey == ImGuiKey_DownArrow) {
-            if (mHistoryPos != -1) {
-                if (++mHistoryPos >= static_cast<int>(mHistory.size())) {
-                    mHistoryPos = -1;
+
+            // Detect live text/cursor edits to drive as-you-type autocomplete
+            const std::string curText(data->Buf, static_cast<size_t>(data->BufTextLen));
+            if (curText != mAcLastText || data->CursorPos != mAcLastCursor) {
+                const bool textChanged = (curText != mAcLastText);
+                mAcLastText = curText;
+                mAcLastCursor = data->CursorPos;
+                if (textChanged) {
+                    mAcDismissed = false;
                 }
+                RefreshAutocomplete(data->Buf, data->CursorPos, false);
             }
+            return 0;
         }
 
-        if (prevPos != mHistoryPos) {
-            std::string text;
-            if (mHistoryPos >= 0) {
-                text = CollapseNewlinesToSpaces(mHistory[static_cast<size_t>(mHistoryPos)]);
+        if (data->EventFlag == ImGuiInputTextFlags_CallbackCompletion) {
+            if (!mAcOpen || mAcCandidates.empty()) {
+                mAcDismissed = false;
+                RefreshAutocomplete(data->Buf, data->CursorPos, true);
+                if (!mAcOpen || mAcCandidates.empty()) {
+                    return 0;
+                }
+                // If Tab found multiple matches and popup wasn't open yet, open it first (unless 1 exact match)
+                if (mAcCandidates.size() > 1) {
+                    return 0;
+                }
             }
-            data->DeleteChars(0, data->BufTextLen);
-            data->InsertChars(0, text.c_str());
+            const int selIdx = std::max(0, std::min(mAcSelected, static_cast<int>(mAcCandidates.size()) - 1));
+            const AcCandidate chosen = mAcCandidates[static_cast<size_t>(selIdx)];
+            const int start = std::max(0, std::min(mAcCtx.tokenStart, data->BufTextLen));
+            const int end = std::max(start, std::min(mAcCtx.tokenEnd, data->BufTextLen));
+            if (end > start) {
+                data->DeleteChars(start, end - start);
+            }
+            data->InsertChars(start, chosen.text.c_str());
+            const int newPos = std::min(data->BufTextLen, start + static_cast<int>(chosen.text.size()));
+            data->CursorPos = newPos;
+            data->SelectionStart = newPos;
+            data->SelectionEnd = newPos;
+            mAcLastText.assign(data->Buf, static_cast<size_t>(data->BufTextLen));
+            mAcLastCursor = data->CursorPos;
+            CloseAutocomplete(false);
+            return 0;
+        }
+
+        if (data->EventFlag == ImGuiInputTextFlags_CallbackHistory) {
+            if (mAcOpen && !mAcCandidates.empty()) {
+                const int n = static_cast<int>(mAcCandidates.size());
+                if (data->EventKey == ImGuiKey_UpArrow) {
+                    mAcSelected = (mAcSelected - 1 + n) % n;
+                } else if (data->EventKey == ImGuiKey_DownArrow) {
+                    mAcSelected = (mAcSelected + 1) % n;
+                }
+                mAcUserNavigated = true;
+                mAcScrollToSelected = true;
+                return 0;
+            }
+            if (mHistory.empty()) {
+                return 0;
+            }
+            const int prevPos = mHistoryPos;
+            if (data->EventKey == ImGuiKey_UpArrow) {
+                if (mHistoryPos == -1) {
+                    mHistoryPos = static_cast<int>(mHistory.size()) - 1;
+                } else if (mHistoryPos > 0) {
+                    --mHistoryPos;
+                }
+            } else if (data->EventKey == ImGuiKey_DownArrow) {
+                if (mHistoryPos != -1) {
+                    if (++mHistoryPos >= static_cast<int>(mHistory.size())) {
+                        mHistoryPos = -1;
+                    }
+                }
+            }
+
+            if (prevPos != mHistoryPos) {
+                std::string text;
+                if (mHistoryPos >= 0) {
+                    text = CollapseNewlinesToSpaces(mHistory[static_cast<size_t>(mHistoryPos)]);
+                }
+                data->DeleteChars(0, data->BufTextLen);
+                data->InsertChars(0, text.c_str());
+                mAcLastText.assign(data->Buf, static_cast<size_t>(data->BufTextLen));
+                mAcLastCursor = data->CursorPos;
+                CloseAutocomplete(true);
+            }
+            return 0;
         }
         return 0;
     }
@@ -2267,6 +3039,23 @@ private:
     char mReplBuf[4096] = {};
     std::vector<std::string> mHistory;
     int mHistoryPos = -1;
+
+    // Live autocomplete state
+    bool mAcOpen = false;
+    bool mAcDismissed = false;
+    bool mAcUserNavigated = false;
+    bool mAcScrollToSelected = false;
+    bool mAcPopupHovered = false;
+    int mAcSelected = 0;
+    int mAcLastCursor = 0;
+    std::string mAcLastText;
+    AcQueryContext mAcCtx;
+    std::vector<AcCandidate> mAcCandidates;
+    bool mPendingAcApply = false;
+    int mPendingAcStart = 0;
+    int mPendingAcEnd = 0;
+    std::string mPendingAcText;
+    bool mPendingAcIsTable = false;
 };
 
 std::shared_ptr<FWLDevConsoleWindow> gConsoleWindow;
@@ -2283,6 +3072,7 @@ void AppendLog(const std::string& message) {
 }
 
 void AppendReloadDivider(int runNumber) {
+    InvalidateDataRefAcCache();
     AppendEntryInternal(
         "Scripts Reloaded (Run #" + std::to_string(runNumber) + ")",
         LogSeverity::Divider,
@@ -2290,6 +3080,7 @@ void AppendReloadDivider(int runNumber) {
 }
 
 void OnPluginEnable() {
+    InvalidateDataRefAcCache();
     gPendingAction = PendingAction::None;
     gPendingReplCommand.clear();
     gPendingAutoOpen = false;
