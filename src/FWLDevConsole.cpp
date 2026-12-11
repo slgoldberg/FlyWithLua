@@ -1832,6 +1832,15 @@ protected:
 
             std::string copyPayload;
             {
+                bool pureReplSelection = (hasSelection && !mCopyTimestamps);
+                if (pureReplSelection) {
+                    for (int idx = mSelStart; idx <= mSelEnd; ++idx) {
+                        if (filtered[static_cast<size_t>(idx)].severity != LogSeverity::ReplInput) {
+                            pureReplSelection = false;
+                            break;
+                        }
+                    }
+                }
                 std::ostringstream oss;
                 auto appendLine = [&](const LogEntry& e, bool trailingNewline) {
                     if (e.severity == LogSeverity::Divider) {
@@ -1844,7 +1853,11 @@ protected:
                         if (mCopyTimestamps) {
                             oss << "[" << e.timestamp << "] ";
                         }
-                        oss << e.text;
+                        if (pureReplSelection && e.severity == LogSeverity::ReplInput) {
+                            oss << StripReplPromptPrefix(e.text);
+                        } else {
+                            oss << e.text;
+                        }
                     }
                     if (trailingNewline) {
                         oss << "\n";
@@ -2038,6 +2051,15 @@ protected:
                         mSelStart = mSelEnd = mSelAnchor = next;
                     }
                 } else if ((io.KeyCtrl || io.KeySuper) && ImGui::IsKeyPressed(ImGuiKey_C) && mSelStart >= 0 && mSelEnd >= mSelStart) {
+                    bool pureReplSelection = !mCopyTimestamps;
+                    if (pureReplSelection) {
+                        for (int idx = mSelStart; idx <= mSelEnd && idx < filteredCount; ++idx) {
+                            if (filtered[static_cast<size_t>(idx)].severity != LogSeverity::ReplInput) {
+                                pureReplSelection = false;
+                                break;
+                            }
+                        }
+                    }
                     std::ostringstream oss;
                     for (int idx = mSelStart; idx <= mSelEnd && idx < filteredCount; ++idx) {
                         const auto& e = filtered[static_cast<size_t>(idx)];
@@ -2051,7 +2073,7 @@ protected:
                             if (mCopyTimestamps) {
                                 oss << "[" << e.timestamp << "] ";
                             }
-                            if (mSelStart == mSelEnd && e.severity == LogSeverity::ReplInput && !mCopyTimestamps) {
+                            if (pureReplSelection && e.severity == LogSeverity::ReplInput) {
                                 oss << StripReplPromptPrefix(e.text);
                             } else {
                                 oss << e.text;
