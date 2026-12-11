@@ -2056,19 +2056,21 @@ Reading out a float DataRef. Since v2.8.26, FlyWithLua checks the handle and Dat
 
 Reading out a double DataRef. Since v2.8.26, FlyWithLua checks the handle and DataRef type mask before reading and safely returns `0.0` on a type mismatch.
 
-#### 11.1.4 `table = XPLMGetDatavi( DataRef, inIndex, inMax )`
+#### 11.1.4 `table = XPLMGetDatavi( DataRef, inIndex, inMax [, one_based] )`
 1. *table* = The lua table, you want the value to be pushed in.
 2. *DataRef* = The reference(!) of the DataRef you want to read out.
 3. *inIndex* = The index where you want to start.
 4. *inMax* = The number of values you want to access.
+5. *one_based* = Optional boolean (v2.8.26+, default `false`). Pass `true` to populate a native 1-based Lua array (`table[1] .. table[count]`) compatible with `#table` and `ipairs()`.
 
-Reading out an integer DataRef array (pass just `DataRef` with 1 argument to query the total array length). Since v2.8.26, FlyWithLua clamps slices to the real array bounds and supports arrays larger than 100 elements. The lua table stores values with the X-Plane index (`inIndex + i`), starting at 0 when `inIndex == 0`. This is cool for C/C++ code, but uncool for Lua. So avoid ipairs() on tables made by `XPLMGetDatavi()` commands.
+Reading out an integer DataRef array (pass just `DataRef` with 1 argument to query the total array length). Since v2.8.26, FlyWithLua clamps slices to the real array bounds and supports arrays larger than 100 elements. By default (`one_based` omitted or `false`), the Lua table stores values with the X-Plane index (`inIndex + i`), starting at `0` when `inIndex == 0` -- matching legacy FlyWithLua scripts, where `ipairs()` should be avoided. Pass `true` as the 4th argument in v2.8.26+ to get a standard 1-based Lua array instead.
 
-#### 11.1.5 `table = XPLMGetDatavf( DataRef, inIndex, inMax)`
+#### 11.1.5 `table = XPLMGetDatavf( DataRef, inIndex, inMax [, one_based] )`
 1. *table* = The lua table, you want the value to be pushed in.
 2. *DataRef* = The reference(!) of the DataRef you want to read out.
 3. *inIndex* = The index where you want to start.
 4. *inMax* = The number of values you want to access.
+5. *one_based* = Optional boolean (v2.8.26+, default `false`). Pass `true` for a native 1-based Lua array (`table[1] .. table[count]`).
 
 The same as above, but for float array DataRefs (pass just `DataRef` with 1 argument to query the total array length).
 
@@ -2140,19 +2142,21 @@ Use this for float DataRefs.
 
 Use this for double DataRefs.
 
-#### 11.2.4 `XPLMSetDatavi( DataRef, table, inIndex, inMax )`
+#### 11.2.4 `XPLMSetDatavi( DataRef, table, inIndex, inMax [, one_based] )`
 1. *DataRef* = The reference(!) of the DataRef you want to write into.
-2. *table* = The lua table, carrying the values you want to write, with correct indexes!
-3. *inIndex* = The index where you want to start.
-4. *inMax* = The number of values you want to access.
+2. *table* = The lua table, carrying the values you want to write, with matching indexes (`table[inIndex + i]` by default, or `table[1 + i]` when `one_based = true`).
+3. *inIndex* = The X-Plane array index where you want to start writing.
+4. *inMax* = The number of values you want to write.
+5. *one_based* = Optional boolean (v2.8.26+, default `false`). Pass `true` to read elements from a standard 1-based Lua array (`table[1] .. table[inMax]`) and write them to X-Plane starting at `inIndex`.
 
 Use this for integer array DataRefs.
 
-#### 11.2.5 `XPLMSetDatavf( DataRef, table, inIndex, inMax )`
+#### 11.2.5 `XPLMSetDatavf( DataRef, table, inIndex, inMax [, one_based] )`
 1. *DataRef* = The reference(!) of the DataRef you want to write into.
-2. *table* = The lua table, carrying the values you want to write, with correct indexes!
-3. *inIndex* = The index where you want to start.
-4. *inMax* = The number of values you want to access.
+2. *table* = The lua table, carrying the values you want to write, with matching indexes (`table[inIndex + i]` by default, or `table[1 + i]` when `one_based = true`).
+3. *inIndex* = The X-Plane array index where you want to start writing.
+4. *inMax* = The number of values you want to write.
+5. *one_based* = Optional boolean (v2.8.26+, default `false`). Pass `true` to read elements from a standard 1-based Lua array (`table[1] .. table[inMax]`) and write them to X-Plane starting at `inIndex`.
 
 Use this for float array DataRefs.
 
@@ -3395,7 +3399,7 @@ Returns `xplm_ProLicense_Unknown` (0), `xplm_ProLicense_NotLicensed` (1), or `xp
 Starting with version 2.8.24, FlyWithLua ships with a native **Developer Console** (`Plugins > FlyWithLua > Developer Console`, command `FlyWithLua/dev_console/toggle`) that replaces both the legacy red windscreen crash text and the 2013 "Enter a line of code" overlay:
 
 - **Live Log & Filtering:** View FlyWithLua info, warnings, errors (with full `script:line` details), and `print()` output in real time with severity toggles, live text search, script-reload dividers, and selectable copy-to-clipboard lines.
-- **Interactive `lua>` Prompt:** Execute Lua expressions directly inside the running VM (command `FlyWithLua/dev_console/open_prompt`), inspect DataRefs or globals, step through persistent command history, or run built-in console meta-commands such as `:reload`.
+- **Interactive `lua>` Prompt:** Execute Lua expressions directly inside the running VM (command `FlyWithLua/dev_console/open_prompt`), inspect DataRefs or globals, use live as-you-type autocomplete (Lua globals, `table.member`, `:commands`, and XP12 DataRefs inside quotes), step through persistent command history (`Up`/`Down` in 1-line mode; clickable arrow buttons or `Alt+Up`/`Alt+Down` in **Multi** mode; or double-click any `> ...` log line to recall it), or run built-in console meta-commands such as `:reload`.
 - **Quarantine Controls:** Toggle Developer Mode (disable auto-quarantine) and return quarantined scripts with one click directly from the console's Quarantine menu.
 
 Version 2.8.24 also adds a native **Searchable Macros Browser** (command `FlyWithLua/macros/browse`), offering live search, sorting, inline switch-macro toggles (with automatic checked-state synchronization in v2.8.25+), and automatic overflow pagination for legacy `Macros` and `ATC` menus when many scripts register items.

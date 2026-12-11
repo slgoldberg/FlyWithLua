@@ -43,29 +43,32 @@ All classic `XPLMGetData*` and `XPLMSetData*` wrappers have been hardened while 
 - **No More 100-Element Limit:** `XPLMGetDatavi`, `XPLMGetDatavf`, `XPLMSetDatavi`, and `XPLMSetDatavf` now use dynamic buffers (up to 1,048,576 elements) instead of the legacy 100-element cap.
 - **Bounds Clamping & True Element Counts:** Negative offsets/counts are rejected cleanly, slices are clamped to the DataRef's real array size, and `XPLMGetDatavi`/`XPLMGetDatavf` only populate the actual number of elements returned by X-Plane (no silent zero-padding past array bounds).
 - **1-Argument Array Length Query:** Calling `XPLMGetDatavi(ref)` or `XPLMGetDatavf(ref)` with a single argument returns the array's total element count (`integer`).
+- **Optional Native 1-Based Lua Array Mode (`one_based = true`):** Pass `true` as the optional final boolean argument to `XPLMGetDatavi`, `XPLMGetDatavf`, `XPLMSetDatavi`, or `XPLMSetDatavf` to read into and write from standard 1-based Lua arrays (`{ [1] .. [count] }`) where `#t`, `ipairs(t)`, and standard Lua literals (`{ 0.25, 0.75 }`) work directly with no manual index shifting.
 
 > [!NOTE]
-> **Table Indexing Compatibility:** Classic `XPLMGetDatavi(ref, start, count)` / `XPLMGetDatavf(ref, start, count)` and `XPLMSetDatavi(ref, tbl, start, count)` / `XPLMSetDatavf(ref, tbl, start, count)` retain FlyWithLua's original `t[start + i]` table keys (**0-based** when `start == 0`) so existing scripts continue working unchanged. (Only the brand-new XPLM 400 `XPLMGetDataRefsByIndex()` returns a standard 1-based Lua array.)
+> **Table Indexing Compatibility:** When `one_based` is omitted or `false` (default), `XPLMGetDatavi(ref, start, count)` / `XPLMGetDatavf(ref, start, count)` and `XPLMSetDatavi(ref, tbl, start, count)` / `XPLMSetDatavf(ref, tbl, start, count)` retain FlyWithLua's original `t[start + i]` table keys (**0-based** when `start == 0`) so existing scripts continue working unchanged. Pass `true` as the final argument in new scripts for native 1-based Lua arrays (`t[1 + i]`). (The XPLM 400 `XPLMGetDataRefsByIndex()` always returns a standard 1-based Lua array.)
 
 ```lua
--- Practical array example (0-based keys when start == 0):
 local ref = XPLMFindDataRef("sim/cockpit2/engine/actuators/throttle_ratio")
-local len = XPLMGetDatavf(ref)            -- 1-arg form returns total array length
+local len = XPLMGetDatavf(ref)                  -- 1-arg form returns total array length
 
--- 1) Read-modify-write directly (returned table already uses keys [start .. start+count-1]):
-local t = XPLMGetDatavf(ref, 0, 2)        -- returns { [0] = eng0, [1] = eng1 }
-t[0] = 0.50
-t[1] = 0.50
-XPLMSetDatavf(ref, t, 0, 2)
+-- 1) Recommended (v2.8.26+): native 1-based Lua arrays (one_based = true)
+--    Works directly with #t, ipairs(t), and plain Lua literals like { 0.25, 0.75 }!
+local t = XPLMGetDatavf(ref, 0, 2, true)        -- X-Plane [0..1] -> Lua { [1]=eng0, [2]=eng1 }
+for i = 1, #t do
+    t[i] = 0.50
+end
+XPLMSetDatavf(ref, t, 0, #t, true)              -- Lua [1..2] -> X-Plane [0..1]
 
--- 2) Writing from a fresh Lua table literal -- specify [0] explicitly when start == 0:
---    NOTE: { 0.25, 0.75 } puts values at [1] and [2] (leaving [0] == nil -> 0)!
-local vals = { [0] = 0.25, [1] = 0.75 }
-XPLMSetDatavf(ref, vals, 0, 2)
+--    Non-zero slice with one_based = true (reads/writes X-Plane [2..3] via Lua [1..2]):
+XPLMSetDatavf(ref, { 1.0, 1.0 }, 2, 2, true)
 
--- 3) Writing a non-zero slice (start = 2, count = 2 reads slice[2] and slice[3]):
-local slice = { [2] = 1.0, [3] = 1.0 }
-XPLMSetDatavf(ref, slice, 2, 2)
+-- 2) Legacy default (one_based omitted or false): X-Plane index keys [start .. start+count-1]
+--    When start == 0, keys are 0-based ({ [0] = eng0, [1] = eng1 }), so specify [0] explicitly:
+local legacy = XPLMGetDatavf(ref, 0, 2)         -- { [0] = eng0, [1] = eng1 }
+legacy[0] = 0.25
+legacy[1] = 0.75
+XPLMSetDatavf(ref, legacy, 0, 2)
 ```
 
 ### Complete `XPLMDataAccess` Function Reference
@@ -78,10 +81,10 @@ XPLMSetDatavf(ref, slice, 2, 2)
 | `XPLMIsDataRefGood(ref)` | XPLM 200 | `bool` (`true` if valid and not orphaned). |
 | `XPLMGetDatai(ref)` / `f` / `d` | XPLM 200 | Scalar `number` (`0` on type mismatch). |
 | `XPLMSetDatai(ref, val)` / `f` / `d` | XPLM 200 | Writes scalar if writable & type-matched; syncs `dataref()` vars. |
-| `XPLMGetDatavi(ref [, start, count])` | XPLM 200 | Total length (`int`) with 1 arg; table `{ [start+i] = val }` with 3 args. |
-| `XPLMGetDatavf(ref [, start, count])` | XPLM 200 | Total length (`int`) with 1 arg; table `{ [start+i] = val }` with 3 args. |
-| `XPLMSetDatavi(ref, tbl, start, count)` | XPLM 200 | Writes clamped integer slice from `tbl[start + i]`. |
-| `XPLMSetDatavf(ref, tbl, start, count)` | XPLM 200 | Writes clamped float slice from `tbl[start + i]`. |
+| `XPLMGetDatavi(ref [, start, count [, one_based]])` | XPLM 200 | Total length (`int`) with 1 arg; table `{ [start+i] = val }` by default, or native 1-based `{ [1..n] }` when `one_based = true`. |
+| `XPLMGetDatavf(ref [, start, count [, one_based]])` | XPLM 200 | Total length (`int`) with 1 arg; table `{ [start+i] = val }` by default, or native 1-based `{ [1..n] }` when `one_based = true`. |
+| `XPLMSetDatavi(ref, tbl, start, count [, one_based])` | XPLM 200 | Writes clamped integer slice from `tbl[start + i]` (default) or `tbl[1 + i]` when `one_based = true`. |
+| `XPLMSetDatavf(ref, tbl, start, count [, one_based])` | XPLM 200 | Writes clamped float slice from `tbl[start + i]` (default) or `tbl[1 + i]` when `one_based = true`. |
 | `XPLMGetDatab(ref [, offset, max [, raw]])` | XPLM 200 | Reads byte/string DataRef -> `str, bytes_read`. Pass `max = 0` to query capacity; pass `raw = true` (or 2-arg `XPLMGetDatab(ref, true)`) to preserve embedded NUL bytes. |
 | `XPLMSetDatab(ref, str [, offset [, count]])` | XPLM 200 | Writes string/bytes to a `xplmType_Data` DataRef. At `offset = 0` without explicit `count`, appends a NUL terminator so shorter strings cleanly overwrite longer ones. |
 | `XPLMCountDataRefs()` | XPLM 400 | Total registered DataRefs (`int`), or `nil` on XP11. |

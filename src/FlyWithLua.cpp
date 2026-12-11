@@ -6210,6 +6210,7 @@ static int LuaXPLMGetDatavf(lua_State* L)
 
     const int StartFrom = static_cast<int>(lua_tointeger(L, 2));
     const int inMax     = static_cast<int>(lua_tointeger(L, 3));
+    const bool oneBased = (lua_gettop(L) >= 4 && !lua_isnil(L, 4) && lua_toboolean(L, 4) != 0);
     if (StartFrom < 0 || inMax < 0 || inMax > kMaxXplmArraySlice)
     {
         logMsg(logToDevCon, "FlyWithLua Error: Invalid offset or count in function XPLMGetDatavf.");
@@ -6241,10 +6242,10 @@ static int LuaXPLMGetDatavf(lua_State* L)
     if (got < 0) got = 0;
     if (got > toRead) got = toRead;
 
-    lua_createtable(L, got, 1);
+    lua_createtable(L, got, oneBased ? 0 : 1);
     for (int i = 0; i < got; i++)
     {
-        lua_pushnumber(L, StartFrom + i);
+        lua_pushnumber(L, oneBased ? (1 + i) : (StartFrom + i));
         lua_pushnumber(L, buf[static_cast<size_t>(i)]);
         lua_settable(L, -3);
     }
@@ -6278,6 +6279,7 @@ static int LuaXPLMGetDatavi(lua_State* L)
 
     const int StartFrom = static_cast<int>(lua_tointeger(L, 2));
     const int inMax     = static_cast<int>(lua_tointeger(L, 3));
+    const bool oneBased = (lua_gettop(L) >= 4 && !lua_isnil(L, 4) && lua_toboolean(L, 4) != 0);
     if (StartFrom < 0 || inMax < 0 || inMax > kMaxXplmArraySlice)
     {
         logMsg(logToDevCon, "FlyWithLua Error: Invalid offset or count in function XPLMGetDatavi.");
@@ -6309,10 +6311,10 @@ static int LuaXPLMGetDatavi(lua_State* L)
     if (got < 0) got = 0;
     if (got > toRead) got = toRead;
 
-    lua_createtable(L, got, 1);
+    lua_createtable(L, got, oneBased ? 0 : 1);
     for (int i = 0; i < got; i++)
     {
-        lua_pushnumber(L, StartFrom + i);
+        lua_pushnumber(L, oneBased ? (1 + i) : (StartFrom + i));
         lua_pushnumber(L, buf[static_cast<size_t>(i)]);
         lua_settable(L, -3);
     }
@@ -6480,6 +6482,7 @@ static int LuaXPLMSetDatavi(lua_State* L)
 
     const int StartFrom = static_cast<int>(lua_tointeger(L, 3));
     const int inMax     = static_cast<int>(lua_tointeger(L, 4));
+    const bool oneBased = (lua_gettop(L) >= 5 && !lua_isnil(L, 5) && lua_toboolean(L, 5) != 0);
     if (StartFrom < 0 || inMax < 0 || inMax > kMaxXplmArraySlice)
     {
         logMsg(logToDevCon, "FlyWithLua Error: Invalid offset or count in function XPLMSetDatavi.");
@@ -6504,7 +6507,7 @@ static int LuaXPLMSetDatavi(lua_State* L)
     lua_pushvalue(L, 2);
     for (int i = 0; i < toWrite; i++)
     {
-        lua_pushnumber(L, StartFrom + i);
+        lua_pushnumber(L, oneBased ? (1 + i) : (StartFrom + i));
         lua_gettable(L, -2);
         buf[static_cast<size_t>(i)] = static_cast<int>(lua_tonumber(L, -1));
         lua_pop(L, 1);
@@ -6528,6 +6531,7 @@ static int LuaXPLMSetDatavf(lua_State* L)
 
     const int StartFrom = static_cast<int>(lua_tointeger(L, 3));
     const int inMax     = static_cast<int>(lua_tointeger(L, 4));
+    const bool oneBased = (lua_gettop(L) >= 5 && !lua_isnil(L, 5) && lua_toboolean(L, 5) != 0);
     if (StartFrom < 0 || inMax < 0 || inMax > kMaxXplmArraySlice)
     {
         logMsg(logToDevCon, "FlyWithLua Error: Invalid offset or count in function XPLMSetDatavf.");
@@ -6552,7 +6556,7 @@ static int LuaXPLMSetDatavf(lua_State* L)
     lua_pushvalue(L, 2);
     for (int i = 0; i < toWrite; i++)
     {
-        lua_pushnumber(L, StartFrom + i);
+        lua_pushnumber(L, oneBased ? (1 + i) : (StartFrom + i));
         lua_gettable(L, -2);
         buf[static_cast<size_t>(i)] = static_cast<float>(lua_tonumber(L, -1));
         lua_pop(L, 1);

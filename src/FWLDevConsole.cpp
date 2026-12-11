@@ -2240,7 +2240,7 @@ protected:
         ImGui::SameLine();
 
         const bool inVR = IsInVR();
-        const bool showHistArrows = inVR;
+        const bool showHistArrows = inVR || mMultilineRepl;
         const bool showRunBtn = mMultilineRepl || inVR;
         const float promptBtnH = ImGui::GetFrameHeight();
         const float spacing = ImGui::GetStyle().ItemSpacing.x;
@@ -2412,8 +2412,9 @@ protected:
 
         // Inline prompt cluster immediately right of input box:
         // - Always show [x] Clear (matches Filter [x] above; preserves history).
-        // - In VR only, also show [Up] / [Down] history buttons (never reclaiming keyboard focus
-        //   so X-Plane's giant VR keyboard doesn't pop up during wand-driven history recall).
+        // - In VR and in Multiline mode, also show [Up] / [Down] history buttons (in VR they
+        //   avoid popping up X-Plane's giant VR keyboard; in Multi mode bare Up/Down arrows move
+        //   the text cursor across lines, so these buttons + Alt+Up/Alt+Down recall history).
         ImGui::SameLine(0.0f, clusterGap);
         const bool hasReplText = (mReplBuf[0] != '\0' || mHistoryPos != -1);
         if (flywithlua::DrawClearFilterButton(
@@ -2469,10 +2470,12 @@ protected:
                     "##DevConHistUp",
                     "arrow-up",
                     canStepOlder,
-                    "**Previous Command** (<kbd>\xE2\x86\x91</kbd>)\n\nRecalls the previous command from persistent history without opening the VR keyboard.",
+                    inVR
+                        ? "**Previous Command** (<kbd>\xE2\x86\x91</kbd>)\n\nRecalls the previous command from persistent history without opening the VR keyboard."
+                        : "**Previous Command** (<kbd>Alt+\xE2\x86\x91</kbd>)\n\nRecalls the previous command from persistent history (also available via <kbd>Alt+\xE2\x86\x91</kbd> while typing in Multi mode).",
                     mHistory.empty()
-                        ? "**Previous Command** (<kbd>\xE2\x86\x91</kbd>)  <pill bg=#555B66 fg=#F0F2F5>EMPTY</pill>\n\nNo saved commands in history yet."
-                        : "**Previous Command** (<kbd>\xE2\x86\x91</kbd>)  <pill bg=#555B66 fg=#F0F2F5>OLDEST</pill>\n\nAlready at the oldest entry in command history.")) {
+                        ? "**Previous Command**  <pill bg=#555B66 fg=#F0F2F5>EMPTY</pill>\n\nNo saved commands in history yet."
+                        : "**Previous Command**  <pill bg=#555B66 fg=#F0F2F5>OLDEST</pill>\n\nAlready at the oldest entry in command history.")) {
                 StepHistory(-1);
             }
 
@@ -2482,8 +2485,10 @@ protected:
                     "##DevConHistDown",
                     "arrow-down",
                     canStepNewer,
-                    "**Next Command** (<kbd>\xE2\x86\x93</kbd>)\n\nSteps forward to a newer command in history (or returns to a fresh empty prompt).",
-                    "**Next Command** (<kbd>\xE2\x86\x93</kbd>)  <pill bg=#555B66 fg=#F0F2F5>NEWEST</pill>\n\nAlready at the newest prompt line.")) {
+                    inVR
+                        ? "**Next Command** (<kbd>\xE2\x86\x93</kbd>)\n\nSteps forward to a newer command in history (or returns to a fresh empty prompt)."
+                        : "**Next Command** (<kbd>Alt+\xE2\x86\x93</kbd>)\n\nSteps forward to a newer command in history (or returns to a fresh empty prompt; also available via <kbd>Alt+\xE2\x86\x93</kbd>).",
+                    "**Next Command**  <pill bg=#555B66 fg=#F0F2F5>NEWEST</pill>\n\nAlready at the newest prompt line.")) {
                 StepHistory(+1);
             }
         }
@@ -2558,7 +2563,7 @@ protected:
                 "Everything typed here executes safely inside `lua_pcall` -- syntax or runtime errors print in red and **never** halt Lua or move scripts to Quarantine.\n\n"
                 "* **Live Autocomplete:** Pops up automatically for Lua globals, `table.member`, `:commands`, and XP12 DataRefs inside quotes -- press <kbd>Tab</kbd> (or click) to accept, <kbd>\xE2\x86\x91</kbd>/<kbd>\xE2\x86\x93</kbd> to pick, <kbd>Esc</kbd> to close\n"
                 "* Press <kbd>Enter</kbd> to run (toggle **Multi** for a 4-line editor)\n"
-                "* Press <kbd>\xE2\x86\x91</kbd> / <kbd>\xE2\x86\x93</kbd> (or scroll wheel over prompt) for persistent command history\n"
+                "* Press <kbd>\xE2\x86\x91</kbd> / <kbd>\xE2\x86\x93</kbd> (or scroll wheel over prompt) for persistent command history, or double-click any `> ...` line in the log above to recall it\n"
                 "* Type `=expr` or any `path/to/dataref[i]` to inspect values directly (even when Lua is halted)");
         }
 
@@ -2571,7 +2576,7 @@ protected:
         }
         ImGui::TimedTooltip::TextMD(
             mMultilineRepl
-                ? "**Multiline Editor Mode**  <badge=success>ON</badge>\n\n4-line Lua editor (`Enter` adds newlines; click **Run** or press `Ctrl/Cmd+Enter` to execute). Toggle OFF to return to 1-line mode."
+                ? "**Multiline Editor Mode**  <badge=success>ON</badge>\n\n4-line Lua editor (<kbd>Enter</kbd> adds newlines; click **Run** or press <kbd>Ctrl+Enter</kbd> / <kbd>Cmd+Enter</kbd> to execute; use the **\xE2\x86\x91** / **\xE2\x86\x93** buttons or <kbd>Alt+\xE2\x86\x91</kbd> / <kbd>Alt+\xE2\x86\x93</kbd> for history). Toggle OFF to return to 1-line mode."
                 : "**Multiline Editor Mode**  <pill bg=#555B66 fg=#F0F2F5>OFF</pill>\n\nSingle-line mode (<kbd>Enter</kbd> executes, <kbd>\xE2\x86\x91</kbd>/<kbd>\xE2\x86\x93</kbd> recalls history). Toggle ON to expand into a 4-line Lua editor.");
 
         ImGui::SameLine();
@@ -2656,6 +2661,8 @@ private:
             } else {
                 mReplBuf[0] = '\0';
             }
+            mAcLastText = mReplBuf;
+            mAcLastCursor = static_cast<int>(mAcLastText.size());
             if (refocusIn2D && !IsInVR()) {
                 mRefocusRepl = true;
                 mMoveCursorToEnd = true;
