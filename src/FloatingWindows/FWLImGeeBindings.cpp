@@ -17,6 +17,7 @@
 #include <cstdlib>
 #include <cctype>
 #include <cstdint>
+#include <filesystem>
 #include <sys/stat.h>
 
 #include "XPLMUtilities.h"
@@ -299,6 +300,36 @@ static void DefaultMarkdownLinkCallback(ImGui::MarkdownLinkCallbackData data) {
 #ifdef USE_LEGACY_LOCAL_DOCUMENT_RESOLVER
         OpenURLOrDocument(url);
 #else
+        const bool isWebOrScheme =
+            (url.rfind("http://", 0) == 0 ||
+             url.rfind("https://", 0) == 0 ||
+             url.rfind("mailto:", 0) == 0 ||
+             url[0] == '#');
+        if (!isWebOrScheme) {
+            std::string rel = url;
+            if (rel.rfind("local:", 0) == 0) {
+                rel = rel.substr(6);
+            } else if (rel.rfind("file://", 0) == 0) {
+                rel = rel.substr(7);
+            }
+            const bool isAbsWin = (rel.size() >= 3 &&
+                std::isalpha(static_cast<unsigned char>(rel[0])) != 0 &&
+                rel[1] == ':' && (rel[2] == '/' || rel[2] == '\\'));
+            const bool isAbsUnix = (!rel.empty() && (rel[0] == '/' || rel[0] == '\\'));
+            if (!rel.empty() && !isAbsWin && !isAbsUnix) {
+                const ImGui::MarkdownConfig* activeCfg = ImGui::GetActiveMarkdownConfig()
+                    ? ImGui::GetActiveMarkdownConfig()
+                    : ImGui::GetDefaultMarkdownConfig();
+                if (activeCfg && activeCfg->baseDir && activeCfg->baseDir[0] != '\0') {
+                    std::error_code ec;
+                    std::filesystem::path candidate = std::filesystem::path(activeCfg->baseDir) / std::filesystem::path(rel);
+                    std::filesystem::path normalized = std::filesystem::weakly_canonical(candidate, ec);
+                    if (!ec && std::filesystem::exists(normalized, ec)) {
+                        url = normalized.string();
+                    }
+                }
+            }
+        }
         ImGui::OpenURL(url.c_str());
 #endif
     }
