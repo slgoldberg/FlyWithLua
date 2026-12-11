@@ -1,22 +1,25 @@
+# FlyWithLua NG+ Reference Manual
+
 <!-- NOTE: This Markdown (.md) file is the source document used by FlyWithLua's built-in in-sim documentation viewer and PDF generator. -->
 <!-- For standalone reading outside X-Plane, please open the formatted PDF version at FlyWithLua/Documentation/FlyWithLua_Manual_en.pdf instead. -->
 <!-- doc-style-pdf: preset=reference -->
 <!-- doc-style-ui: h1-scale=1.28 h2-scale=1.15 h3-scale=1.04 h4-scale=1.00 -->
 
-# FlyWithLua NG+ Reference Manual
+<img src="../images/manual/FlyWithLua_logo.jpg" align="right" width="270" alt="FlyWithLua Logo" nocaption />
 
 **Version:** FlyWithLua NG+ v2.8.26+ (X-Plane 12 & X-Plane 11 -- macOS, Linux, Windows)  
 **Updated:** December 10, 2026  
 **Authors:** Carsten Lynker & William R. Good *(with contributions from Steven L. Goldberg and the FlyWithLua community)*
 
-![FlyWithLua Logo](../images/manual/FlyWithLua_logo.jpg)
+**Companion Guides Included in `FlyWithLua/Documentation/Guides/`:**
+- [FlyWithLua Modern XPLM API Guide](../Guides/FlyWithLua_Modern_XPLM_API_Guide.pdf) *(also live in-sim via `Plugins -> FlyWithLua -> Modern XPLM API Guide`)*
+- [FlyWithLua LuiGee UX Guide](../Guides/FlyWithLua_LuiGee_UX_Guide.pdf) *(also live in-sim via `Plugins -> FlyWithLua -> LuiGee UX Guide`)*
+- [FlyWithLua Dear ImGui Font Guide](../Guides/FlyWithLua_Dear_ImGui_Font_Guide.pdf)
+- [FlyWithLua Script Subfolders & SkunkCrafts Guide](../Guides/FlyWithLua_Script_Subfolders_and_Skunkcrafts_Guide.pdf)
 
-> **Companion Guides Included in `FlyWithLua/Documentation/Guides/`:**  
-> - [FlyWithLua Modern XPLM API Guide](../Guides/FlyWithLua_Modern_XPLM_API_Guide.pdf) *(also live in-sim via `Plugins -> FlyWithLua -> Modern XPLM API Guide`)*  
-> - [FlyWithLua LuiGee UX Guide](../Guides/FlyWithLua_LuiGee_UX_Guide.pdf) *(also live in-sim via `Plugins -> FlyWithLua -> LuiGee UX Guide`)*  
-> - [FlyWithLua Dear ImGui Font Guide](../Guides/FlyWithLua_Dear_ImGui_Font_Guide.pdf)  
-> - [FlyWithLua Script Subfolders & SkunkCrafts Guide](../Guides/FlyWithLua_Script_Subfolders_and_Skunkcrafts_Guide.pdf)  
-> *(Historical tutorials and specialty manuals live in `FlyWithLua/Documentation/Examples/`.)*
+*(Historical tutorials and specialty manuals live in `FlyWithLua/Documentation/Examples/`.)*
+
+<br clear="all"/>
 
 ---
 
