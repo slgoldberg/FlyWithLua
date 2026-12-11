@@ -75,7 +75,7 @@ Documentation/Guides/FlyWithLua_LuiGee_UX_Guide.md
 Documentation/Guides/FlyWithLua_Modern_XPLM_API_Guide.md
 Documentation/Guides/FlyWithLua_Script_Subfolders_and_Skunkcrafts_Guide.md
 
-# Legacy tutorials & specialty manuals moved to Documentation/Examples/ (v2.8.26+)
+# Legacy tutorials & specialty manuals moved to Documentation/Examples/ (PDF) and Documentation/md/ (Markdown) (v2.8.26+)
 Documentation/Creating a digital instrument.pdf
 Documentation/Ein_Arcaze_USB_ansteuern.md
 Documentation/First_Steps_Programming_FlyWithLua.md
@@ -83,6 +83,8 @@ Documentation/First_Steps_Programming_FlyWithLua.pdf
 Documentation/FlyWithLua_Checklists_Manual_EN.pdf
 Documentation/FlyWithLua_XSB_Einstieg_DE.pdf
 Documentation/HeliTrim_Manual_en.pdf
+Documentation/Examples/Ein_Arcaze_USB_ansteuern.md
+Documentation/Examples/First_Steps_Programming_FlyWithLua.md
 
 # ImGee / LuiGee gallery figures moved to Documentation/images/imgee/ (v2.8.26+)
 Documentation/images/fig_callout_cards.png
