@@ -1268,8 +1268,15 @@ void ExecuteReplCommand(const std::string& rawCmd) {
         const int errHandlerIdx = lua_gettop(L) - 1;
         lua_insert(L, errHandlerIdx);
 
-        const int callBase = lua_gettop(L) - 1; // index of chunk (results start here)
+        const int callBase = lua_gettop(L); // index of chunk (results start here)
+        const bool wasRunningBeforeRepl = flywithlua::LuaIsRunning;
         int callStatus = lua_pcall(L, 0, LUA_MULTRET, errHandlerIdx);
+        // Protect the live Lua engine from legacy C++ bindings that directly set LuaIsRunning = false
+        // on bad arguments instead of raising a Lua error.
+        if (wasRunningBeforeRepl && !flywithlua::LuaIsRunning) {
+            flywithlua::LuaIsRunning = true;
+            AppendEntryInternal("(Protected prompt: Lua engine kept running.)", LogSeverity::ReplOutput, false);
+        }
         if (callStatus != 0) {
             const char* err = lua_tostring(L, -1);
             AppendMultilineInternal(std::string("REPL Error: ") + (err ? err : "(unknown)"),
@@ -1485,6 +1492,15 @@ protected:
                         macrosOpen
                             ? "**FlyWithLua Macros**  <badge=success>OPEN</badge>\n\nClick to close the Macros Browser window."
                             : "**FlyWithLua Macros**  <pill bg=#555B66 fg=#F0F2F5>CLOSED</pill>\n\nClick to open the searchable Macros Browser window.");
+
+                    ImGui::SameLine(0.0f, 6.0f);
+                    if (ImGui::ButtonLink("Reference Manual##DevConRefManual")) {
+                        gPendingAction = PendingAction::OpenReferenceManual;
+                    }
+                    ImGui::TimedTooltip::TextMD(
+                        "**FlyWithLua Reference Manual**\n\n"
+                        "Opens (or brings to front) the built-in searchable **FlyWithLua NG+ Reference Manual** right inside X-Plane.\n\n"
+                        "*Also available via `Plugins > FlyWithLua > Reference Manual` or typing `:manual` in the prompt below.*");
                 })) {
             flywithlua::EndWindowChromeBody();
             if (bodyFont) ImGui::PopFont();
@@ -1668,17 +1684,6 @@ protected:
                 ImGui::EndPopup();
             }
         }
-
-        ImGui::SameLine();
-        ImGui::TextDisabled("|");
-        ImGui::SameLine();
-        if (ImGui::ButtonLink("Ref Manual##DevConRefManual")) {
-            gPendingAction = PendingAction::OpenReferenceManual;
-        }
-        ImGui::TimedTooltip::TextMD(
-            "**FlyWithLua Reference Manual**\n\n"
-            "Opens (or brings to front) the built-in searchable **FlyWithLua NG+ Reference Manual** right inside X-Plane.\n\n"
-            "*Also available via `Plugins > FlyWithLua > Reference Manual` or typing `:manual` in the prompt below.*");
 
         // Right-aligned display mode toggles on Row 1: (*) Auto-scroll   (*) Wrap (flush right)
         {
@@ -1947,15 +1952,75 @@ protected:
 
         ImGui::Separator();
 
+        // Prominent inline alert banner whenever the Lua engine is HALTED (0px height when running!)
+        if (!flywithlua::LuaIsRunning) {
+            ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.36f, 0.08f, 0.09f, 0.92f));
+            ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.90f, 0.28f, 0.28f, 0.92f));
+            ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 4.0f);
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.0f, 5.0f));
+            const float bannerH = ImGui::GetFrameHeight() + 10.0f;
+            if (ImGui::BeginChild("##DevConHaltedBanner", ImVec2(0.0f, bannerH), true,
+                                  ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextColored(ImVec4(1.0f, 0.84f, 0.84f, 1.0f), "LUA ENGINE HALTED");
+                ImGui::SameLine(0.0f, 8.0f);
+                ImGui::TextColored(ImVec4(0.95f, 0.72f, 0.72f, 0.95f), "-- Scripts are paused.");
+
+                const float reloadW = ImGui::CalcTextSize("Reload Scripts").x + ImGui::GetStyle().FramePadding.x * 2.0f + 10.0f;
+                const float resumeW = ImGui::CalcTextSize("Try Resume").x + ImGui::GetStyle().FramePadding.x * 2.0f + 6.0f;
+                const float rightBtnsW = reloadW + ImGui::GetStyle().ItemSpacing.x + resumeW;
+                const float targetX = ImGui::GetWindowContentRegionMax().x - rightBtnsW;
+                if (targetX > ImGui::GetCursorPosX() + 12.0f) {
+                    ImGui::SameLine(targetX);
+                } else {
+                    ImGui::SameLine(0.0f, 12.0f);
+                }
+
+                ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.16f, 0.52f, 0.28f, 0.96f));
+                ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.22f, 0.64f, 0.35f, 1.0f));
+                ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.12f, 0.44f, 0.23f, 1.0f));
+                if (ImGui::ButtonLink("Reload Scripts##HaltedBannerReload", ImVec2(reloadW, 0.0f))) {
+                    flywithlua::EnqueueFollowupCommand(flywithlua::MyReloadScriptsCommand);
+                }
+                ImGui::PopStyleColor(3);
+                ImGui::TimedTooltip::TextMD(
+                    "**Reload All Lua Scripts** *(Recommended)*\n\n"
+                    "Cleanly restarts the Lua VM and reloads every script in `Scripts/`.");
+
+                ImGui::SameLine();
+                if (ImGui::ButtonLink("Try Resume##HaltedBannerResume", ImVec2(resumeW, 0.0f))) {
+                    gPendingAction = PendingAction::ResumeLua;
+                }
+                ImGui::TimedTooltip::TextMD(
+                    "**Try to Resume Lua Engine**\n\n"
+                    "Clears the Lua stack and flips Lua back to running **without** reloading scripts. "
+                    "Useful if you manually clicked **Stop Lua** or hit a transient glitch; use **Reload Scripts** for a clean restart.");
+            }
+            ImGui::EndChild();
+            ImGui::PopStyleVar(2);
+            ImGui::PopStyleColor(2);
+        }
+
         // --------------------------------------------------------------------
         // ZOOMABLE LOG VIEWPORT (Single-line Clipper OR Hanging-Indent Wrap)
         // --------------------------------------------------------------------
-        // Bottom prompt bar stays at fixed 100% chrome scale (never zoomed) for predictable layout
+        // Bottom prompt bar stays at fixed 100% chrome scale (never zoomed) for predictable layout.
+        // In Multi mode, auto-grow smoothly from 3 lines (~61px, matching the stacked [x]/[Up]/[Down] column)
+        // up to 6 lines (~102px) as newlines are added, switching to a scrollbar at 7+ lines.
+        int replLineCount = 1;
+        for (const char* p = mReplBuf; *p != '\0'; ++p) {
+            if (*p == '\n') ++replLineCount;
+        }
+        const int multiVisibleLines = std::clamp(replLineCount, 3, 6);
+        const float stackBtnH = 19.0f;
+        const float stackGapY = 2.0f;
+        const float minMultiStackH = 3.0f * stackBtnH + 2.0f * stackGapY;
         const float replBoxH = mMultilineRepl
-                                   ? (ImGui::GetTextLineHeight() * 4.0f + ImGui::GetStyle().FramePadding.y * 2.0f)
+                                   ? std::max(minMultiStackH, ImGui::GetTextLineHeight() * static_cast<float>(multiVisibleLines) + ImGui::GetStyle().FramePadding.y * 2.0f)
                                    : ImGui::GetFrameHeight();
         const float footerHeight = replBoxH + ImGui::GetStyle().ItemSpacing.y + 5.0f;
         const ImGuiWindowFlags logFlags = mWrapLines ? ImGuiWindowFlags_None : ImGuiWindowFlags_HorizontalScrollbar;
+        const float logTopScreenY = ImGui::GetCursorScreenPos().y;
 
         if (ImGui::BeginChild("##DevConLogRegion", ImVec2(0.0f, -footerHeight), true, logFlags)) {
             ImGui::SetWindowFontScale(mChromeState.contentZoom);
@@ -2283,13 +2348,16 @@ protected:
 
         const bool inVR = IsInVR();
         const bool showHistArrows = inVR || mMultilineRepl;
+        const bool stackPromptCluster = mMultilineRepl;
         const bool showRunBtn = mMultilineRepl || inVR;
         const float promptBtnH = ImGui::GetFrameHeight();
         const float spacing = ImGui::GetStyle().ItemSpacing.x;
         const float clusterGap = 2.0f;
         const float clearReplW = 22.0f;
         const float histBtnW = 22.0f;
-        const float promptClusterW = clusterGap + clearReplW + (showHistArrows ? (2.0f * (clusterGap + histBtnW)) : 0.0f);
+        const float promptClusterW = stackPromptCluster
+                                         ? (clusterGap + clearReplW)
+                                         : (clusterGap + clearReplW + (showHistArrows ? (2.0f * (clusterGap + histBtnW)) : 0.0f));
         const float actionSlotW = showRunBtn ? 68.0f : (promptBtnH - 2.0f);
         // Associate [x] (+ VR [Up]/[Down] or borderless (i)) tightly with the input box and give generous
         // breathing room (16px right gap) before the Multi toggle in 2D 1-line mode.
@@ -2325,7 +2393,6 @@ protected:
             mRefocusRepl = false;
         }
         if (mMultilineRepl) {
-            mVrWheelLatch.Reset();
             const ImGuiInputTextFlags multiFlags =
                 ImGuiInputTextFlags_CallbackAlways |
                 ImGuiInputTextFlags_CallbackCompletion;
@@ -2358,6 +2425,22 @@ protected:
                         historyNavTriggered = true;
                     }
                 }
+            }
+            // Allow mouse-wheel history stepping in Multi mode whenever no vertical scrollbar is needed
+            // (<= 6 lines) OR while the History popup is already open (so rolling past a tall entry won't trap the wheel).
+            if ((replLineCount <= 6 || mHistoryPopupOpen) && !mHistory.empty()) {
+                const float wheel = mVrWheelLatch.EndItem(inVR, replRectMin, replRectMax, replHovered, true);
+                if (std::fabs(wheel) > 0.001f) {
+                    const int delta = (wheel > 0.0f) ? -1 : 1;
+                    historyNavTriggered = true;
+                    if (replActive) {
+                        mPendingHistoryDelta += delta;
+                    } else {
+                        StepHistory(delta, false);
+                    }
+                }
+            } else {
+                mVrWheelLatch.Reset();
             }
         } else {
             ImGui::SetNextItemWidth(inputWidth);
@@ -2464,17 +2547,20 @@ protected:
         }
 
         // Inline prompt cluster immediately right of input box:
-        // - Always show [x] Clear (matches Filter [x] above; preserves history).
-        // - In VR and in Multiline mode, also show [Up] / [Down] history buttons (in VR they
-        //   avoid popping up X-Plane's giant VR keyboard; in Multi mode bare Up/Down arrows move
-        //   the text cursor across lines, so these buttons + Alt+Up/Alt+Down recall history).
+        // - In Multi mode: vertical 22px column [x] / [Up] / [Down] hugging the right edge (+48px wider box!).
+        // - In 1-line mode: horizontal [x] (+ [Up] [Down] in VR only).
         ImGui::SameLine(0.0f, clusterGap);
         const bool hasReplText = (mReplBuf[0] != '\0' || mHistoryPos != -1);
+        const float clusterBtnH = stackPromptCluster ? stackBtnH : promptBtnH;
+        if (stackPromptCluster) {
+            ImGui::BeginGroup();
+            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, stackGapY));
+        }
         if (flywithlua::DrawClearFilterButton(
                 "##ClearDevConRepl",
                 hasReplText,
                 clearReplW,
-                promptBtnH,
+                clusterBtnH,
                 "**Clear Prompt Input**\n\nClears the current input line and resets back to a fresh prompt (saved command history is preserved).",
                 "**Clear Prompt Input**  <pill bg=#555B66 fg=#F0F2F5>EMPTY</pill>\n\nThe prompt is already empty.")) {
             mReplBuf[0] = '\0';
@@ -2495,16 +2581,23 @@ protected:
                 bool clicked = false;
                 if (isDisabled) {
                     ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * 0.42f);
-                    ImGui::Button(id, ImVec2(histBtnW, promptBtnH));
+                    ImGui::Button(id, ImVec2(histBtnW, clusterBtnH));
                     ImGui::PopStyleVar();
                 } else {
-                    clicked = ImGui::ButtonLink(id, ImVec2(histBtnW, promptBtnH));
+                    clicked = ImGui::ButtonLink(id, ImVec2(histBtnW, clusterBtnH));
                 }
                 const ImVec2 bMin = ImGui::GetItemRectMin();
                 const ImVec2 bMax = ImGui::GetItemRectMax();
                 const bool hov = ImGui::IsItemHovered();
+                if (hov && !mHistory.empty()) {
+                    const float mw = ImGui::GetIO().MouseWheel;
+                    if (std::fabs(mw) > 0.001f) {
+                        StepHistory((mw > 0.0f) ? -1 : 1, !inVR);
+                        historyNavTriggered = true;
+                    }
+                }
                 ImDrawList* dl = ImGui::GetWindowDrawList();
-                const float iconSz = std::max(10.0f, std::floor(std::min(histBtnW, promptBtnH) * 0.50f));
+                const float iconSz = std::max(9.0f, std::floor(std::min(histBtnW, clusterBtnH) * 0.50f));
                 const float ix = std::floor(0.5f * (bMin.x + bMax.x - iconSz) + 0.5f);
                 const float iy = std::floor(0.5f * (bMin.y + bMax.y - iconSz) + 0.5f);
                 ImVec4 txtCol = ImGui::GetStyleColorVec4(ImGuiCol_Text);
@@ -2518,7 +2611,9 @@ protected:
                 return clicked;
             };
 
-            ImGui::SameLine(0.0f, clusterGap);
+            if (!stackPromptCluster) {
+                ImGui::SameLine(0.0f, clusterGap);
+            }
             const bool canStepOlder = !mHistory.empty() && mHistoryPos != 0;
             if (drawHistoryArrowBtn(
                     "##DevConHistUp",
@@ -2526,7 +2621,7 @@ protected:
                     canStepOlder,
                     inVR
                         ? "**Previous Command** (<kbd>\xE2\x86\x91</kbd>)\n\nRecalls the previous command from persistent history without opening the VR keyboard."
-                        : "**Previous Command** (<kbd>Alt+\xE2\x86\x91</kbd>)\n\nRecalls the previous command from persistent history (also available via <kbd>Alt+\xE2\x86\x91</kbd> while typing in Multi mode).",
+                        : "**Previous Command** (<kbd>Alt+\xE2\x86\x91</kbd>)\n\nRecalls the previous command from persistent history (also via <kbd>Alt+\xE2\x86\x91</kbd> or mouse wheel).",
                     mHistory.empty()
                         ? "**Previous Command**  <pill bg=#555B66 fg=#F0F2F5>EMPTY</pill>\n\nNo saved commands in history yet."
                         : "**Previous Command**  <pill bg=#555B66 fg=#F0F2F5>OLDEST</pill>\n\nAlready at the oldest entry in command history.")) {
@@ -2534,7 +2629,9 @@ protected:
                 historyNavTriggered = true;
             }
 
-            ImGui::SameLine(0.0f, clusterGap);
+            if (!stackPromptCluster) {
+                ImGui::SameLine(0.0f, clusterGap);
+            }
             const bool canStepNewer = (mHistoryPos != -1);
             if (drawHistoryArrowBtn(
                     "##DevConHistDown",
@@ -2542,11 +2639,15 @@ protected:
                     canStepNewer,
                     inVR
                         ? "**Next Command** (<kbd>\xE2\x86\x93</kbd>)\n\nSteps forward to a newer command in history (or returns to a fresh empty prompt)."
-                        : "**Next Command** (<kbd>Alt+\xE2\x86\x93</kbd>)\n\nSteps forward to a newer command in history (or returns to a fresh empty prompt; also available via <kbd>Alt+\xE2\x86\x93</kbd>).",
+                        : "**Next Command** (<kbd>Alt+\xE2\x86\x93</kbd>)\n\nSteps forward to a newer command in history (also via <kbd>Alt+\xE2\x86\x93</kbd> or mouse wheel).",
                     "**Next Command**  <pill bg=#555B66 fg=#F0F2F5>NEWEST</pill>\n\nAlready at the newest prompt line.")) {
                 StepHistory(+1);
                 historyNavTriggered = true;
             }
+        }
+        if (stackPromptCluster) {
+            ImGui::PopStyleVar();
+            ImGui::EndGroup();
         }
 
         ImGui::SameLine(0.0f, gapBeforeAction);
@@ -2672,6 +2773,19 @@ protected:
         const ImVec2 consoleWinPos = ImGui::GetWindowPos();
         const ImVec2 consoleWinSize = ImGui::GetWindowSize();
 
+        // Subtle crimson frame outline around the entire Dev Console window while Lua is HALTED
+        if (!flywithlua::LuaIsRunning) {
+            ImDrawList* winDl = ImGui::GetWindowDrawList();
+            const float r = ImGui::GetStyle().WindowRounding;
+            winDl->AddRect(
+                ImVec2(consoleWinPos.x + 1.0f, consoleWinPos.y + 1.0f),
+                ImVec2(consoleWinPos.x + consoleWinSize.x - 1.0f, consoleWinPos.y + consoleWinSize.y - 1.0f),
+                IM_COL32(230, 68, 68, 215),
+                r,
+                0,
+                2.0f);
+        }
+
         flywithlua::EndWindowChromeBody();
 
         // Draw floating live autocomplete popup OR history context popup strictly inside Dev Console bounds
@@ -2692,7 +2806,7 @@ protected:
                 if (clickedOutside) {
                     mHistoryPopupOpen = false;
                 } else {
-                    DrawHistoryPopup(consoleWinPos, consoleWinSize, replRectMin, replRectMax, replFont ? replFont : monoFont, inVR);
+                    DrawHistoryPopup(consoleWinPos, consoleWinSize, logTopScreenY, replRectMin, replRectMax, replFont ? replFont : monoFont, inVR);
                 }
             } else {
                 mHistoryPopupOpen = false;
@@ -2987,6 +3101,7 @@ private:
     void DrawHistoryPopup(
         const ImVec2& consoleWinPos,
         const ImVec2& consoleWinSize,
+        float logTopScreenY,
         const ImVec2& replRectMin,
         const ImVec2& replRectMax,
         ImFont* monoFont,
@@ -2999,12 +3114,13 @@ private:
 
         const float pad = 8.0f;
         const float maxAvailW = std::max(260.0f, consoleWinSize.x - 2.0f * pad);
-        const float desiredW = std::min(maxAvailW, std::max(380.0f, replRectMax.x - replRectMin.x));
+        const float desiredW = std::min(maxAvailW, std::max(440.0f, (replRectMax.x - replRectMin.x) + 64.0f));
 
         const float rowH = 21.0f;
         const float footerH = 20.0f;
         const int visibleRows = std::min(static_cast<int>(count), 10);
-        const float maxAvailH = std::max(72.0f, (replRectMin.y - consoleWinPos.y) - 16.0f);
+        const float minTopY = std::max(consoleWinPos.y + pad, logTopScreenY + 2.0f);
+        const float maxAvailH = std::max(72.0f, (replRectMin.y - minTopY) - 6.0f);
         const float listH = std::min(static_cast<float>(visibleRows) * rowH + 6.0f, std::max(rowH + 6.0f, maxAvailH - footerH - 12.0f));
         const float popupH = listH + footerH + 12.0f;
 
@@ -3015,7 +3131,7 @@ private:
         if (popupX < consoleWinPos.x + pad) {
             popupX = consoleWinPos.x + pad;
         }
-        const float popupY = std::max(consoleWinPos.y + pad, replRectMin.y - popupH - 4.0f);
+        const float popupY = std::max(minTopY, replRectMin.y - popupH - 4.0f);
 
         ImGui::SetNextWindowPos(ImVec2(std::floor(popupX), std::floor(popupY)), ImGuiCond_Always);
         ImGui::SetNextWindowSize(ImVec2(std::floor(desiredW), std::floor(popupH)), ImGuiCond_Always);
@@ -3097,16 +3213,33 @@ private:
                     const float availTextW = std::max(24.0f, textMaxX - textX);
                     const ImVec2 fullSz = ImGui::CalcTextSize(preview.c_str());
                     const bool isClipped = (fullSz.x > availTextW);
-                    const float ellipsisW = isClipped ? (ImGui::CalcTextSize("...").x + 3.0f) : 0.0f;
-                    const float textClipMaxX = std::max(textX + 8.0f, textMaxX - ellipsisW);
-
-                    dl->PushClipRect(ImVec2(textX, rowMin.y), ImVec2(textClipMaxX, rowMax.y), true);
                     const ImU32 textCol = isSel ? IM_COL32(246, 250, 255, 255) : IM_COL32(214, 222, 234, 240);
-                    dl->AddText(ImVec2(textX, textY), textCol, preview.c_str());
-                    dl->PopClipRect();
 
-                    if (isClipped) {
-                        dl->AddText(ImVec2(textClipMaxX + 1.0f, textY), IM_COL32(150, 164, 186, 220), "...");
+                    if (!isClipped) {
+                        dl->AddText(ImVec2(textX, textY), textCol, preview.c_str());
+                    } else {
+                        const float ellipsisW = ImGui::CalcTextSize("...").x;
+                        const float maxPrefixW = std::max(8.0f, availTextW - ellipsisW - 1.0f);
+                        size_t fitLen = 0;
+                        size_t pos = 0;
+                        const size_t totalLen = preview.size();
+                        while (pos < totalLen) {
+                            size_t nextPos = pos + 1;
+                            while (nextPos < totalLen && (static_cast<unsigned char>(preview[nextPos]) & 0xC0) == 0x80) {
+                                ++nextPos;
+                            }
+                            if (ImGui::CalcTextSize(preview.c_str(), preview.c_str() + nextPos).x > maxPrefixW) {
+                                break;
+                            }
+                            fitLen = nextPos;
+                            pos = nextPos;
+                        }
+                        while (fitLen > 0 && (preview[fitLen - 1] == ' ' || preview[fitLen - 1] == '\t')) {
+                            --fitLen;
+                        }
+                        std::string clippedStr = preview.substr(0, fitLen);
+                        clippedStr += "...";
+                        dl->AddText(ImVec2(textX, textY), textCol, clippedStr.c_str());
                     }
 
                     if (isMultilineEntry) {
