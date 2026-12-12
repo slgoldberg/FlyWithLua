@@ -193,11 +193,12 @@ inline bool DrawFilterInputWithHint(
     ImGui::PopStyleColor(3);
 
     if (buf && buf[0] == '\0' && hint && hint[0] != '\0') {
+        const float activeFontSz = ImGui::GetFontSize();
         ImFont* hf = hintFont;
-        if (!hf) hf = flywithlua::GetFontByName("Roboto-Italic-13");
-        if (!hf) hf = flywithlua::GetFontByName("Roboto-Regular-13");
+        if (!hf) hf = flywithlua::GetFontByName("Roboto-Italic-16");
+        if (!hf) hf = flywithlua::GetFontByName("Roboto-Italic");
         if (hf) ImGui::PushFont(hf);
-        const float hfSize = ImGui::GetFontSize();
+        const float hfSize = (activeFontSz > 0.0f) ? activeFontSz : ImGui::GetFontSize();
         const ImGuiStyle& st = ImGui::GetStyle();
         const ImVec2 clipMin(rMin.x + st.FramePadding.x, rMin.y + 1.0f);
         const ImVec2 clipMax(rMax.x - st.FramePadding.x, rMax.y - 1.0f);
@@ -622,7 +623,8 @@ inline bool BeginWindowChromeBody(
             ImGui::SameLine(0.0f, 3.0f);
             const bool zoomModified = (zoomPct != 100);
             const bool isRestoreMode = (!zoomModified && state.hasPriorZoom);
-            if (ImGui::ResetButton("##ZoomRst", zoomModified || isRestoreMode, btnSz, false, nullptr, isRestoreMode)) {
+            const bool resetClicked = ImGui::ResetButton("##ZoomRst", zoomModified || isRestoreMode, btnSz, false, nullptr, isRestoreMode);
+            if (resetClicked) {
                 if (zoomModified) {
                     state.priorNonDefaultZoom = state.contentZoom;
                     state.hasPriorZoom = true;
@@ -643,16 +645,15 @@ inline bool BeginWindowChromeBody(
                     state.hasPriorZoom = true;
                 }
                 state.contentZoom = newZoom;
-                // Match ImGee/ImgDocWindow: debounce wheel, [-]/[+], and Reset window-resize commits
-                // by 0.50s in both 2D and VR so rapid ticks trigger a single clean resize on pause
-                // (left-click slider drags still commit immediately on mouse-up).
-                state.zoomDebounceUntil = zoomSliderActive ? -1.0 : (ImGui::GetTime() + 0.50);
+                // Debounce wheel and [-]/[+] window-resize commits by 0.30s in both 2D and VR so rapid
+                // ticks trigger a single snappy resize on pause; slider release and Reset commit immediately.
+                state.zoomDebounceUntil = (zoomSliderActive || resetClicked) ? -1.0 : (ImGui::GetTime() + 0.30);
                 flywithlua::scu::UpdatePrefInIniFile(
                     std::string(cfg.idPrefix) + "Zoom", std::to_string(newZoomPct));
             }
 
-            // Defer proportional window resize until slider drag releases (0ms on mouse-up) or
-            // 0.50s after the last wheel / stepper / reset tick.
+            // Defer proportional window resize until slider drag releases / Reset (0ms) or
+            // 0.30s after the last wheel / stepper tick.
             const bool zoomDebouncing =
                 (state.zoomDebounceUntil > 0.0) && (ImGui::GetTime() < state.zoomDebounceUntil);
             if (!zoomSliderActive && !zoomDebouncing && cfg.scaleWindowOnZoom &&

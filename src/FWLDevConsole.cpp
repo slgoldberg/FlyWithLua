@@ -599,6 +599,7 @@ size_t gWarningCount = 0;
 uint64_t gLogGeneration = 0;
 bool gPendingAutoOpen = false;
 bool gSuppressAutoOpen = false;
+bool gStoppedByUser = false;
 
 PendingAction gPendingAction = PendingAction::None;
 std::string gPendingReplCommand;
@@ -1453,14 +1454,19 @@ protected:
                 chromeCfg,
                 []() {
                     if (flywithlua::LuaIsRunning) {
+                        gStoppedByUser = false;
                         ImGui::Badge("LUA RUNNING", ImGui::ImGuiBadgeVariant_Success);
+                    } else if (gStoppedByUser) {
+                        ImGui::Badge("LUA PAUSED", ImGui::ImGuiBadgeVariant_Warning);
                     } else {
                         ImGui::Badge("LUA HALTED", ImGui::ImGuiBadgeVariant_Danger);
                     }
                     ImGui::TimedTooltip::TextMD(
                         flywithlua::LuaIsRunning
                             ? "**Lua Engine Active:** Scripts are running normally."
-                            : "**Lua Engine Halted:** Fix the error below, then click **Reload Scripts** to restart cleanly.");
+                            : (gStoppedByUser
+                                   ? "**Lua Engine Paused:** Paused by user via **Stop Lua**. Click **Resume Lua** to continue cleanly."
+                                   : "**Lua Engine Halted:** Fix the error below, then click **Reload Scripts** to restart cleanly."));
                 },
                 []() {
                     bool autoOpen = (flywithlua::dev_console_auto_open_on_error != 0);
@@ -1812,18 +1818,23 @@ protected:
             const float rightGroupW = copyW + actionGap + clearLogW;
             const float rightStartX = contentMaxX - rightGroupW;
 
-            // Middle filter text box (crisp 16px bodyFont, easy to click, capped at 195px) + [x] clear button
+            // Middle filter label + text box (crisp 16px bodyFont, easy to click) + [x] clear button
             const float clearTxtW = 22.0f;
             const float clearTxtGap = 3.0f;
+            const float filterLblGap = 5.0f;
+            const float filterLblW = ImGui::CalcTextSize("Filter:").x;
             const float availMidW = rightStartX - (leftEndX + 10.0f) - 10.0f;
-            const float filterW = std::clamp(availMidW - clearTxtW - clearTxtGap, 110.0f, 195.0f);
+            const float filterW = std::clamp(availMidW - filterLblW - filterLblGap - clearTxtW - clearTxtGap, 100.0f, 195.0f);
 
             ImGui::SameLine(0.0f, 10.0f);
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextDisabled("Filter:");
+            ImGui::SameLine(0.0f, filterLblGap);
             if (smallFont) ImGui::PopFont(); // Render filter input at crisp 16px bodyFont!
             ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6.0f, 2.0f));
             flywithlua::DrawFilterInputWithHint(
                 "##DevConSearch",
-                "Filter log entries below...",
+                "Log entries...",
                 mSearchBuf,
                 sizeof(mSearchBuf),
                 filterW);
@@ -1952,23 +1963,36 @@ protected:
 
         ImGui::Separator();
 
-        // Prominent inline alert banner whenever the Lua engine is HALTED (0px height when running!)
+        // Prominent inline alert banner whenever the Lua engine is PAUSED or HALTED (0px height when running!)
         if (!flywithlua::LuaIsRunning) {
-            ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.36f, 0.08f, 0.09f, 0.92f));
-            ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.90f, 0.28f, 0.28f, 0.92f));
+            const bool userPaused = gStoppedByUser;
+            ImGui::PushStyleColor(ImGuiCol_ChildBg,
+                                  userPaused ? ImVec4(0.30f, 0.24f, 0.08f, 0.90f)
+                                             : ImVec4(0.36f, 0.08f, 0.09f, 0.92f));
+            ImGui::PushStyleColor(ImGuiCol_Border,
+                                  userPaused ? ImVec4(0.84f, 0.66f, 0.22f, 0.88f)
+                                             : ImVec4(0.90f, 0.28f, 0.28f, 0.92f));
             ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 4.0f);
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.0f, 5.0f));
             const float bannerH = ImGui::GetFrameHeight() + 10.0f;
             if (ImGui::BeginChild("##DevConHaltedBanner", ImVec2(0.0f, bannerH), true,
                                   ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
                 ImGui::AlignTextToFramePadding();
-                ImGui::TextColored(ImVec4(1.0f, 0.84f, 0.84f, 1.0f), "LUA ENGINE HALTED");
-                ImGui::SameLine(0.0f, 8.0f);
-                ImGui::TextColored(ImVec4(0.95f, 0.72f, 0.72f, 0.95f), "-- Scripts are paused.");
+                if (userPaused) {
+                    ImGui::TextColored(ImVec4(1.0f, 0.92f, 0.72f, 1.0f), "LUA ENGINE PAUSED");
+                    ImGui::SameLine(0.0f, 8.0f);
+                    ImGui::TextColored(ImVec4(0.94f, 0.84f, 0.62f, 0.95f), "-- Paused by user.");
+                } else {
+                    ImGui::TextColored(ImVec4(1.0f, 0.84f, 0.84f, 1.0f), "LUA ENGINE HALTED");
+                    ImGui::SameLine(0.0f, 8.0f);
+                    ImGui::TextColored(ImVec4(0.95f, 0.72f, 0.72f, 0.95f), "-- Scripts are paused.");
+                }
 
-                const float reloadW = ImGui::CalcTextSize("Reload Scripts").x + ImGui::GetStyle().FramePadding.x * 2.0f + 10.0f;
-                const float resumeW = ImGui::CalcTextSize("Try Resume").x + ImGui::GetStyle().FramePadding.x * 2.0f + 6.0f;
-                const float rightBtnsW = reloadW + ImGui::GetStyle().ItemSpacing.x + resumeW;
+                const char* primaryLbl   = userPaused ? "Resume Lua" : "Reload Scripts";
+                const char* secondaryLbl = userPaused ? "Reload Scripts" : "Try Resume";
+                const float primaryW   = ImGui::CalcTextSize(primaryLbl).x + ImGui::GetStyle().FramePadding.x * 2.0f + 10.0f;
+                const float secondaryW = ImGui::CalcTextSize(secondaryLbl).x + ImGui::GetStyle().FramePadding.x * 2.0f + 6.0f;
+                const float rightBtnsW = primaryW + ImGui::GetStyle().ItemSpacing.x + secondaryW;
                 const float targetX = ImGui::GetWindowContentRegionMax().x - rightBtnsW;
                 if (targetX > ImGui::GetCursorPosX() + 12.0f) {
                     ImGui::SameLine(targetX);
@@ -1979,22 +2003,40 @@ protected:
                 ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.16f, 0.52f, 0.28f, 0.96f));
                 ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.22f, 0.64f, 0.35f, 1.0f));
                 ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.12f, 0.44f, 0.23f, 1.0f));
-                if (ImGui::ButtonLink("Reload Scripts##HaltedBannerReload", ImVec2(reloadW, 0.0f))) {
-                    flywithlua::EnqueueFollowupCommand(flywithlua::MyReloadScriptsCommand);
-                }
-                ImGui::PopStyleColor(3);
-                ImGui::TimedTooltip::TextMD(
-                    "**Reload All Lua Scripts** *(Recommended)*\n\n"
-                    "Cleanly restarts the Lua VM and reloads every script in `Scripts/`.");
+                if (userPaused) {
+                    if (ImGui::ButtonLink("Resume Lua##HaltedBannerPrimary", ImVec2(primaryW, 0.0f))) {
+                        gPendingAction = PendingAction::ResumeLua;
+                    }
+                    ImGui::PopStyleColor(3);
+                    ImGui::TimedTooltip::TextMD(
+                        "**Resume Lua Engine**\n\n"
+                        "Resumes running your existing loaded Lua scripts cleanly right where they left off.");
 
-                ImGui::SameLine();
-                if (ImGui::ButtonLink("Try Resume##HaltedBannerResume", ImVec2(resumeW, 0.0f))) {
-                    gPendingAction = PendingAction::ResumeLua;
+                    ImGui::SameLine();
+                    if (ImGui::ButtonLink("Reload Scripts##HaltedBannerSecondary", ImVec2(secondaryW, 0.0f))) {
+                        flywithlua::EnqueueFollowupCommand(flywithlua::MyReloadScriptsCommand);
+                    }
+                    ImGui::TimedTooltip::TextMD(
+                        "**Reload All Lua Scripts**\n\n"
+                        "Restarts the Lua VM and reloads every script fresh from disk.");
+                } else {
+                    if (ImGui::ButtonLink("Reload Scripts##HaltedBannerPrimary", ImVec2(primaryW, 0.0f))) {
+                        flywithlua::EnqueueFollowupCommand(flywithlua::MyReloadScriptsCommand);
+                    }
+                    ImGui::PopStyleColor(3);
+                    ImGui::TimedTooltip::TextMD(
+                        "**Reload All Lua Scripts** *(Recommended)*\n\n"
+                        "Cleanly restarts the Lua VM and reloads every script in `Scripts/`.");
+
+                    ImGui::SameLine();
+                    if (ImGui::ButtonLink("Try Resume##HaltedBannerSecondary", ImVec2(secondaryW, 0.0f))) {
+                        gPendingAction = PendingAction::ResumeLua;
+                    }
+                    ImGui::TimedTooltip::TextMD(
+                        "**Try to Resume Lua Engine**\n\n"
+                        "Clears the Lua stack and flips Lua back to running **without** reloading scripts. "
+                        "Use **Reload Scripts** for a guaranteed clean restart after a script error.");
                 }
-                ImGui::TimedTooltip::TextMD(
-                    "**Try to Resume Lua Engine**\n\n"
-                    "Clears the Lua stack and flips Lua back to running **without** reloading scripts. "
-                    "Useful if you manually clicked **Stop Lua** or hit a transient glitch; use **Reload Scripts** for a clean restart.");
             }
             ImGui::EndChild();
             ImGui::PopStyleVar(2);
@@ -2358,7 +2400,7 @@ protected:
         const float promptClusterW = stackPromptCluster
                                          ? (clusterGap + clearReplW)
                                          : (clusterGap + clearReplW + (showHistArrows ? (2.0f * (clusterGap + histBtnW)) : 0.0f));
-        const float actionSlotW = showRunBtn ? 68.0f : (promptBtnH - 2.0f);
+        const float actionSlotW = mMultilineRepl ? 44.0f : (showRunBtn ? 68.0f : (promptBtnH - 2.0f));
         // Associate [x] (+ VR [Up]/[Down] or borderless (i)) tightly with the input box and give generous
         // breathing room (16px right gap) before the Multi toggle in 2D 1-line mode.
         const float gapBeforeAction = showRunBtn ? spacing : 4.0f;
@@ -2498,6 +2540,26 @@ protected:
             if (!inVR) {
                 mRefocusRepl = true;
             }
+        }
+
+        // Draw subtle single-line hint inside empty Multi box too (matching 1-line placeholder feel)
+        if (mMultilineRepl && mReplBuf[0] == '\0' && replRectMax.x > replRectMin.x) {
+            ImFont* hf = replFont ? replFont : monoFont;
+            if (hf) ImGui::PushFont(hf);
+            const float hfSize = 14.5f;
+            const ImGuiStyle& st = ImGui::GetStyle();
+            const ImVec2 clipMin(replRectMin.x + st.FramePadding.x, replRectMin.y + st.FramePadding.y);
+            const ImVec2 clipMax(replRectMax.x - st.FramePadding.x, replRectMax.y - st.FramePadding.y);
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+            dl->PushClipRect(clipMin, clipMax, true);
+            dl->AddText(
+                ImGui::GetFont(),
+                hfSize,
+                ImVec2(clipMin.x, clipMin.y + 1.0f),
+                IM_COL32(172, 184, 202, 170),
+                "Run Lua block (Ctrl/Cmd+Enter or Run; Alt+Up/Dn or wheel for history)");
+            dl->PopClipRect();
+            if (hf) ImGui::PopFont();
         }
 
         // Draw crisp 1-step-smaller monospace hint + inline [Up] keycap when 1-line prompt is empty
@@ -2652,8 +2714,10 @@ protected:
 
         ImGui::SameLine(0.0f, gapBeforeAction);
         if (showRunBtn) {
-            // Multiline mode OR VR 1-line mode: crisp vector Return-arrow [ ↵ Run ] button
-            if (ImGui::ButtonLink("##DevConRunBtn", ImVec2(actionSlotW, promptBtnH))) {
+            // Multiline mode: compact 2-row tall button (44x40) with vector Return-arrow stacked over "Run"
+            // (+24px wider input box!). VR 1-line mode: horizontal [ ↵ Run ] button.
+            const float runBtnH = mMultilineRepl ? (2.0f * stackBtnH + stackGapY) : promptBtnH;
+            if (ImGui::ButtonLink("##DevConRunBtn", ImVec2(actionSlotW, runBtnH))) {
                 submitted = true;
             }
             const ImVec2 bMin = ImGui::GetItemRectMin();
@@ -2662,24 +2726,44 @@ protected:
             {
                 ImDrawList* dl = ImGui::GetWindowDrawList();
                 const ImVec2 lblSz = ImGui::CalcTextSize("Run");
-                const float arrowW = 11.0f;
-                const float gap = 5.0f;
-                const float startX = bMin.x + (bMax.x - bMin.x - (arrowW + gap + lblSz.x)) * 0.5f;
-                const float cy = 0.5f * (bMin.y + bMax.y);
                 const ImU32 col = bHov ? IM_COL32(255, 255, 255, 255) : IM_COL32(230, 236, 242, 235);
-                // Vector carriage-return glyph (down-then-left with arrowhead)
-                const ImVec2 shaft[3] = {
-                    ImVec2(startX + arrowW - 1.0f, cy - 4.0f),
-                    ImVec2(startX + arrowW - 1.0f, cy + 2.0f),
-                    ImVec2(startX + 1.5f, cy + 2.0f)
-                };
-                dl->AddPolyline(shaft, 3, col, 0, 1.5f);
-                dl->AddTriangleFilled(
-                    ImVec2(startX, cy + 2.0f),
-                    ImVec2(startX + 4.0f, cy - 1.0f),
-                    ImVec2(startX + 4.0f, cy + 5.0f),
-                    col);
-                dl->AddText(ImVec2(startX + arrowW + gap, bMin.y + (bMax.y - bMin.y - lblSz.y) * 0.5f), col, "Run");
+                if (mMultilineRepl) {
+                    const float arrowW = 13.0f;
+                    const float cx = 0.5f * (bMin.x + bMax.x);
+                    const float ax = std::floor(cx - arrowW * 0.5f + 0.5f);
+                    const float ay = std::floor(bMin.y + 11.0f);
+                    const ImVec2 shaft[3] = {
+                        ImVec2(ax + arrowW - 1.0f, ay - 4.0f),
+                        ImVec2(ax + arrowW - 1.0f, ay + 2.0f),
+                        ImVec2(ax + 1.5f, ay + 2.0f)
+                    };
+                    dl->AddPolyline(shaft, 3, col, 0, 1.6f);
+                    dl->AddTriangleFilled(
+                        ImVec2(ax, ay + 2.0f),
+                        ImVec2(ax + 4.5f, ay - 1.5f),
+                        ImVec2(ax + 4.5f, ay + 5.5f),
+                        col);
+                    const float tx = std::floor(cx - lblSz.x * 0.5f + 0.5f);
+                    const float ty = std::floor(bMax.y - lblSz.y - 4.0f);
+                    dl->AddText(ImVec2(tx, ty), col, "Run");
+                } else {
+                    const float arrowW = 11.0f;
+                    const float gap = 5.0f;
+                    const float startX = bMin.x + (bMax.x - bMin.x - (arrowW + gap + lblSz.x)) * 0.5f;
+                    const float cy = 0.5f * (bMin.y + bMax.y);
+                    const ImVec2 shaft[3] = {
+                        ImVec2(startX + arrowW - 1.0f, cy - 4.0f),
+                        ImVec2(startX + arrowW - 1.0f, cy + 2.0f),
+                        ImVec2(startX + 1.5f, cy + 2.0f)
+                    };
+                    dl->AddPolyline(shaft, 3, col, 0, 1.5f);
+                    dl->AddTriangleFilled(
+                        ImVec2(startX, cy + 2.0f),
+                        ImVec2(startX + 4.0f, cy - 1.0f),
+                        ImVec2(startX + 4.0f, cy + 5.0f),
+                        col);
+                    dl->AddText(ImVec2(startX + arrowW + gap, bMin.y + (bMax.y - bMin.y - lblSz.y) * 0.5f), col, "Run");
+                }
             }
             ImGui::TimedTooltip::TextMD(
                 "%s",
@@ -2773,20 +2857,23 @@ protected:
         const ImVec2 consoleWinPos = ImGui::GetWindowPos();
         const ImVec2 consoleWinSize = ImGui::GetWindowSize();
 
-        // Subtle crimson frame outline around the entire Dev Console window while Lua is HALTED
-        if (!flywithlua::LuaIsRunning) {
-            ImDrawList* winDl = ImGui::GetWindowDrawList();
+        flywithlua::EndWindowChromeBody();
+
+        // Subtle half-opacity crimson outer frame perimeter when halted by a script error
+        // (drawn AFTER EndWindowChromeBody so it sits cleanly on the true outer window edge).
+        if (!flywithlua::LuaIsRunning && !gStoppedByUser) {
+            const ImVec2 outerPos = ImGui::GetWindowPos();
+            const ImVec2 outerSize = ImGui::GetWindowSize();
+            ImDrawList* outerDl = ImGui::GetWindowDrawList();
             const float r = ImGui::GetStyle().WindowRounding;
-            winDl->AddRect(
-                ImVec2(consoleWinPos.x + 1.0f, consoleWinPos.y + 1.0f),
-                ImVec2(consoleWinPos.x + consoleWinSize.x - 1.0f, consoleWinPos.y + consoleWinSize.y - 1.0f),
-                IM_COL32(230, 68, 68, 215),
+            outerDl->AddRect(
+                ImVec2(outerPos.x + 1.0f, outerPos.y + 1.0f),
+                ImVec2(outerPos.x + outerSize.x - 1.0f, outerPos.y + outerSize.y - 1.0f),
+                IM_COL32(230, 68, 68, 110),
                 r,
                 0,
                 2.0f);
         }
-
-        flywithlua::EndWindowChromeBody();
 
         // Draw floating live autocomplete popup OR history context popup strictly inside Dev Console bounds
         if (mAcOpen && !mAcCandidates.empty()) {
@@ -3686,13 +3773,15 @@ void OnFlightLoopTick() {
                 }
                 break;
             case PendingAction::StopLua:
-                flywithlua::logMsg(logToDevCon, "FlyWithLua: Lua Engine stopped by user.");
+                gStoppedByUser = true;
+                flywithlua::logMsg(logToDevCon, "FlyWithLua: Lua Engine paused by user.");
                 flywithlua::LuaIsRunning = false;
                 break;
             case PendingAction::ResumeLua:
                 flywithlua::DebugLua();
                 if (flywithlua::FWLLua != nullptr) {
                     lua_settop(flywithlua::FWLLua, 0);
+                    gStoppedByUser = false;
                     flywithlua::LuaIsRunning = true;
                     flywithlua::logMsg(logToDevCon, "FlyWithLua: Lua Engine resumed from Developer Console.");
                 }

@@ -41,7 +41,7 @@ public:
               xplm_WindowLayerFloatingWindows,
               cursors)
     {
-        GetViewerConfig().zoomCommitDelaySec = 0.35f;
+        GetViewerConfig().zoomCommitDelaySec = 0.30f;
         SetVisible(true);
     }
 

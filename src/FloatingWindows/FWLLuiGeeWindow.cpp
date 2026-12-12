@@ -956,9 +956,9 @@ void FWLLuiGeeWindow::renderZoomSuite(bool compact) {
         }
         mContentZoom = newZ;
         mHasPriorFitGeom = false;
-        // Debounce wheel and [-]/[+] window-resize commits by 0.35s in both 2D and VR so rapid ticks
+        // Debounce wheel and [-]/[+] window-resize commits by 0.30s in both 2D and VR so rapid ticks
         // trigger a single snappy resize on pause; slider release and 1-click Reset commit immediately.
-        mZoomDebounceUntil = (mZoomSliderDragging || resetClicked) ? -1.0 : (ImGui::GetTime() + 0.35);
+        mZoomDebounceUntil = (mZoomSliderDragging || resetClicked) ? -1.0 : (ImGui::GetTime() + 0.30);
         mPrefsDirty = true;
         savePrefsNow();
     }
