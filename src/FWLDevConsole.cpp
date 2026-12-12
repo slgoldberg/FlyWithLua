@@ -1584,9 +1584,9 @@ protected:
                 ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.78f, 0.52f, 0.12f, 1.0f));
             } else if (noQuarantine) {
                 std::snprintf(qtBtnLabel, sizeof(qtBtnLabel), "Quarantine: Off   ##QtMenuBtn");
-                // Muted caution yellow/amber: safety guard bypassed in Developer Mode
-                ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.46f, 0.37f, 0.10f, 0.90f));
-                ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.58f, 0.47f, 0.14f, 0.96f));
+                // Soft caution amber: safety guard bypassed in Developer Mode (visible without shouting)
+                ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.46f, 0.36f, 0.10f, 0.52f));
+                ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.56f, 0.44f, 0.13f, 0.70f));
             } else {
                 std::snprintf(qtBtnLabel, sizeof(qtBtnLabel), "Quarantine: On   ##QtMenuBtn");
             }
@@ -3412,12 +3412,11 @@ private:
             ImGui::EndChild();
 
             ImGui::Separator();
-            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.58f, 0.66f, 0.78f, 0.90f));
-            ImGui::SetWindowFontScale(0.86f);
-            ImGui::Text("History (%d / %zu)  |  %s step   Click load   Double-click run   Esc close",
+            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.54f, 0.61f, 0.72f, 0.82f));
+            ImGui::SetWindowFontScale(0.84f);
+            ImGui::Text("History %d / %zu -- Click to load, double-click to run, Esc to close",
                         mHistoryPos + 1,
-                        count,
-                        mMultilineRepl ? "Alt+Up/Dn" : "Up/Dn");
+                        count);
             ImGui::SetWindowFontScale(1.0f);
             ImGui::PopStyleColor();
         }
