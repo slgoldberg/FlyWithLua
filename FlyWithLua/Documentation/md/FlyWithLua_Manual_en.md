@@ -985,24 +985,357 @@ To use the Bit module, simply start your script with:
 ### 3.3 Bundled Modules vs. `Internals/`
 FlyWithLua ships Lua libraries across two folders:
 - **`Internals/`:** Core plugin bootstrap scripts (`FlyWithLua.ini`, `FlyWithLua.exit`, `EnterLineOfCode.lua`, `bubbles.lua`, etc.) plus opt-in built-in libraries (`radio.lua`, `graphics.lua`, `arcaze.lua`, `md5.lua`).
-- **`Modules/`:** General-purpose libraries (`socket`, `mime`, `ltn12`, `LuaXml`, `lfs_ffi`, `SMA_smoother`) plus three **legacy 2D OpenGL drawing modules** retained for backwards compatibility with older scripts: `HUD.lua`, `instrument.lua`, and third-party `jjjLib1.lua` (by `3j`, used by classic scripts such as `3jFPS-wizard`). None of those three use ImGui -- for new interactive windows and panels, see Chapter 19 (`ImGui` & `LuiGee`).
+- **`Modules/`:** General-purpose libraries (`socket`, `mime`, `ltn12`, `LuaXml`, `lfs_ffi`, `SMA_smoother`) plus three **legacy 2D OpenGL drawing modules** retained for backwards compatibility with older scripts: `HUD.lua`, `instrument.lua`, and third-party `jjjLib1.lua` (by `3j`, used by classic scripts such as `3jFPS-wizard`). None of those three use ImGui -- for new interactive windows and panels, see Chapter 4 (`ImGui & LuiGee Windows`).
 
 <!-- pagebreak -->
 
-## 4. OpenAL sound
+## 4. ImGui & LuiGee Windows
+
+> [!TIP]
+> **Choosing a UI or Graphics API (The Golden Path)**
+>
+> Think of **LuiGee** as FlyWithLua's ImGui **"window manager"**: ImGui itself gives you a huge set of basic UI widgets, while LuiGee builds on top of it with managed windows and high-level cockpit features so you can build clean, VR-ready interfaces with a fraction of the code. Choosing how to draw starts with picking which tier fits your script:
+>
+> | Tier | API / Entry Point | Best For |
+> | :--- | :--- | :--- |
+> | **1. Managed LuiGee Window (Recommended)** | `create_luigee_window()` / `imgui.DocWindow` | Turnkey ImGui windows with built-in Zoom, 5 Themes, Glass/Saturation, VR support, `[Fit]`, saved prefs, Markdown, and cockpit widgets (see Section 4.12 & the [LuiGee UX Guide](../Guides/FlyWithLua_LuiGee_UX_Guide.pdf)). |
+> | **2. Native ImGui Window (DIY)** | `float_wnd_create(..., true)` + `imgui.*` | Custom ImGui windows when you want to configure and manage window chrome, layout, and state yourself (see Sections 4.1-4.11 below). |
+> | **3. Plain Floating Window / Legacy 2D OpenGL** | `float_wnd_create(..., false)`, `do_every_draw()`, `glBegin_*`, `graphics.lua`, `HUD.lua`, `jjjLib1.lua` | Maintaining classic 2D screen overlays and older scripts (Appendices A-D at the end of this manual). Retained for backwards compatibility -- not recommended for new interactive UIs. |
+
+All modern 2D, popped-out, and VR windows in FlyWithLua are powered by [Dear ImGui](https://github.com/ocornut/imgui) (`1.92.8`), rendering automatically via X-Plane's modern **Panel Graphics** backend on X-Plane 12.4.4+ while retaining seamless automatic OpenGL fallback on X-Plane 11 and earlier X-Plane 12 builds. Starting with version 2.8.18 NG+, FlyWithLua also ships bundled scalable TrueType fonts (`Roboto-Light`, `Roboto-Regular`, `Roboto-Medium`, `Roboto-Italic`, and `RobotoMono-Regular`), a modern **Named Font Registry** with dynamic runtime point-size scaling (`imgui.PushFont(name [, size])`), drop-in `.ttf`/`.otf` fonts in `Resources/plugins/FlyWithLua/Custom_Fonts/`, and live mid-flight font reloading. See [Documentation/Guides/FlyWithLua_Dear_ImGui_Font_Guide.pdf](../Guides/FlyWithLua_Dear_ImGui_Font_Guide.pdf) for the complete font reference, and see the `imgui_` examples in `Scripts (disabled)/`.
+
+For turnkey managed windows (`create_luigee_window()`), jump straight to **Section 4.12** or open `Plugins > FlyWithLua > LuiGee UX Guide`. Sections 4.1-4.11 below cover the lower-level native ImGui floating window API (`float_wnd_create(..., true)`).
+
+### 4.1 demo_wnd = float_wnd_create(800, 450, 1, true)
+The first two parameters specify the size of the window in boxels. Boxels are
+scalable pixels. If the UI scale is set to 100% in the settings, a boxel equals
+a pixel. However, if the user sets the UI scale to more than 100%, a boxel will
+be scaled to span multiple pixels.
+
+The third parameter specifies the window decoration. The following decorations are possible:
+	0: "X-Plane will draw no decoration for your window, and apply no automatic click
+	handlers. The window will not stop click from passing through its bounds. This is
+	suitable for "windows" which request, say, the full screen bounds, then only draw in a
+	small portion of the available area."
+
+	1: "The default decoration for "native" windows, like the map. Provides a solid back-
+	ground, as well as click handlers for resizing and dragging the window."
+
+	2: "X-Plane will draw no decoration for your window, nor will it provide resize han-
+	dlers for your window edges, but it will stop clicks from passing through your windows
+	bounds."
+
+	3: "Like 2, but with resizing; X-Plane will draw no decoration for your window, but
+	it will stop clicks from passing through your windows bounds, and provide automatic
+	mouse handlers for resizing."
+
+The last parameter configures whether you want to use imgui for the floating window.
+
+The return value is a handle to the window that can be used to configure additional things.
+
+### 4.2 float_wnd_set_title(demo_wnd, "Demo Window")
+This function sets the title of the window if it has a decoration.
+
+The first parameter must be a handle to a window previously created with float_wnd_create.
+
+The second parameter is the title of the window.
+
+### 4.3 float_wnd_set_position(demo_wnd, 775, 650)
+This function sets the initial position of the window.
+
+The first parameter must be a handle to a window previously created with float_wnd_create.
+
+The second and third parameters set the initial position of the window.
+
+### 4.4 float_wnd_set_imgui_builder(demo_wnd, "build_demo")
+imgui GUIs are built each frame. You will need to supply a function that is called every frame.
+
+The first parameter must be a handle to a window previously created with float_wnd_create.
+
+The second parameter must be the name of a function. Note that unlike other function in FlyWithLua, you
+can only pass the name of a function here, not an arbitrary lua string. This function will be called for
+every frame while the window is visible, so you don't need an additional do_every_frame unless you
+also need to do things while the window is closed.
+
+### 4.5 float_wnd_set_onclose(demo_wnd, "closed_demo")
+If the window has a decoration with a close button (like decoration 1), you might need a way to know when the users closes the window. This function can be used to setup a function to be called when the user closes the window.
+
+The first parameter must be a handle to a window previously created with float_wnd_create and the second parameter must be the name of a function. Note that unlike other function in FlyWithLua, you
+can only pass the name of a function here, not an arbitrary lua string. This function will be called
+when the user closes the window. After the window is closed, its builder function will not be called
+again and it is illegal to use the window handle variable returned by float_wnd_create, e.g. it is illegal
+to set the window title after it was closed.
+
+### 4.6 image_id = float_wnd_load_image(SCRIPT_DIRECTORY .. "/imgui_demo.jpg")
+imgui supports drawing images, so let's load one. The images must always be loaded globally to make sure they are only loaded once per script!
+
+### 4.7 float_wnd_delete_image(image_id )
+When you are done with it it can be deleted with this command.
+
+### 4.8 function build_demo(wnd, x, y)
+This function is called for every frame. Use this function to create your GUI. The first parameter (wnd)
+is the handle of the window. It is the same handle as the one returned by float_wnd_create. It is required if you have multiple windows that use the same builder function so you know which of these windows is currently being built. The x and y parameters are the current position of the window in OpenGL coordinates, i.e. the position of the lower left corner in global screen coordinates. These coordinates are only needed for using the graphics module on top of the imgui GUI. If you only use imgui, these coordinates are not required because imgui has its own coordinate system inside the window.
+
+### 4.9 function closed_demo(wnd)
+This function is called when the user closes the window. Drawing or calling imgui functions is not allowed in this function as the window is already destroyed.
+
+### 4.10 imgui.PushFont( name [, size] ) and imgui.PopFont()
+Starting with version 2.8.18 NG+, the recommended way to select fonts inside an ImGui builder callback is the **Named Font Registry**:
+<!-- vspace-ui: 8 -->
+```lua
+imgui.PushFont("Roboto-Medium-20")
+imgui.TextUnformatted("Section Heading")
+imgui.PopFont()
+
+-- Or dynamically scale any registered font to any point size at runtime:
+imgui.PushFont("Roboto-Regular", 26)
+imgui.TextUnformatted("26px Dynamic Text")
+imgui.PopFont()
+```
+<!-- vspace-ui: 8 -->
+Bundled names include `"Roboto-Light"`, `"Roboto-Regular"`, `"Roboto-Medium"`, `"Roboto-Italic"`, `"RobotoMono-Regular"`, `"ProggyForever"`, `"ProggyClean"`, and `"default"` (plus any `.ttf`/`.otf` files dropped into `Resources/plugins/FlyWithLua/Custom_Fonts/` or named `Font.<Alias>` entries in `fwl_prefs.ini`). All casing aliases (`imgui.PushFont`, `imgui.push_font`, `imgui_push_font` and corresponding `PopFont` aliases) are supported, and the legacy numeric slot syntax `imgui_push_font(1..9)` remains supported for backward compatibility with older scripts. See [Documentation/Guides/FlyWithLua_Dear_ImGui_Font_Guide.pdf](../Guides/FlyWithLua_Dear_ImGui_Font_Guide.pdf) for complete details.
+
+### 4.11 Storing Widget State
+imgui widgets have no state, that means we need to store states of checkboxes, radio buttons etc. globally.
+<!-- vspace-ui: 8 -->
+```lua
+makeRed = false
+sliderVal = 0
+choice = 1
+angle = 0
+text = ""
+```
+<!-- vspace-ui: 8 -->
+### 4.12 LuiGee Managed Windows and Extended Widgets
+Think of **LuiGee** as FlyWithLua's ImGui **"window manager"**: while `float_wnd_create(..., true)` gives you a bare native ImGui window to build from scratch, `create_luigee_window()` gives you a fully managed, turnkey cockpit window (in full `"panel"` or compact `"widget"` chrome) with built-in Zoom, 5 color themes, Glass/Saturation backdrops, VR support, `[Fit]`/Undo, automatic `<id>_prefs.ini` persistence, custom script prefs, Markdown rendering, rotary knobs, toggle switches, timed tooltips, and turnkey in-sim document viewers (`imgui.DocWindow`).
+
+All LuiGee windowing and widget APIs are documented in [Documentation/Guides/FlyWithLua_LuiGee_UX_Guide.pdf](../Guides/FlyWithLua_LuiGee_UX_Guide.pdf) and can be browsed live inside X-Plane via `Plugins > FlyWithLua > LuiGee UX Guide`.
+
+<!-- pagebreak -->
+
+## 5. Modern XPLM SDK APIs (v2.8.26+)
+Starting with version 2.8.26, FlyWithLua adds reload-safe custom X-Plane menus (`XPLMMenus`), stateless plugin queries (`XPLMPlugin`), and modern X-Plane 12 SDK wrappers (**XPSDK 4.0-4.4+** / `XPLM 400-440+`; see the `SDK_VERSION` table in Section 2.1) covering DataRef enumeration/introspection, weather queries, multi-device FMS flight plans (also listed in Section 8.2), and Pro license status.
+
+All `XPLM 400--440+` APIs are resolved dynamically at runtime via `DynaXPLM` (`XPLMFindSymbol()`), with zero load-time import dependencies on X-Plane 12 symbols. The same plugin binary loads cleanly on X-Plane 11 and older X-Plane 12 versions, returning `nil`, `false`, or performing a safe no-op whenever a newer symbol is absent. For full examples and return-table field references, see [Documentation/Guides/FlyWithLua_Modern_XPLM_API_Guide.pdf](../Guides/FlyWithLua_Modern_XPLM_API_Guide.pdf) or open `Plugins > FlyWithLua > Modern XPLM API Guide` directly inside X-Plane.
+
+### 5.1 Runtime Capability and Version Checks
+
+#### 5.1.1 `available = XPLMHasSymbol( "symbol_name" )`
+Returns `true` if the running X-Plane simulator exports the named XPLM C function, or `false` otherwise.
+
+#### 5.1.2 `xp_ver, xplm_ver, host_id = XPLMGetVersions()`
+Returns the running X-Plane version (e.g. `12400`), XPLM SDK version (e.g. `440` or `303` on X-Plane 11), and host application ID.
+
+---
+
+### 5.2 Plugin Queries (XPLMPlugin)
+
+#### 5.2.1 `count = XPLMCountPlugins()`
+Returns the total number of loaded plugins.
+
+#### 5.2.2 `plugin_id = XPLMGetNthPlugin( index )`
+Returns the plugin ID at 0-based *index*, or `XPLM_NO_PLUGIN_ID` (`-1`).
+
+#### 5.2.3 `plugin_id = XPLMFindPluginBySignature( "signature" )`
+Finds a plugin by its unique signature string (e.g. `"com.leecbaker.datareftool"`). Returns `XPLM_NO_PLUGIN_ID` (`-1`) if not loaded.
+
+#### 5.2.4 `enabled = XPLMIsPluginEnabled( plugin_id )`
+Returns `true` if the specified plugin is currently enabled.
+
+#### 5.2.5 `name, path, signature, description = XPLMGetPluginInfo( plugin_id )`
+Returns four strings describing the specified plugin (or `nil` if the ID is invalid).
+
+---
+
+### 5.3 DataRef Enumeration and Inspection (XPSDK 4.0 / XPLM 400 -- X-Plane 12.0+)
+
+#### 5.3.1 `count = XPLMCountDataRefs()`
+Returns the total number of registered DataRefs in X-Plane 12 (or `nil` on X-Plane 11).
+
+#### 5.3.2 `refs = XPLMGetDataRefsByIndex( offset, count )`
+Returns a 1-based Lua array of DataRef handles starting at 0-based *offset* (clamped safely to the total count), or `nil` on X-Plane 11.
+
+#### 5.3.3 `info = XPLMGetDataRefInfo( DataRef )`
+Returns a table with fields `name`, `type` (bitmask matching `xplmType_*`), `writable` (boolean), and `owner` (plugin ID), or `nil` if unavailable or invalid.
+
+---
+
+### 5.4 Reload-Safe Custom Menus (XPLMMenus)
+Scripts can create and manage native X-Plane menus inside the `Plugins` menu, the `Aircraft` menu, or custom submenus without using raw FFI. FlyWithLua tracks every menu item and submenu created by scripts, protects its own index-0 entry under `Plugins`, and automatically tears down all script-created menus leaf-first on **Reload Scripts** and plugin disable.
+
+- `menu_id = XPLMFindPluginsMenu()` and `menu_id = XPLMFindAircraftMenu()`
+- `menu_id = XPLMCreateMenu(name, parent_menu, parent_item, handler [, menu_ref])` -- `handler` may be a Lua function `function(menu_ref, item_ref)`, a global function name string, or `nil`.
+- `XPLMDestroyMenu(menu_id)`
+- `idx = XPLMAppendMenuItem(menu_id, item_name [, item_ref [, deprecated]])`
+- `idx = XPLMAppendMenuItemWithCommand(menu_id, item_name, cmd_ref_or_name)`
+- `XPLMAppendMenuSeparator(menu_id)`
+- `XPLMSetMenuItemName(menu_id, index, new_name [, deprecated])`
+- `XPLMCheckMenuItem(menu_id, index, check_state_or_bool)` -- Sets the check state: `0` (`xplm_Menu_NoCheck`, no check), `1` (`xplm_Menu_Unchecked`, unchecked), or `2` (`xplm_Menu_Checked`, checked); also accepts boolean `true` (`2` / checked) or `false` (`1` / unchecked).
+- `state = XPLMCheckMenuItemState(menu_id, index)` -- Returns the integer `XPLMMenuCheck` state: `0` (`xplm_Menu_NoCheck`), `1` (`xplm_Menu_Unchecked`), or `2` (`xplm_Menu_Checked`).
+- `XPLMEnableMenuItem(menu_id, index, enabled)`
+- `XPLMRemoveMenuItem(menu_id, index)` and `XPLMClearAllMenuItems(menu_id)`
+
+---
+
+### 5.5 Weather Queries (XPSDK 4.0 / 4.2 / 4.4 -- X-Plane 12.0+)
+
+#### 5.5.1 `metar = XPLMGetMETARForAirport( "icao" )`
+Returns the current METAR string for the given ICAO airport code in X-Plane 12 (or `nil` if unavailable).
+
+#### 5.5.2 `wx = XPLMGetWeatherAtLocation( lat, lon, alt_m )`
+Returns a Lua table populated with X-Plane's atmospheric weather data at the given latitude, longitude, and MSL altitude in meters (or `nil` on X-Plane 11 or if no weather data is available). FlyWithLua automatically matches the `XPLMWeatherInfo_t` structure size to the running X-Plane 12 version (12.0, 12.1.4+, or 12.4.4+), exposing base fields (`temperature_ambient_c`, `dewpoint_c`, `pressure_alt`, `visibility`, `wind_layers`, `cloud_layers`, etc.) plus `XPLM 420` (`temp_layers`, `dewp_layers`, `troposphere_alt`, `troposphere_temp`) and `XPLM 440` (`turbulence`) fields whenever supported. Predefined constants include `XPLM_NUM_WIND_LAYERS`, `XPLM_NUM_CLOUD_LAYERS`, `XPLM_NUM_TEMPERATURE_LAYERS`, `XPLM_WIND_UNDEFINED_LAYER`, and `XPLM_TEMP_UNDEFINED_LAYER`.
+
+---
+
+### 5.6 Pro License Status (XPSDK 4.4 / XPLM 440 -- X-Plane 12.4.4+)
+
+#### 5.6.1 `status = XPLMGetProLicenseStatus()`
+Returns `xplm_ProLicense_Unknown` (0), `xplm_ProLicense_NotLicensed` (1), or `xplm_ProLicense_Licensed` (2) on X-Plane 12.4.4+ (returns `xplm_ProLicense_Unknown` on older X-Plane builds).
+
+<!-- pagebreak -->
+
+## 6. Fmod sound
+Starting with version 2.8.0 FlyWithLua will be adding Fmod support to reflect that change with X-Plane 12. Besides the info provided here there will a Fmod_Demo.lua script showing how to start using Fmod. Starting with version 2.8.9 we are using the X-Plane Fmod SDK and supporting com1, interior, ui and master buses. If more are needed in the future they can be added but wanted to start smaller to reduce the chances of issues. One of the bigest changes for that Fmod will provide is to increase the number of types of sound files you can now load with FlyWithLua. Currently that number is 20 including wav, mp3, oog. For a complete list please check here https://www.fmod.com/docs/2.02/api/core-api-sound.html#fmod_sound_type.
+
+### 6.1 Loading sounds
+To use the sound system, you first have to load a sound file into memory. I have tested wav, mp2 and ogg but others should work as well.
+
+You fill the sound system table by loading a sound file and remembering the position inside the table. The first sound you load gets number 0 (zero), as this is typical for C++ plugins (FlyWithLua is written in C/C++).
+
+#### 6.1.1 `table position = load_fmod_sound( filename )`
+1. *table position* = The index value, where your file is stored into the sound system table. Index values starts from 0 (Zero).
+2. *filename* = The name of the sound file to load.
+
+This function loads a sound file into the sound system table and gives back the index value. This is an example:
+<!-- vspace-ui: 8 -->
+```lua
+tenft_wav = load_fmod_sound(SYSTEM_DIRECTORY .. "Resources/sounds/alert/10ft.wav")
+```
+<!-- vspace-ui: 8 -->
+### 6.2 Using the sounds from the sound table
+After you filled the sound system table with sound files you can use the sounds by using these functions:
+
+#### 6.2.1 `play_sound_on_com1_bus(table position )`
+1. *table position* = The index value, where your sound is stored into the sound system table. Index values starts from 0 (Zero).
+
+This function plays a sound file on com1 bus at the given index. This is an example:
+<!-- vspace-ui: 8 -->
+```lua
+play_sound_on_com1_bus(tenft_wav)
+```
+<!-- vspace-ui: 8 -->
+### 6.3 Stopping sounds
+
+#### 6.3.1 `stop_sound_on_com1_bus()`
+This function stops the playing of FlyWithLua Fmod sound on com1 bus.
+
+### 6.4 Fmod Com1 Bus Volume Dataref
+This the dataref that FlyWithLua creates to adjust the FlyWithLua com1 channel group volume. It is a float and can be negitive to make the sound lower.
+
+#### 6.4.1 `"FlyWithLua_Com1ChannelGroup/Volume"`
+
+### 6.5 Fmod Com1 Bus Mute Dataref
+This the dataref that FlyWithLua creates to mute the FlyWithLua Com1 channel group sound. It is a bool with true being muted and false for the sound to be heard.
+
+#### 6.5.1 `"FlyWithLua_Com1ChannelGroup/Mute"`
+
+### 6.6 Using the sounds from the sound table
+After you filled the sound system table with sound files you can use the sounds by using these functions:
+
+#### 6.6.1 `play_sound_on_interior_bus(table position )`
+1. *table position* = The index value, where your sound is stored into the sound system table. Index values starts from 0 (Zero).
+
+This function plays a sound file on interior bus at the given index. This is an example:
+<!-- vspace-ui: 8 -->
+```lua
+play_sound_on_interior_bus(tenft_wav)
+```
+<!-- vspace-ui: 8 -->
+### 6.7 Stopping sounds
+
+#### 6.7.1 `stop_sound_on_interior_bus()`
+This function stops the playing of FlyWithLua Fmod sound on interior bus.
+
+### 6.8 Fmod Interior Bus Volume Dataref
+This the dataref that FlyWithLua creates to adjust the FlyWithLua interior channel group volume. It is a float and can be negitive to make the sound lower.
+
+#### 6.8.1 `"FlyWithLua_InteriorChannelGroup/Volume"`
+
+### 6.9 Fmod Interior Bus Mute Dataref
+This the dataref that FlyWithLua creates to mute the FlyWithLua channel group sound. It is a bool with true being muted and false for the sound to be heard.
+
+#### 6.9.1 `"FlyWithLua_InteriorChannelGroup/Mute"`
+
+### 6.10 Using the sounds from the sound table
+After you filled the sound system table with sound files you can use the sounds by using these functions:
+
+#### 6.10.1 `play_sound_on_ui_bus(table position )`
+1. *table position* = The index value, where your sound is stored into the sound system table. Index values starts from 0 (Zero).
+
+This function plays a sound file on ui bus at the given index. This is an example:
+<!-- vspace-ui: 8 -->
+```lua
+play_sound_on_ui_bus(tenft_wav)
+```
+<!-- vspace-ui: 8 -->
+### 6.11 Stopping sounds
+
+#### 6.11.1 `stop_sound_on_ui_bus()`
+This function stops the playing of FlyWithLua Fmod sound on ui bus.
+
+### 6.12 Fmod Ui Bus Volume Dataref
+This the dataref that FlyWithLua creates to adjust the FlyWithLua ui channel group volume. It is a float and can be negitive to make the sound lower.
+
+#### 6.12.1 `"FlyWithLua_UiChannelGroup/Volume"`
+
+### 6.13 Fmod Ui Bus Mute Dataref
+This the dataref that FlyWithLua creates to mute the FlyWithLua channel group sound. It is a bool with true being muted and false for the sound to be heard.
+
+#### 6.13.1 `"FlyWithLua_UiChannelGroup/Mute"`
+
+### 6.14 Using the sounds from the sound table
+After you filled the sound system table with sound files you can use the sounds by using these functions:
+
+#### 6.14.1 `play_sound_on_master_bus(table position )`
+1. *table position* = The index value, where your sound is stored into the sound system table. Index values starts from 0 (Zero).
+
+This function plays a sound file on master bus at the given index. This is an example:
+<!-- vspace-ui: 8 -->
+```lua
+play_sound_on_master_bus(tenft_wav)
+```
+<!-- vspace-ui: 8 -->
+### 6.15 Stopping sounds
+
+#### 6.15.1 `stop_sound_on_master_bus()`
+This function stops the playing of FlyWithLua Fmod sound on master bus.
+
+### 6.16 Fmod Master Bus Volume Dataref
+This the dataref that FlyWithLua creates to adjust the FlyWithLua master channel group volume. It is a float and can be negitive to make the sound lower.
+
+#### 6.16.1 `"FlyWithLua_MasterChannelGroup/Volume"`
+
+### 6.17 Fmod Master Bus Mute Dataref
+This the dataref that FlyWithLua creates to mute the FlyWithLua Master channel group sound. It is a bool with true being muted and false for the sound to be heard.
+
+#### 6.17.1 `"FlyWithLua_MasterChannelGroup/Mute"`
+
+<!-- pagebreak -->
+
+## 7. OpenAL sound
 Since version 2.3 FlyWithLua supports OpenAL sound. The OpenAL sound system is part of X-Plane, so no additional library or module is needed. But before you play a sound, you must understand how the sound system works.
 
-### 4.1 Buffers, Sounds and Listeners
+### 7.1 Buffers, Sounds and Listeners
 If you are familiar with OpenAL, you know that the sound system uses tree parts, buffers, sounds and listeners. FlyWithLua combines these different parts into one table, where all the sound stuff is stored. So forget everything you know about OpenAL and think about sound as system represented by only one big table. If you force FlyWithLua to write a debug file, you will see the sound system table (if it contains sounds).
 
 ---
 
-### 4.2 Loading and defining sounds
+### 7.2 Loading and defining sounds
 To use the sound system, you first have to load a sound file into memory. At the moment, only WAV files are allowed, no MP3 or OGG files.
 
 You fill the sound system table by loading a WAV file and remembering the position inside the table. The first sound you load gets number 0 (zero), as this is typical for C++ plugins (FlyWithLua is written in C/C++).
 
-#### 4.2.1 `table position = load_WAV_file( filename )`
+#### 7.2.1 `table position = load_WAV_file( filename )`
 1. *table position* = The index value, where your file is stored into the sound system table. Index values starts from 0 (Zero).
 2. *filename* = The name of the WAV file to load.
 
@@ -1014,15 +1347,15 @@ rotate_sound = load_WAV_file(SCRIPT_DIRECTORY .. "sounds/rotate.wav")
 <!-- vspace-ui: 8 -->
 After you have loaded a sound file, you can define some parameters to the sound, like the loop, pitch and gain value. By default, a sound is only played once (loop = `false`), with normal pitch (pitch = 1.0) and full gain (gain = 1.0). If you want other than the default values, modify them with these functions:
 
-#### 4.2.2 `let_sound_loop( table position, boolean value )`
+#### 7.2.2 `let_sound_loop( table position, boolean value )`
 1. *table position* = The index value, where your file is stored into the sound system table. Index values starts from 0 (Zero).
 2. *boolean value* = This has to be `true`, if the sound should loop, else `false`.
 
-#### 4.2.3 `set_sound_pitch( table position, float value )`
+#### 7.2.3 `set_sound_pitch( table position, float value )`
 1. *table position* = The index value, where your file is stored into the sound system table. Index values starts from 0 (Zero).
 2. *float value* = The value for the pitch. The default value is 1.0 for an unmodified, normal pitch.
 
-#### 4.2.4 `set_sound_gain( table position, float value )`
+#### 7.2.4 `set_sound_gain( table position, float value )`
 1. *table position* = The index value, where your file is stored into the sound system table. Index values starts from 0 (Zero).
 2. *float value* = The value for the gain. The default value is 1.0 for full gain.
 
@@ -1036,12 +1369,12 @@ set_sound_pitch(cc_prepare_landing_sound, 1.8)
 set_sound_gain(cc_prepare_landing_sound, 0.25)
 ```
 <!-- vspace-ui: 8 -->
-#### 4.2.5 `unload_all_sounds( )`
+#### 7.2.5 `unload_all_sounds( )`
 This will unload all sounds from memory. After this the sound system table is enpty and all your stored index values are useless.
 
 FlyWithLua uses this function to clean up the memory before reloading all scripts. You should avoid to directly access this cleanup, if you want to share your script, or other scripts of the users can be crashed by killing there sounds.
 
-#### 4.2.6 `replace_WAV_file(table position, filename )`
+#### 7.2.6 `replace_WAV_file(table position, filename )`
 1. *table position* = The index value, where your file is stored into the sound system table. Index values starts from 0 (Zero).
 2. *filename* = The name of the WAV file to load.
 
@@ -1064,25 +1397,25 @@ end
 
 ---
 
-### 4.3 Using the sounds from the sound table
+### 7.3 Using the sounds from the sound table
 After you filled the sound system table with WAV files and all parameters are defined, you can use the sounds by using these functions:
 
-#### 4.3.1 `play_sound( table position )`
+#### 7.3.1 `play_sound( table position )`
 1. *table position* = The index value, where your sound is stored into the sound system table. Index values starts from 0 (Zero).
 
 This functions starts playing the sound at the given index. If the loop parameter is set to `false` (the dafault value), playing will stop automatically, else it will restart from the beginning until you stop the sound.
 
-#### 4.3.2 `stop_sound( table position )`
+#### 7.3.2 `stop_sound( table position )`
 1. *table position* = The index value, where your sound is stored into the sound system table. Index values starts from 0 (Zero).
 
 This functions stops the sound at the given index. This is especially useful, if the sound is forced to loop. FlyWithLua will *not* remember the position (duration) where you stop the sound.
 
-#### 4.3.3 `pause_sound( table position )`
+#### 7.3.3 `pause_sound( table position )`
 1. *table position* = The index value, where your sound is stored into the sound system table. Index values starts from 0 (Zero).
 
 This functions pause the sound at the given index. This is especially useful, if the sound is forced to loop. FlyWithLua will remember the position (duration) where you pause the sound. When you call the `play_sound()` function the next time, it will continue at this position (duration).
 
-#### 4.3.4 `rewind_sound( table position )`
+#### 7.3.4 `rewind_sound( table position )`
 1. *table position* = The index value, where your sound is stored into the sound system table. Index values starts from 0 (Zero).
 
 This functions rewinds the sound at the given index. In other words, the sound will continue at the beginning position, if you restart playing.
@@ -1091,150 +1424,1634 @@ This functions rewinds the sound at the given index. In other words, the sound w
 
 <!-- pagebreak -->
 
-## 5. Fmod sound
-Starting with version 2.8.0 FlyWithLua will be adding Fmod support to reflect that change with X-Plane 12. Besides the info provided here there will a Fmod_Demo.lua script showing how to start using Fmod. Starting with version 2.8.9 we are using the X-Plane Fmod SDK and supporting com1, interior, ui and master buses. If more are needed in the future they can be added but wanted to start smaller to reduce the chances of issues. One of the bigest changes for that Fmod will provide is to increase the number of types of sound files you can now load with FlyWithLua. Currently that number is 20 including wav, mp3, oog. For a complete list please check here https://www.fmod.com/docs/2.02/api/core-api-sound.html#fmod_sound_type.
+## 8. XPLMNavigation
+You can use all functions from the XPLMNavigation SDK Part delivered by Sandy Barbour. Get more info on it here:
 
-### 5.1 Loading sounds
-To use the sound system, you first have to load a sound file into memory. I have tested wav, mp2 and ogg but others should work as well.
+[https://developer.x-plane.com/sdk/XPLMNavigation/](https://developer.x-plane.com/sdk/XPLMNavigation/)
 
-You fill the sound system table by loading a sound file and remembering the position inside the table. The first sound you load gets number 0 (zero), as this is typical for C++ plugins (FlyWithLua is written in C/C++).
+When you use the functions in Lua, you will have to use a different spelling, as Lua does not need pointers to return more than one value. The correct spelling is shown in the following function description.
 
-#### 5.1.1 `table position = load_fmod_sound( filename )`
-1. *table position* = The index value, where your file is stored into the sound system table. Index values starts from 0 (Zero).
-2. *filename* = The name of the sound file to load.
+### 8.1 Functions from XPLMNavigation
 
-This function loads a sound file into the sound system table and gives back the index value. This is an example:
-<!-- vspace-ui: 8 -->
-```lua
-tenft_wav = load_fmod_sound(SYSTEM_DIRECTORY .. "Resources/sounds/alert/10ft.wav")
-```
-<!-- vspace-ui: 8 -->
-### 5.2 Using the sounds from the sound table
-After you filled the sound system table with sound files you can use the sounds by using these functions:
+#### 8.1.1 `nav_reference = XPLMGetFirstNavAid()`
 
-#### 5.2.1 `play_sound_on_com1_bus(table position )`
-1. *table position* = The index value, where your sound is stored into the sound system table. Index values starts from 0 (Zero).
+#### 8.1.2 `next_nav_reference = XPLMGetNextNavAid( inNavAidRef )`
 
-This function plays a sound file on com1 bus at the given index. This is an example:
-<!-- vspace-ui: 8 -->
-```lua
-play_sound_on_com1_bus(tenft_wav)
-```
-<!-- vspace-ui: 8 -->
-### 5.3 Stopping sounds
+#### 8.1.3 `first_nav_reference = XPLMFindFirstNavAidOfType( inType )`
 
-#### 5.3.1 `stop_sound_on_com1_bus()`
-This function stops the playing of FlyWithLua Fmod sound on com1 bus.
+#### 8.1.4 `last_nav_reference = XPLMFindLastNavAidOfType( inType )`
 
-### 5.4 Fmod Com1 Bus Volume Dataref
-This the dataref that FlyWithLua creates to adjust the FlyWithLua com1 channel group volume. It is a float and can be negitive to make the sound lower.
+#### 8.1.5 `nav_reference = XPLMFindNavAid( inNameFragment, inIDFragment, inLat, inLon, inFrequency, inType)`
 
-#### 5.4.1 `"FlyWithLua_Com1ChannelGroup/Volume"`
+#### 8.1.6 `outType, outLatitude, outLongitude, outHeight, outFrequency, outHeading, outID, outName = XPLMGetNavAidInfo( inRef )`
 
-### 5.5 Fmod Com1 Bus Mute Dataref
-This the dataref that FlyWithLua creates to mute the FlyWithLua Com1 channel group sound. It is a bool with true being muted and false for the sound to be heard.
+#### 8.1.7 `index_count = XPLMCountFMSEntries()`
 
-#### 5.5.1 `"FlyWithLua_Com1ChannelGroup/Mute"`
+#### 8.1.8 `index = XPLMGetDisplayedFMSEntry()`
 
-### 5.6 Using the sounds from the sound table
-After you filled the sound system table with sound files you can use the sounds by using these functions:
+#### 8.1.9 `index = XPLMGetDestinationFMSEntry()`
 
-#### 5.6.1 `play_sound_on_interior_bus(table position )`
-1. *table position* = The index value, where your sound is stored into the sound system table. Index values starts from 0 (Zero).
+#### 8.1.10 `XPLMSetDisplayedFMSEntry( inIndex )`
 
-This function plays a sound file on interior bus at the given index. This is an example:
-<!-- vspace-ui: 8 -->
-```lua
-play_sound_on_interior_bus(tenft_wav)
-```
-<!-- vspace-ui: 8 -->
-### 5.7 Stopping sounds
+#### 8.1.11 `XPLMSetDestinationFMSEntry( inIndex )`
 
-#### 5.7.1 `stop_sound_on_interior_bus()`
-This function stops the playing of FlyWithLua Fmod sound on interior bus.
+#### 8.1.12 `outType, outID, outRef, outAltitude, outLat, outLon = XPLMGetFMSEntryInfo( inIndex )`
 
-### 5.8 Fmod Interior Bus Volume Dataref
-This the dataref that FlyWithLua creates to adjust the FlyWithLua interior channel group volume. It is a float and can be negitive to make the sound lower.
+#### 8.1.13 `XPLMSetFMSEntryInfo( inIndex, inRef, inAltitude)`
 
-#### 5.8.1 `"FlyWithLua_InteriorChannelGroup/Volume"`
+#### 8.1.14 `XPLMSetFMSEntryLatLon( inIndex, inLat, inLon, inAltitude)`
 
-### 5.9 Fmod Interior Bus Mute Dataref
-This the dataref that FlyWithLua creates to mute the FlyWithLua channel group sound. It is a bool with true being muted and false for the sound to be heard.
+#### 8.1.15 `XPLMClearFMSEntry( inIndex )`
+If you have to use inType or outType, you will have to manage integer values, not strings. You can use the variables (Lua does not know constants) `XPLM_NAV_NOT_FOUND`, `xplm_Nav_Unknown`, `xplm_Nav_Airport`, `xplm_Nav_NDB`, `xplm_Nav_VOR`, `xplm_Nav_ILS`, `xplm_Nav_Localizer`, `xplm_Nav_GlideSlope`, `xplm_Nav_OuterMarker`, `xplm_Nav_MiddleMarker`, `xplm_Nav_InnerMarker`, `xplm_Nav_Fix`, `xplm_Nav_DME` and `xplm_Nav_LatLon`.
 
-#### 5.9.1 `"FlyWithLua_InteriorChannelGroup/Mute"`
-
-### 5.10 Using the sounds from the sound table
-After you filled the sound system table with sound files you can use the sounds by using these functions:
-
-#### 5.10.1 `play_sound_on_ui_bus(table position )`
-1. *table position* = The index value, where your sound is stored into the sound system table. Index values starts from 0 (Zero).
-
-This function plays a sound file on ui bus at the given index. This is an example:
-<!-- vspace-ui: 8 -->
-```lua
-play_sound_on_ui_bus(tenft_wav)
-```
-<!-- vspace-ui: 8 -->
-### 5.11 Stopping sounds
-
-#### 5.11.1 `stop_sound_on_ui_bus()`
-This function stops the playing of FlyWithLua Fmod sound on ui bus.
-
-### 5.12 Fmod Ui Bus Volume Dataref
-This the dataref that FlyWithLua creates to adjust the FlyWithLua ui channel group volume. It is a float and can be negitive to make the sound lower.
-
-#### 5.12.1 `"FlyWithLua_UiChannelGroup/Volume"`
-
-### 5.13 Fmod Ui Bus Mute Dataref
-This the dataref that FlyWithLua creates to mute the FlyWithLua channel group sound. It is a bool with true being muted and false for the sound to be heard.
-
-#### 5.13.1 `"FlyWithLua_UiChannelGroup/Mute"`
-
-### 5.14 Using the sounds from the sound table
-After you filled the sound system table with sound files you can use the sounds by using these functions:
-
-#### 5.14.1 `play_sound_on_master_bus(table position )`
-1. *table position* = The index value, where your sound is stored into the sound system table. Index values starts from 0 (Zero).
-
-This function plays a sound file on master bus at the given index. This is an example:
-<!-- vspace-ui: 8 -->
-```lua
-play_sound_on_master_bus(tenft_wav)
-```
-<!-- vspace-ui: 8 -->
-### 5.15 Stopping sounds
-
-#### 5.15.1 `stop_sound_on_master_bus()`
-This function stops the playing of FlyWithLua Fmod sound on master bus.
-
-### 5.16 Fmod Master Bus Volume Dataref
-This the dataref that FlyWithLua creates to adjust the FlyWithLua master channel group volume. It is a float and can be negitive to make the sound lower.
-
-#### 5.16.1 `"FlyWithLua_MasterChannelGroup/Volume"`
-
-### 5.17 Fmod Master Bus Mute Dataref
-This the dataref that FlyWithLua creates to mute the FlyWithLua Master channel group sound. It is a bool with true being muted and false for the sound to be heard.
-
-#### 5.17.1 `"FlyWithLua_MasterChannelGroup/Mute"`
-
-<!-- pagebreak -->
-
-## 6. Choosing a UI or Graphics API (and Legacy OpenGL)
-
-> [!TIP]
-> **Building a new window or cockpit tool? Start in Chapter 19, not here!**
->
-> Think of **LuiGee** as FlyWithLua's ImGui **"window manager"**: ImGui itself gives you a huge set of basic UI widgets, while LuiGee builds on top of it with managed windows and high-level cockpit features so you can build clean, VR-ready interfaces with a fraction of the code. Choosing how to draw starts with picking which tier fits your script:
->
-> | Tier | API / Entry Point | Best For |
-> | :--- | :--- | :--- |
-> | **1. Managed LuiGee Window (Recommended)** | `create_luigee_window()` / `imgui.DocWindow` | Turnkey ImGui windows with built-in Zoom, 5 Themes, Glass/Saturation, VR support, `[Fit]`, saved prefs, Markdown, and cockpit widgets (see Section 19.12 & the [LuiGee UX Guide](../Guides/FlyWithLua_LuiGee_UX_Guide.pdf)). |
-> | **2. Native ImGui Window (DIY)** | `float_wnd_create(..., true)` + `imgui.*` | Custom ImGui windows when you want to configure and manage window chrome, layout, and state yourself (see Chapter 19). |
-> | **3. Plain Floating Window / Legacy 2D OpenGL** | `float_wnd_create(..., false)`, `do_every_draw()`, `glBegin_*`, `graphics.lua`, `HUD.lua`, `jjjLib1.lua` | Maintaining classic 2D screen overlays and older scripts (Chapters 6-8 and Chapter 18). Retained for backwards compatibility -- not recommended for new interactive UIs. |
+The value `outReg` from `XPLMGetNavAidInfo( inIndex )` will not be returned by Lua, because it's useless for your script. If you want a ninth value, you will always get a `nil` value.
 
 ---
 
-### 6.1 Legacy OpenGL Graphics Functions
+### 8.2 Multi-Device FMS Flight Plans (XPSDK 4.1 / XPLM 410 -- X-Plane 12.1+)
+Starting with version 2.8.26, FlyWithLua exposes all 13 **XPSDK 4.1** (`XPLM 410`, X-Plane 12.1+; see the `SDK_VERSION` table in Section 2.1) multi-device FMS flight-plan functions. These are resolved dynamically at runtime via `DynaXPLM`, so scripts remain safe on X-Plane 11 and older X-Plane 12 builds (returning `nil`, `false`, or performing a safe no-op when unavailable).
+
+The first argument `inFlightPlan` selects which FMS/GPS flight plan to access using one of the global constants: `xplm_Fpl_Pilot_Primary` (0), `xplm_Fpl_CoPilot_Primary` (1), `xplm_Fpl_Pilot_Approach` (2), `xplm_Fpl_CoPilot_Approach` (3), `xplm_Fpl_Pilot_Temporary` (4), or `xplm_Fpl_CoPilot_Temporary` (5).
+
+#### 8.2.1 `index_count = XPLMCountFMSFlightPlanEntries( inFlightPlan )`
+
+#### 8.2.2 `index = XPLMGetDisplayedFMSFlightPlanEntry( inFlightPlan )`
+
+#### 8.2.3 `index = XPLMGetDestinationFMSFlightPlanEntry( inFlightPlan )`
+
+#### 8.2.4 `XPLMSetDisplayedFMSFlightPlanEntry( inFlightPlan, inIndex )`
+
+#### 8.2.5 `XPLMSetDestinationFMSFlightPlanEntry( inFlightPlan, inIndex )`
+
+#### 8.2.6 `XPLMSetDirectToFMSFlightPlanEntry( inFlightPlan, inIndex )`
+
+#### 8.2.7 `outType, outID, outRef, outAltitude, outLat, outLon = XPLMGetFMSFlightPlanEntryInfo( inFlightPlan, inIndex )`
+
+#### 8.2.8 `XPLMSetFMSFlightPlanEntryInfo( inFlightPlan, inIndex, inRef, inAltitude )`
+
+#### 8.2.9 `XPLMSetFMSFlightPlanEntryLatLon( inFlightPlan, inIndex, inLat, inLon, inAltitude )`
+
+#### 8.2.10 `XPLMSetFMSFlightPlanEntryLatLonWithId( inFlightPlan, inIndex, inLat, inLon, inAltitude, inID )`
+
+#### 8.2.11 `XPLMClearFMSFlightPlanEntry( inFlightPlan, inIndex )`
+
+#### 8.2.12 `ok = XPLMLoadFMSFlightPlan( inDevice, inFmsText )`
+Loads an X-Plane `.fms` text string into the specified FMS device (`inDevice`: `0` = pilot, `1` = co-pilot). Returns `true` on success or `false` on failure/unavailability.
+
+#### 8.2.13 `fms_text = XPLMSaveFMSFlightPlan( inDevice )`
+Serializes the specified FMS device's active flight plan (`0` = pilot, `1` = co-pilot) and returns it as a Lua string (or `nil` if unavailable).
+
+<!-- pagebreak -->
+
+## 9. Access HID devices
+Since version 2.1 of FlyWithLua, you can access HID devices at low level. This is really cool for cockpit builders. Normal users can skip this section.
+
+### 9.1 Pre-defined variables
+
+#### 9.1.1 `NUMBER_OF_HID_DEVICES`
+Integer value showing the number of HID devices, you can access from FlyWithLua.
+
+#### 9.1.2 `ALL_HID_DEVICES`
+All HID devices found are stored in a table `ALL_HID_DEVICES`. The table has elements indexed from 1 to `NUMBER_OF_HID_DEVICES`. Each elements has sub-elements. You can see all sub-elements when you write a debug file. Here is an example of the first HID device on my Windows 7 development system:
+<!-- vspace-ui: 8 -->
+```lua
+ALL_HID_DEVICES[1].vendor_id         = 1103 (0x44f)
+ALL_HID_DEVICES[1].product_id          = 45322 (0xb10a)
+ALL_HID_DEVICES[1].release_number      = 1280 (0x500)
+ALL_HID_DEVICES[1].interface_number    = -1 (0xffffffff)
+ALL_HID_DEVICES[1].usage_page          = 1 (0x1)
+ALL_HID_DEVICES[1].usage               = 4 (0x4)
+ALL_HID_DEVICES[1].path                = \\?\hid#vid_044f&pid_b10a#7&5a04db4&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}
+ALL_HID_DEVICES[1].serial_number       = ?
+ALL_HID_DEVICES[1].manufacturer_string = Thrustmaster
+ALL_HID_DEVICES[1].product_string      = T.16000M
+```
+
+---
+
+### 9.2 HID related functions
+To access to HID devices, FlyWithLua uses a C-library [HIDAPI](http://www.signal11.us/oss/hidapi/) from Alan Ott, Signal 11 Software. As Lua isn't C, the function calls are different.
+
+#### 9.2.1 `table, number = create_HID_table()`
+1. *table* = A table to be filled with the complete info about all HID devices found.
+2. *number* = An integer representing the number of elements in the table.
+
+Every time Lua restarts, it will generate a table and a number as a global variable set like shown above. The code line to do this is:
+
+`ALL_HID_DEVICES, NUMBER_OF_HID_DEVICES = create_HID_table()`
+
+If you plug a device in or out, the global variables won't change. As most of the pre-defined variables, they are filled when Lua (re)starts. There are dynamic pre-defined variables like `MOUSE_X`, `MOUSE_Y`, `SCREEN_WIDTH` or `SCREEN_HIGHT`, but a dynamic filled variable consumes more CPU time. As pluggin in and out devices is not a typical behavior of simulator pilots during flight, the decision was not to listen to HID plugging events.
+
+The function `create_HID_table()` will replace all the enumeration stuff from the original
+[HIDAPI](http://www.signal11.us/oss/hidapi/) library. Just examine the table `ALL_HID_DEVICES` if you need info generated by the following functions **not implemented** into FlyWithLua:
+
+`hid_enumerate()` and `hid_free_enumerate()`
+
+#### 9.2.2 `device = hid_open( vendor_ID, product_ID )`
+1. *device* = A C-pointer to the object generated by the HIDAPI function to handle the HID device (a userdata variable).
+2. *vendor_ID* = The vendor ID of the device you want to open, an integer number.
+3. *product_ID* = The product ID of the device you want to open, an integer number.
+
+This will open the first device matching to your given IDs. Unlike the original library HIDAPI you can't search for a serial number. This is a limitation to Lua, that can't handle wchar strings. Use the next function, if you need to access a discrete device from a set of unique devices:
+
+#### 9.2.3 `device = hid_open_path( path )`
+1. *device* = A C-pointer to the object generated by the HIDAPI function to handle the HID device (a userdata variable).
+2. *path* = The path representing the device you want to open. This string can be taken from the global variable like: `ALL_HID_DEVICES[`*n*`].path`.
+
+#### 9.2.4 `hid_close( device )`
+1. *device* = The pointer to the devices, given by the opening function.
+
+This function closes a connection to a HID device. When Lua restarts, it automatically closes all open connections to HID devices. It's not a good way to create code, but if you like you can forget to close the connections and let Lua do the work.
+
+#### 9.2.5 `hid_write( device, report ID, value, ... )`
+1. *device* = The pointer to the devices, given by the opening function.
+2. *report ID* = The report ID you want to write. For devices which only support a single report, this must be set to 0 (zero).
+3. *value, ...* = A set of integer values (range 0 to 255) to be written.
+
+FlyWithLua will automatically count the number of values you give to the function `hid_write`, unlike the original HIDAPI library, you can't give a string plus number of elements.
+
+#### 9.2.6 `nov, variable, ... = hid_read_timeout( device, nov wanted, milliseconds )`
+1. *nov* = A variable to store the number of values returned by the function. If the number is lower than the number of variables you want to be filled, the variables without a return value are filled with `nil` (typical to Lua).
+2. *variable, ...* = A list of variables to store the values in.
+3. *device* = The pointer to the devices, given by the opening function.
+4. *nov wanted* = The number of values you want to receive.
+5. *milliseconds* = The timeout in milliseconds the functions waits until receive process is canceled.
+
+You must provide a set of variables to store every byte of the returned message, not a single string variable. If you are familiar to the original HIDAPI library, this may be unusual to you.
+
+#### 9.2.7 `nov, variable, ... = hid_read_timeout( device, nov wanted )`
+The same as above, but without a timeout. If the device declines to answer, the simulator will freeze. As this is normally not wanted, set the device connection to non-blocking:
+
+#### 9.2.8 `success = hid_set_nonblocking( device, nonblock )`
+1. *success* = A variable to check if the execution was successfully. If the function does it's job right, the return value will be 0 (zero), otherwise it returns -1.
+2. *device* = The pointer to the devices, given by the opening function.
+3. *nonblock* = Defines if the connection should be non-blocking (set this value to 1) or blocking (set this value to 0).
+
+#### 9.2.9 `nobw = hid_send_feature_report( device, report ID, value, ... )`
+1. *nobw* = The number of bytes written by the function. Use it to control, if the function completes it's job as expected. The number of bytes should be equal to the number of values plus one for the report ID. In case of an error, it will return -1.
+2. *device* = The pointer to the devices, given by the opening function.
+3. *report ID* = The report ID you want to write. For devices which only support a single report, this must be set to 0 (zero).
+4. *value, ...* = A set of integer values (range 0 to 255) to be written.
+
+This function sends a feature report to the HID device.
+
+Time for an example? Let's set the brightness of a Saitek BIP panel to 80%.
+<!-- vspace-ui: 8 -->
+```lua
+-- define the brightness we want to set (range 0 to 100)
+BIP_brightness = 80
+
+-- vendor ID and product ID for a BIP = 0x6a3 and 0xb4e
+my_first_BIP = hid_open( 0x6a3, 0xb4e )
+
+-- check if the device was opened and set brightness
+if my_first_BIP == nil then
+  print("Oh, no! We can't find our BIP panel!")
+else
+  -- 0xb2 = report ID for brightness
+  hid_send_feature_report( my_first_BIP, 0xb2, BIP_brightness )
+end
+
+-- close the connection to the device
+hid_close( my_first_BIP )
+```
+<!-- vspace-ui: 8 -->
+As you can see, we ignored the return value ot the function `hid_sent_feature_report()`. This is allowed, and we control the function by observing the panel brightness with our eyes.
+
+#### 9.2.10 `nobw = hid_send_filled_feature_report( device, report ID, nobts, value, ... )`
+1. *nobw* = The number of bytes written by the function. Use it to control, if the function completes it's job as expected. The number of bytes should be equal to the number of values plus one for the report ID. In case of an error, it will return -1.
+2. *device* = The pointer to the devices, given by the opening function.
+3. *report ID* = The report ID you want to write. For devices which only support a single report, this must be set to 0 (zero).
+4. *nobts* = The number of bytes to send. If you give too less values, it will be filled up with zeros.
+5. *value, ...* = A set of integer values (range 0 to 255) to be written.
+
+This function sends a feature report to the HID device like the one above. The only difference is, that it can fill up the data to send with zeros to a given lenght of data.
+
+#### 9.2.11 `nobr, report ID, variable, ... = hid_get_feature_report( device, novw )`
+1. *nobr* = Number of bytes received (including the report ID).
+2. *report ID* = The report ID the device sends.
+3. *variable, ...* = A list of variables to store the values in.
+4. *device* = The pointer to the devices, given by the opening function.
+5. *novw* = Number of values we want to receive. This will **not** include the report ID!
+
+Never confuse the number of bytes with the number of values. If you want to receive a feature report containing four bytes of data, use this line of code:
+
+`novr, report_id, one, two, three, four = hid_get_feature_report(my_device, 4)`
+
+---
+
+### 9.3 The Arcaze USB module
+If you want to build your own home cockpit, but you don't like the prebuild systems, why not building your own design. With a little USB board you are able to communicate with FlyWithLua using USB HID feature reports. I will demonstrate this with an example using the Arcaze USB board and his additional display driver board. Both are relative cheap hardware and you can order it here:
+
+[http://simple-solutions.de](http://simple-solutions.de)
+
+Of course this will work with every other hardware too, so why should you use the Arcaze USB device? Because it's very well documented:
+
+[http://wiki.simple-solutions.de/en/products/Arcaze/Arcaze-USB/Arcaze-USB_SDK/Feature_Report_Protocol](http://wiki.simple-solutions.de/en/products/Arcaze/Arcaze-USB/Arcaze-USB_SDK/Feature_Report_Protocol)
+
+In FlyWithLua there is a module to access the Arcaze device via USB HID feature reports. Even if you have absolutely no idea of feature reports, it's very easy to use the Arcase with the included module. The first thing to do is loading the module, if you want to get access to it.
+
+`require "arcaze"`
+
+Start your script with this line, to load the module.
+
+Then you will have to connect to the device. Let's say you have only one Arcaze connected, so we can do this:
+
+`my_arcaze = arcaze.open_first_device()`
+
+Please remember to start all commands from a module with the name of the module and a dot between the name and the command.
+
+After that, the variable `my_arcase` will contain a handle to the device. If you have more than one device, this is the way you identify them.
+
+If the pins A1 and A2 are connected to a rotary encoder, we can read it's relative position value.
+
+`encoder_value = arcaze.read_encoders( my_arcaze )`
+
+Now we want to show the value of the encoder on the seven-segment-display. We connect a six element display to the display driver 32 board at channel "2A". First we init the display driver:
+
+`arcaze.init_display( my_arcaze, "2A", 15, 6)`
+
+This little line of code shows the value:
+
+`arcaze.show(my_first_arcaze, "2A", 0xff, encoder_value)`
+
+Repeat the reading and writing every frame to play around with the little Arcaze board.
+
+Here are all functions the arcaze module provides:
+
+#### 9.3.1 `device = arcaze.open_first_device()`
+1. *device* = The pointer to the devices, or -1 if it fails to open the Arcaze USB.
+
+This will open the first Arcaze USB board FlyWithLua will find. If there is no Arcaze to open, the function will return -1 instead of the device handler.
+
+#### 9.3.2 `A1, A2, A3, ..., B19, B20 = arcaze.read_pins( device )`
+1. *A1, A2, A3, ..., B19, B20* = The variables to be filled with the pins values (0 or 1).
+2. *device* = The pointer to the devices, given by the opening function.
+
+This will fill up to 40 variables with the value 0 (zero) or 1 (one), depending on the input pins on the Arcaze Board. The first variable will be filled depending on the two pins labled `A1`, the second depending on `A2` and so on. If the pin pair is connected (closed), than a value of 1 is returned, else the value is 0 (and the pin pair isn't connected or open).
+
+Use the underscore to skip a value. If the pin pairs `A3` and `A4` are connected to a rotary encoder, and `A1`, `A2` and `A5` should control battery, avoinics and generator switch, than you can write a little script like this:
+<!-- vspace-ui: 8 -->
+```lua
+require "arcaze"
+
+-- open the device
+my_arcaze = arcaze.open_first_device()
+
+-- use DataRefs to control the sim
+DataRef("battery", "sim/cockpit/electrical/battery_on", "writable")
+DataRef("avoinics", "sim/cockpit/electrical/avionics_on", "writable")
+DataRef("generator", "sim/cockpit/electrical/generator_on", "writable", 0)
+
+-- set the DataRefs by reading pin pairs A1, A2 and A5
+do_every_frame("battery, avoinics, _, _, generator = arcaze.read_pins( my_arcaze )")
+```
+<!-- vspace-ui: 8 -->
+#### 9.3.3 `ADC1, ADC2, ADC3, ADC4, ADC5, ADC6 = arcaze.read_ADCs( device )`
+1. *ADC1, ADC2, ADC3, ADC4, ADC5, ADC6* = The variables to be filled with the six ADC values (range 0 to 4095).
+2. *device* = The pointer to the devices, given by the opening function.
+
+Read out the six analog values as 12-bit integer values. This is used to connect potis to X-Plane.
+
+#### 9.3.4 `E1, E2, E3, ..., E19, E20 = arcaze.read_encoders( device )`
+1. *E1, E2, E3, ..., E19, E20* = The variables to be filled with the encoder values (range 0 to 65535).
+2. *device* = The pointer to the devices, given by the opening function.
+
+Encoders must be connected to pairs of pin pairs. The first encoder `E1` must be connected to the pin pairs `A1` and `A2`, the last encoder `E20` must be connected to the pin pairs `B19` and `B20`.
+
+The rotary encoder logic of the Arcaze USB board will produce a relative value between 0x0000 and 0xffff. It will count all positive and negative edges of both channels, so normally it makes 4 steps for each turn. The values can start whereever they want, so don't expect 0x0000 when the device is pluged into the USB port. See the example script `little arcaze radio.lua` to see the usage of rotary encoders in detail.
+
+#### 9.3.5 `arcaze.set_all_pins_for_input( device )`
+1. *device* = The pointer to the devices, given by the opening function.
+
+All 40 pin pairs can be used as inputs or outputs. This function will set all pin pairs to input mode. Use it before defining the output pins, to make tabula rasa.
+
+#### 9.3.6 `arcaze.set_pin_direction( device, pin, direction )`
+1. *device* = The pointer to the devices, given by the opening function.
+2. *pin* = The number of the pin pair to be set. Pin pair `A1` is 0, `B20` is 39.
+3. *direction* = The direction to be set. Can be "input" or 0 for input direction, else use "output" or 1 for output direction.
+
+This will set the direction of a pin pair. Please remember that the number starts with 0, similar to X-Plane's joystick button numbers, as this is the standard counting of pure C code. You are operating really low level here!
+
+#### 9.3.7 `arcaze.set_pin( device, pin, value )`
+1. *device* = The pointer to the devices, given by the opening function.
+2. *pin* = The number of the pin pair to be set. Pin pair `A1` is 0, `B20` is 39.
+3. *value* = The value to be set. Can be "off" or 0 to open the output, else use "on" or 1 to close the output pins.
+
+This will set a pin pair. Please remember that the number starts with 0, similar to X-Plane's joystick button numbers, as this is the standard counting of pure C code. You should never set a pin that is defined as an input pin!
+
+#### 9.3.8 `arcaze.init_display( device, address, intensity, scan_limit )`
+1. *device* = The pointer to the devices, given by the opening function.
+2. *address* = The address where the display unit is connected to, for example "1a" (range "1a" to "4b", a string value). The address is printed onto the display driver board.
+3. *intensity* = The value for the LED intensity (range 0 to 15).
+4. *scan_limit* = The number of digits to be filled (range 4 to 8).
+
+Use this once to initialize the display driver.
+
+#### 9.3.9 `arcaze.init_display( device, address )`
+1. *device* = The pointer to the devices, given by the opening function.
+2. *address* = The address where the display unit is connected to, for example "1a" (range "1a" to "4b", a string value). The address is printed onto the display driver board.
+
+If you let the intensity and scan limit away, FlyWithLua will guess an intensity of 15 (full) and 8 digits.
+
+The display will show some nonsense data until you use this function:
+
+#### 9.3.10 `arcaze.show( device, address, mask, value_string )`
+1. *device* = The pointer to the devices, given by the opening function.
+2. *address* = The address where the display unit is connected to, for example "1a" (range "1a" to "4b", a string value). The address is printed onto the display driver board.
+3. *mask* = A bit mask of the digits to be set (range 0x00 to 0xff). If unsure, use 0xff.
+4. *value_string* = The string to be displayed.
+
+The mask will define the digits to be manipulated as a bit mask. If you say 0xff as the mask, all eight digits will be set.
+
+The value string is a string containing a numeric value. A decimal point "." can be used and the negative sign "-". A space will left the digit blank.
+
+All ports "1a", "2a", "3a" and "4a" are filled from right to left, so you can do this:
+
+`arcaze.show( my_arcaze, "1a", 0xff, "-4")`
+
+But on the left-filled ports, you should write a code like this:
+
+`arcaze.show( my_arcaze, "1b", 0xff, "      -4")`
+
+This code has six spaces in front of the substring "-4", to be shown on the right side of the display.
+
+See the example script `little arcaze radio.lua` to see the usage of seven segment displays.
+
+<!-- pagebreak -->
+
+## 10. Classic and modern mode
+*Definition:*
+All scripts are "modern type" scripts, until you use one of the functions `XPLMSetDatai()`,  
+ `XPLMSetDataf()`, `XPLMSetDatad()`, `XPLMSetDatavi()` or `XPLMSetDatavf()`. If a script uses one of these functions, in FlyWithLua version 2.1 the use of `dataref()`, `get()`, `set()` and `set_array()` is prohibited. Since version 2.2.1 you can mix them without any error.
+
+The command `XPLMSetDatab()` (along with `XPLMGetDatab()`, `XPLMCanWriteDataRef()`, `XPLMIsDataRefGood()`, and modern XPLM 400+ APIs) is now available directly in FlyWithLua v2.8.26+ -- see [Documentation/Guides/FlyWithLua_Modern_XPLM_API_Guide.pdf](../Guides/FlyWithLua_Modern_XPLM_API_Guide.pdf) for the complete reference. For quick high-level access, you can also use `get()` and `set()`. Remember that common aircraft strings are already available in the predefined variables `PLANE_ICAO` and `PLANE_TAILNUMBER`.
+
+All modern script files work like a big PLC. You define the DataRefs you want as input and/or output, and FlyWithLua handles all the value transfer from/to the simulator. No worry about different types, clean code with perfect readability. But all the comfort you get will cost a little bit of performance. If you are a performance fetishist wanting to squeeze out your CPU, but you only have poor skills in C/C++, then you will probably want to write "classic mode" script files.
+
+Or in shorter words, classic mode leaves away the comfort and gives DataRef handling to your responsibility. A big chance to get a super fast, ugly to read script code.
+
+### 10.1 Reading classic functions
+To pull a value out of the simulator, you must use one of the following functions, depending on the type of the DataRef.
+
+#### 10.1.1 `variable = XPLMGetDatai( DataRef )`
+1. *variable* = The lua variable, you want the value to be pushed in.
+2. *DataRef* = The reference(!) of the DataRef you want to read out.
+
+Reading out an integer DataRef. Since v2.8.26, FlyWithLua checks the handle and DataRef type mask before reading and safely returns `0` on a type mismatch.
+
+#### 10.1.2 `variable = XPLMGetDataf( DataRef )`
+1. *variable* = The lua variable, you want the value to be pushed in.
+2. *DataRef* = The reference(!) of the DataRef you want to read out.
+
+Reading out a float DataRef. Since v2.8.26, FlyWithLua checks the handle and DataRef type mask before reading and safely returns `0.0` on a type mismatch.
+
+#### 10.1.3 `variable = XPLMGetDatad( DataRef )`
+1. *variable* = The lua variable, you want the value to be pushed in.
+2. *DataRef* = The reference(!) of the DataRef you want to read out.
+
+Reading out a double DataRef. Since v2.8.26, FlyWithLua checks the handle and DataRef type mask before reading and safely returns `0.0` on a type mismatch.
+
+#### 10.1.4 `table = XPLMGetDatavi( DataRef, inIndex, inMax [, one_based] )`
+1. *table* = The lua table, you want the value to be pushed in.
+2. *DataRef* = The reference(!) of the DataRef you want to read out.
+3. *inIndex* = The index where you want to start.
+4. *inMax* = The number of values you want to access.
+5. *one_based* = Optional boolean (v2.8.26+, default `false`). Pass `true` to populate a native 1-based Lua array (`table[1] .. table[count]`) compatible with `#table` and `ipairs()`.
+
+Reading out an integer DataRef array (pass just `DataRef` with 1 argument to query the total array length). Since v2.8.26, FlyWithLua clamps slices to the real array bounds and supports arrays larger than 100 elements. By default (`one_based` omitted or `false`), the Lua table stores values with the X-Plane index (`inIndex + i`), starting at `0` when `inIndex == 0` -- matching legacy FlyWithLua scripts, where `ipairs()` should be avoided. Pass `true` as the 4th argument in v2.8.26+ to get a standard 1-based Lua array instead.
+
+#### 10.1.5 `table = XPLMGetDatavf( DataRef, inIndex, inMax [, one_based] )`
+1. *table* = The lua table, you want the value to be pushed in.
+2. *DataRef* = The reference(!) of the DataRef you want to read out.
+3. *inIndex* = The index where you want to start.
+4. *inMax* = The number of values you want to access.
+5. *one_based* = Optional boolean (v2.8.26+, default `false`). Pass `true` for a native 1-based Lua array (`table[1] .. table[count]`).
+
+The same as above, but for float array DataRefs (pass just `DataRef` with 1 argument to query the total array length).
+
+#### 10.1.6 `string or length = XPLMGetDatab( DataRef [, inOffset, inMax] )`
+1. *DataRef* = The reference(!) of the byte-array DataRef you want to read.
+2. *inOffset* = Optional byte offset (default `0`).
+3. *inMax* = Optional maximum byte count.
+
+Added in v2.8.26. With 1 argument, returns the total byte length of the DataRef as an integer. With 2 or 3 arguments (or pass `inOffset = 0` to read from the start), returns a Lua string containing the raw bytes read (may contain embedded NUL bytes). Returns `nil` if the handle is invalid or not a byte-array DataRef.
+
+#### 10.1.7 `writable = XPLMCanWriteDataRef( DataRef )`
+Added in v2.8.26. Returns `true` if the DataRef handle is valid and writable, or `false` otherwise.
+
+#### 10.1.8 `valid = XPLMIsDataRefGood( DataRef )`
+Added in v2.8.26. Returns `true` if the DataRef handle is still valid in X-Plane, or `false` if it is `nil` or stale.
+
+#### 10.1.9 `userdata variable = XPLMFindDataRef( DataRef Name )`
+1. *userdata variable* = The lua variable, you want the reference to be pushed in.
+2. *DataRef name* = The name of the DataRef you want to know as a string.
+
+The Lua variable will be filled with a "userdata". This means, that you can't do anything with its value. It's only needed for the XPLM functions.
+
+#### 10.1.10 `userdata variable = XPLMFindCommand( Command Name )`
+1. *userdata variable* = The lua variable, you want the reference to be pushed in.
+2. *Command name* = The name of the Command you want to know as a string.
+
+The Lua variable will be filled with a "userdata". This means, that you can't do anything with its value. One use case would be to wait until the specified command is not NIL before doing a set_button_assignment as some plugins may create commands during load time. This is an alternative to waiting for a fixed duration in the script for the Command to be created.
+
+#### 10.1.11 `datatype variable = XPLMGetDataRefTypes( DataRef reference )`
+1. *datatype variable* = The lua variable, you want the DataRef type to be pushed in.
+2. *DataRef reference* = The reference of the DataRef you want to know its type.
+
+The Lua variable will be filled with an integer bitmask showing the type(s) of the DataRef. The DataRef must be given by its reference, not by its name. Since v2.8.26, the following global type-mask constants are predefined for use with `bit.band()`: `xplmType_Unknown` (0), `xplmType_Int` (1), `xplmType_Float` (2), `xplmType_Double` (4), `xplmType_FloatArray` (8), `xplmType_IntArray` (16), and `xplmType_Data` (32).
+
+This is a little example:
+
+![Classic Mode DataRef Example](../images/manual/FWLclassic.jpg)
+
+Forget the rest of the code and look at lines 8 to 25. They show how to handle an array DataRef by reading and manipulation the battery. (In the more modern versions of X-Plane there is in fact more than one battery! But most planes only interact with the first battery.)
+
+As you can see in line 8, the following functions will read references instead of strings. It is not possible to write:
+
+`t = XPLMGetDatavi("sim/cockpit/electrical/battery_array_on", 0, 4)`
+
+You should not pass a DataRef name string directly -- since v2.8.26 FlyWithLua rejects invalid or non-userdata handles safely instead of crashing, but you still need to call `XPLMFindDataRef()` first (and cache the handle rather than calling it every frame).
+
+In line no. 9 you force Lua to print `batref`, the variable holding the reference to the battery DataRef. Lua says "`FlyWithLua Error: nothing to say.`" because a reference is stored as a userdata, and can not be converted into a string, so the automatic converter results in `nil` and the `print()` function can't print it.
+
+---
+
+### 10.2 Writing classic functions
+To give values back to X-Plane, use one of these functions:
+
+#### 10.2.1 `XPLMSetDatai( DataRef, variable or value)`
+1. *DataRef* = The reference(!) of the DataRef you want to write into.
+2. *variable or value* = The lua variable, carrying the value you want to write, or a value directly.
+
+Use this for integer DataRefs.
+
+#### 10.2.2 `XPLMSetDataf( DataRef, variable or value)`
+1. *DataRef* = The reference(!) of the DataRef you want to write into.
+2. *variable or value* = The lua variable, carrying the value you want to write, or a value directly.
+
+Use this for float DataRefs.
+
+#### 10.2.3 `XPLMSetDatad( DataRef, variable or value)`
+1. *DataRef* = The reference(!) of the DataRef you want to write into.
+2. *variable or value* = The lua variable, carrying the value you want to write, or a value directly.
+
+Use this for double DataRefs.
+
+#### 10.2.4 `XPLMSetDatavi( DataRef, table, inIndex, inMax [, one_based] )`
+1. *DataRef* = The reference(!) of the DataRef you want to write into.
+2. *table* = The lua table, carrying the values you want to write, with matching indexes (`table[inIndex + i]` by default, or `table[1 + i]` when `one_based = true`).
+3. *inIndex* = The X-Plane array index where you want to start writing.
+4. *inMax* = The number of values you want to write.
+5. *one_based* = Optional boolean (v2.8.26+, default `false`). Pass `true` to read elements from a standard 1-based Lua array (`table[1] .. table[inMax]`) and write them to X-Plane starting at `inIndex`.
+
+Use this for integer array DataRefs.
+
+#### 10.2.5 `XPLMSetDatavf( DataRef, table, inIndex, inMax [, one_based] )`
+1. *DataRef* = The reference(!) of the DataRef you want to write into.
+2. *table* = The lua table, carrying the values you want to write, with matching indexes (`table[inIndex + i]` by default, or `table[1 + i]` when `one_based = true`).
+3. *inIndex* = The X-Plane array index where you want to start writing.
+4. *inMax* = The number of values you want to write.
+5. *one_based* = Optional boolean (v2.8.26+, default `false`). Pass `true` to read elements from a standard 1-based Lua array (`table[1] .. table[inMax]`) and write them to X-Plane starting at `inIndex`.
+
+Use this for float array DataRefs.
+
+#### 10.2.6 `XPLMSetDatab( DataRef, string [, inOffset, inCount] )`
+1. *DataRef* = The reference(!) of the byte-array DataRef you want to write into.
+2. *string* = A Lua string whose raw bytes will be written.
+3. *inOffset* = Optional byte offset (default `0`).
+4. *inCount* = Optional byte count (defaults to the full length of *string*).
+
+Added in v2.8.26. Writes raw bytes to a writable `xplmType_Data` DataRef. Since v2.8.26, all `XPLMSetData*` functions validate the DataRef handle, type bitmask, and writability (`XPLMCanWriteDataRef`) before writing, safely ignoring invalid or read-only writes instead of crashing.
+
+<!-- pagebreak -->
+
+## 11. The Lua way to access DataRefs
+Classic code can be fine and super fast, but it is hard to read (and write). And all the methods to access DataRefs we know until now aren't good Lua code. The classic approach comes from the SDK's C code, so it fakes C-style to Lua. The modern style fakes a PLC and transfers DataRefs to Lua variables. A clever code, but a little bit confusing when we want to access array DataRefs. And it consumes more CPU power.
+
+### 11.1 A magic metatable
+The Lua way of life is to use a metatable. Metatables are one of the primary features making Lua unique to other programming languages. FlyWithLua respects this of course, and provides a magic metatable `DATAREF_META_TABLE`.
+
+The magic metatable is defined in the file FlyWithLua.ini:
+<!-- vspace-ui: 8 -->
+```lua
+-- create a magic metatable
+DATAREF_META_TABLE = {}
+DATAREF_META_TABLE.__index = function(t, key) return peek(t.reference, t.reftype, key) end
+DATAREF_META_TABLE.__newindex = function(t, key, value) poke(t.reference, t.reftype, key, value) end
+```
+<!-- vspace-ui: 8 -->
+There are two undocumented functions in this metatable, `peek()` and `poke()`. Don't care about them. You do not need these functions, if you want to write a Lua-style script.
+
+More important is, how the metatable works. It expects two values, `reference` and `reftype` as elements of the table it is attached to.
+
+Let's create an empty table, add the elements needed by the metatable and attach the metatable to the table. In this example, we will access the well known battery DataRef.
+<!-- vspace-ui: 8 -->
+```lua
+battery = {}
+battery.reference = XPLMFindDataRef( "sim/cockpit/electrical/battery_array_on" )
+battery.reftype = XPLMGetDataRefTypes( battery.reference )
+setmetatable( battery, DATAREF_META_TABLE )
+```
+<!-- vspace-ui: 8 -->
+Now we test the code in the FlyWithLua Developer Console (`Plugins > FlyWithLua > Developer Console`):
+
+`print( battery[0] )`
+
+Lua takes a look inside the table `battery`, searching for an element indexed with 0. The table itself does not provide an element with this index.
+
+Lua knows, that a metatable is attached to the table `battery`, so it looks into the metatable for an element with the given index.
+
+As there is no element `DATAREF_META_TABLE[0]`, Lua looks for an element `__index` inside the metatable. An element `__index` can be found as a function, and Lua now calls it this way:
+
+`DATAREF_META_TABLE.__index( battery, 0 )`
+
+And the function finally returns:
+
+`peek( battery.reference, battery.reftype, 0 )`
+
+This is resolved to 0, if the first battery is off, or to 1 if it is on.
+
+Because of `peek()` and `poke()` ignoring the index, if the DataRef points to a single value instead of an array, you can do the same magic access with all DataRefs X-Plane provides. The only circumstance is to give a dummy index of 0 (zero) to all non-array DataRefs.
+
+And if you give an index to a string DataRef, it will begin with the character at the index position (starting at position 0, not 1).
+
+As `peek()` and `poke()` are C-style functions, all indexes will start at 0 (zero), not 1 (like Lua starts array indexes). This behavior was implemented, because of X-Plane's DataRefs will always use 0 for the first index.
+
+To shorten the code, FlyWithLua provides a function to declare a magic table in one single line of code:
+
+#### 11.1.1 `table = dataref_table( DataRef )`
+1. *table* = The lua table, you want to contain your magic.
+2. *DataRef* = The name of the DataRef as a string.
+
+Creating a new magic table to access the given DataRef, auto detecting the type of the DataRef.
+
+**The function dataref_table() initializes a direct access to the DataRef. This causes a conflict to the PLC *(See section "Understanding PLCs" for more info.)* behavior of FlyWithLua. As a consequence dataref_table() always forces the script to be classic code.**
+
+**Never use dataref() and dataref_table() together in the same script file!**
+
+<!-- pagebreak -->
+
+## 12. Manage your joysticks
+FlyWithLua was made to replace the plugin `Button2DataRef`, a very popular plugin to manage your button and axis assignments. You can completely replace it with FlyWithLua 2.0.
+
+This section of the quick manual will show a step-by-step creating process of a joystick config script.
+
+### 12.1 Get a basic configuration
+The first step is to load your most used plane into the simulator, click into the joystick configuration menu of X-Plane, and setup everything as you want it to be.
+
+Then restart X-Plane (with the same plane). Every time X-Plane is shut down, it saves your last settings in a preference file:
+
+`"/path/to/X-Plane 12/Output/preferences/X-Plane.prf"`
+
+This file keeps all joystick settings for the next run in a non Lua friendly way:
+<!-- vspace-ui: 8 -->
+```lua
+...
+_joy_AXIS_use97 0
+_joy_AXIS_use98 0
+_joy_AXIS_use99 0
+_joy_BUTN_use0 sim/autopilot/fdir_on
+_joy_BUTN_use1 sim/none/none
+_joy_BUTN_use2 sim/view/chase
+_joy_BUTN_use3 sim/view/chase
+_joy_BUTN_use4 sim/general/zoom_in_fast
+_joy_BUTN_use5 sim/general/zoom_out_fast
+_joy_BUTN_use6 sim/none/none
+...
+```
+<!-- vspace-ui: 8 -->
+You could copy&paste the values out of this code, but there is an easier way. FlyWithLua translates X-Plane's preferences saved inside the `X-Plane.prf` file into a Lua readable script code. The code is written to a file named:
+
+`"/path/to/X-Plane 12/Resources/plugins/FlyWithLua/initial_assignments.txt"`
+
+And yes, it's a "`txt`" file, not a script file, because it is made for copy&paste only.
+
+You will find the lines above translated into:
+<!-- vspace-ui: 8 -->
+```lua
+...
+clear_all_button_assignments()
+set_button_assignment( (0*40) + 0, "sim/autopilot/fdir_on" )
+set_button_assignment( (0*40) + 2, "sim/view/chase" )
+set_button_assignment( (0*40) + 3, "sim/view/chase" )
+set_button_assignment( (0*40) + 4, "sim/general/zoom_in_fast" )
+set_button_assignment( (0*40) + 5, "sim/general/zoom_out_fast" )
+...
+```
+<!-- vspace-ui: 8 -->
+FlyWithLua ignores all lines defining axis or buttons to nothing. This is done by the two function calls `clear_all_axis_assignments()` (in line 5) and `clear_all_button_assignments()`.
+
+This prevents you from coding 1600 button assignments and 100 axis assignments.
+
+Write a new script file into the `Scripts` folder and fill it with a copy of the automatic generated configuration code.
+
+---
+
+### 12.2 Define your sticks
+As you can see, FlyWithLua has made all button numbers to mathematic exercises. Why that? You can easily see that all your joysticks start with it's first button numbered by a multiple of 40. FlyWithLua prepared the code to use a nice standard function of text editors: "replace".
+
+Go to the beginning of your configuration script and type in a line like this:
+
+`LeftHandSteeringStick = 0`
+
+Then use your editor to replace all "`(0*40)`" with "`LeftHandSteeringStick`".
+
+The result will look similar to this code:
+<!-- vspace-ui: 8 -->
+```lua
+...
+LeftHandSteeringStick = 0
+
+clear_all_button_assignments()
+set_button_assignment( LeftHandSteeringStick + 0, "sim/autopilot/fdir_on" )
+set_button_assignment( LeftHandSteeringStick + 2, "sim/view/chase" )
+set_button_assignment( LeftHandSteeringStick + 3, "sim/view/chase" )
+set_button_assignment( LeftHandSteeringStick + 4, "sim/general/zoom_in_fast" )
+set_button_assignment( LeftHandSteeringStick + 5, "sim/general/zoom_out_fast" )
+...
+```
+<!-- vspace-ui: 8 -->
+Now you are prepared to buy a new USB device. If your stick in your left hand starts at button number 160 after you plug in an other joystick device, you will only have to change one line in your code (line 13 in the example above). This is very cool if you are tired of still reconfiguring your setup, while all the other members of the LAN party starts flying.
+
+---
+
+### 12.3 Define type specific assignments
+Next step is to define settings, where plane types other than your favorite one need to be reconfigured. If your most used plane is a C172, and you want to fly the MD902 Explorer and a Bell 206 too, define a "helicopter class".
+
+The helicopter needs all "little helpers" like nullzone, sensitivity or augment at value 0.0 - to give maximum control into your hand.
+
+And of course the throttle has to be replaced by a collective.
+<!-- vspace-ui: 8 -->
+```lua
+-- all helicopter will get a unique setting as default
+function set_helicopter_assignments()
+    set_axis_assignment(12, "collective", "normal")
+    set( "sim/joystick/joystick_pitch_nullzone",       0.0 )
+    set( "sim/joystick/joystick_roll_nullzone",        0.0 )
+    set( "sim/joystick/joystick_heading_nullzone",     0.0 )
+    set( "sim/joystick/joystick_pitch_augment",        0.0 )
+    set( "sim/joystick/joystick_roll_augment",         0.0 )
+    set( "sim/joystick/joystick_heading_augment",      0.0 )
+    set( "sim/joystick/joystick_pitch_sensitivity",    0.0 )
+    set( "sim/joystick/joystick_roll_sensitivity",     0.0 )
+    set( "sim/joystick/joystick_heading_sensitivity",  0.0 )
+end
+```
+<!-- vspace-ui: 8 -->
+After these lines of code, you can bind individual Helicopters (or Planes) to your aircraft types:
+<!-- vspace-ui: 8 -->
+```lua
+-- MD902 Explorer (EXPL)
+if PLANE_ICAO == "EXPL" then
+    set_helicopter_assignments()
+end
+
+-- Bell 206 Dreamfoil
+if PLANE_ICAO == "B06" then
+    set_helicopter_assignments()
+end
+```
+<!-- vspace-ui: 8 -->
+If a plane has no ICAO code, go into the Planemaker and correct it. Or you can use the predefined variable `PLANE_TAILNUMBER` instead of `PLANE_ICAO`, if it is unique to this individual aircraft.
+
+The work has to be done manually, there is no automatic way to define classes and bind aircrafts to them. But it is easy to copy some lines and change the values. If you redefine a button command, use the "button advanced" menu of X-Plane. You can copy&paste the command string.
+
+Finish!
+
+From now on you will always start with the right setting in all aircrafts you cover by your script.
+
+---
+
+### 12.4 Lua for cockpit builders
+If you build a home cockpit like with Button2DataRef, you may want to bind buttons to DataRefs. This is different to handle, if you are used to write B2D code, but not too complex.
+
+FlyWithLua offers two functions, `button()` and `last_button()`. The function `button()` needs the number of the button as its argument and delivers `true` if the button is pressed, else you get `false` returned. The function `last_buuton()` gives the state one frame ago.
+
+Let's compare some code. First you get the old Button2DataRef code, followed by the Lua code, doing exactly the same.
+
+This is a typical configuration of a switch firing into a joystick button. If it is pressed (on), the battery should be on, else it should be set to off:
+
+`#IF BUTTON 13 SWITCHES FROM 1 TO 1 SET sim/cockpit/electrical/battery_on TO 1`
+`#IF BUTTON 13 SWITCHES FROM 0 TO 0 SET sim/cockpit/electrical/battery_on TO 0`
+<!-- vspace-ui: 8 -->
+```lua
+if button(13) then
+   set( "sim/cockpit/electrical/battery_on", 1 )
+else
+   set( "sim/cockpit/electrical/battery_on", 0 )
+end
+```
+<!-- vspace-ui: 8 -->
+Next we want to release the parking brake if button 166 is released:
+
+`#IF BUTTON 166 SWITCHES FROM 1 TO 0 SET sim/flightmodel/controls/parkbrake TO 0`
+<!-- vspace-ui: 8 -->
+```lua
+if not button(166) and last_button(166) then
+   set( "sim/flightmodel/controls/parkbrake", 0 )
+end
+```
+<!-- vspace-ui: 8 -->
+Remember to put all your "button code" into a function called every frame. This can be done in this way:
+<!-- vspace-ui: 8 -->
+```lua
+function parkbrake_button()
+   if not button(166) and last_button(166) then
+      set( "sim/flightmodel/controls/parkbrake", 0 )
+   end
+end
+
+do_every_frame( "parkbrake_button()" )
+```
+<!-- vspace-ui: 8 -->
+Or shorter by using the "`[[`" and "`]]`" string delimiters:
+<!-- vspace-ui: 8 -->
+```lua
+do_every_frame( [[
+if not button(166) and last_button(166) then
+   set( "sim/flightmodel/controls/parkbrake", 0 )
+end]] )
+```
+<!-- vspace-ui: 8 -->
+It will produce an useless empty line of code inside the `do_every_frame()` routine, but this is not a performance issue, as Lua will interpret a byte-code. The byte-code is compiled on the fly and does not contain empty lines or comments slowing down the interpreter.
+
+The next bad thing different to Button2DataRef is, that the function `set()` is much slower than `SET` in B2D code. If you want the speed of Button2DataRef, define a DataRef first. A fast code looks like this:
+<!-- vspace-ui: 8 -->
+```lua
+dataref( "xp_parkbrake", "sim/flightmodel/controls/parkbrake", "writable" )
+do_every_frame( [[
+if not button(166) and last_button(166) then
+   xp_parkbrake = 0
+end]] )
+```
+<!-- vspace-ui: 8 -->
+Developers first law: *Good code can prevent your simulator becoming a flip-book*.
+
+As a consequence never use `set()`, `set_array()` or `get()` in code looping every frame.
+
+<!-- pagebreak -->
+
+## 13. Understanding PLCs
+A [programmable logic controller](http://en.wikipedia.org/wiki/Programmable_logic_controller) will do his work in endless cycling steps. These steps will loop:
+
+1. Read input values.
+2. Do the calculations.
+3. Write the output values.
+
+The "modern part" of FlyWithLua works like a PLC. Let's have a look into an example file:
+<!-- vspace-ui: 8 -->
+```lua
+dataref("xp_battery", "sim/cockpit/electrical/battery_on", "writable")
+dataref("ro_battery", "sim/cockpit/electrical/battery_on")
+xp_battery = 1
+print(xp_battery)
+print(ro_battery)
+```
+<!-- vspace-ui: 8 -->
+You will get a warning in `Log.txt`, but the script will run. Turn off the battery and reload the script. You will get:
+
+`1`
+`0`
+
+The first printed result is what we expect. The battery was turned on, so after this we get a value of `1` when querying the actual value of the battery. But is it really the actual value of the battery? No, it is the actual value of the variable connected to the battery.
+
+Remember the PLC steps. We are in the calculating step, and as a fact of this, the value isn't transfered from the variable `xp_battery` to the DataRef `"sim/cockpit/electrical/battery_on"` yet. If all calculations are finished, FlyWithLua (who is acting like a PLC) goes to the writing step, pushing all writable variable-DataRef bindings towards X-Plane. (After that it copies all DataRefs to there variables, independent of the writable or readonly state, and comes to the next calculation.)
+
+So the second output is `0` and not `1`, as the variable `ro_battery` was filled with `0` one PLC step before (you turned off the battery before reloading the script).
+
+If you do not "think as a PLC does", you might get unexpected results from your own code.
+
+There are three possible solution. The first is to learn to think like a PLC.
+
+But if you don't like PLCs logic, you can use the functions `get()`, `set()` and `set_array()`. This is the second solution. Look at the screen shot some pages before. The program starts:
+<!-- vspace-ui: 8 -->
+```lua
+dataref("battery", "sim/cockpit/electrical/battery_on", "writable")
+set("sim/cockpit/electrical/battery_on", 1)
+print(battery)
+```
+<!-- vspace-ui: 8 -->
+The result of this code is (reloading again with batteries off):
+
+`1`
+
+Hey! Is this real? Didn't we say `battery` was filled with the value of `0` during the pulling step before calculation?
+
+Sure, we can try it out by adding a line of code:
+<!-- vspace-ui: 8 -->
+```lua
+dataref("battery", "sim/cockpit/electrical/battery_on", "writable")
+print(battery)
+set("sim/cockpit/electrical/battery_on", 1)
+print(battery)
+```
+<!-- vspace-ui: 8 -->
+The output is now:
+
+`0`
+`1`
+
+Strange! The reason to this behavior is, that `set()` will freeze the calculation, force a push step, does its own manipulation, forces a pull step and gets back to the calculation point, where it freezes the code. This doesn't even sounds complicated, it is enormous time consuming. So if you are a friend of performance, use `set()` only in time-uncritical situations.
+
+The same behavior is shown by `get()` and `set_array()`.
+
+Coming to the third solution to escape from PLC logic. You can write classic mode script files. If you do all the XPLM voodoo on your own, everything goes directly from or to the simulator. But you will have to handle references and types. And you will get no error handling from FlyWithLua.
+
+To be able to handle all three coding styles in a wildly mix of multiple script files, FlyWithLua needs two functions to switch his mode, `begin_classic_mode()` and `end_classic_mode()`.
+
+Please do not care about these two functions in your scripts. Just write script files who use only one mode, a style mix of `dataref()` and `get()`/`set()` (modern mode), or clean XPLM based code (classic mode). FlyWithLua will automatically insert the functions to change the mode if needed. You may check this by writing a debug file to disk.
+
+As switching between modes will consume CPU, sort your scripts. You can start all modern style scripts with an uppercase letter and all classic style scripts with a lowercase letter. This will force only one switch, the minimum if you use both styles. Or name scripts written in one style like a lock and key service in a telephone directory ("`AAAAAA_my_lttle_script.lua`").
+
+<!-- pagebreak -->
+
+## 14. Basic knowledge about DataRefs
+If you are unfamiliar to DataRefs, you should read this section, if you already know everything about DataRefs, you can skip it.
+
+DataRefs are the main connection to X-Plane's bowels. Most of them are writable, giving you an enormous feature to tweak the simulator. But you need to know how they work and how to access them.
+
+### 14.1 What are DataRefs?
+As your Lua scripts uses global variables, X-Plane itself has it's own "variables". But plugins can't see them, as they are not published to the plugins in a direct way. The plugin SDK/API offers C/C++ code to access the "inner heart" of X-Plane by DataRefs.
+
+**Definition:** A DataRef is a reference to a place in memory, where X-Plane stores a special value. Each DataRef consists of a "folder/file-type" string giving the DataRef it's **name** and the **reference** itself.
+
+---
+
+### 14.2 Find the right DataRefs
+Every X-Plane 11 and X-Plane 12 installation automatically ships with up-to-date official listings of all built-in DataRefs and Commands right inside your simulator folder:
+
+- `Resources/plugins/DataRefs.txt` -- Every built-in Laminar Research DataRef, including its type, writability, units, and deprecation notes.
+- `Resources/plugins/Commands.txt` -- Every built-in Laminar Research Command and description.
+
+You can also browse the online reference at [https://developer.x-plane.com/datarefs/](https://developer.x-plane.com/datarefs/), or use the free [DataRefTool (DRT)](https://datareftool.com/) plugin inside X-Plane to search and monitor both built-in and third-party aircraft/plugin DataRefs and Commands live in real time.
+
+If you find a useful DataRef, do not stop your search. Sometimes there is more than one DataRef pointing to the same (logical) value. For example there is a DataRef "`sim/cockpit/` `electrical/battery_on`". This DataRef allows you to turn on/off the first battery. But there is another DataRef "`sim/cockpit/electrical/battery_array_on`".
+
+The first DataRef only points to the first battery of the aircraft, whereas the second DataRef points to an array of up to eight batteries. Most single-engine aircraft only simulate one battery, so controlling the first DataRef works fine, while multi-battery aircraft may require the array DataRef.
+
+Always check the version/deprecation notes in `Resources/plugins/DataRefs.txt` (and test with [DataRefTool](https://datareftool.com/)): some older DataRefs exist in X-Plane 11 but are deprecated or replaced by newer `sim/cockpit2/` or X-Plane 12 equivalents.
+
+---
+
+### 14.3 Accessing DataRefs
+A very important issue is, that the value in memory the DataRef points to, has a special byte structure. The DataRef itself only points to the first byte, no matter what structure (or length) the value has. It is your part to access the value the right way.
+
+You can see the byte structure in the second column of the official DataRef list. If you find only `int`, `float` or `double`, it is a single value behind the DataRef. If there are brackets behind the type, it is an array of this type.
+
+Only look into the second column to examine the type, not in the name of the DataRef. For example "`sim/cockpit/electrical/battery_array_on`" is an array of eight integer values, but "`sim/weather/cloud_type[2]`" is only one single integer value, not an array of 2 values.
+
+If you want access to a DataRef, you will first have to find out the reference. Use the function `XPLMFindDataRef()` to get the reference. For example:
+
+`battery_ref = XPLMFindDataRef("sim/cockpit/electrical/battery_array_on")`
+
+Now you have the reference address stored in a variable named `battery_ref`. If you want to turn on the third battery, you must access the value stored behind the DataRef like this:
+<!-- vspace-ui: 8 -->
+```lua
+-- find out the reference
+battery_ref = XPLMFindDataRef("sim/cockpit/electrical/battery_array_on")
+
+-- fill a table with the values from the DataRef
+battery_array = XPLMGetDatavi(battery_ref, 0, 8)
+
+-- change the value representing the third battery
+battery_array[2] = 1
+
+-- write the values back to X-Plane
+XPLMSetDatavi(battery_ref, battery_array, 0, 8)
+```
+<!-- vspace-ui: 8 -->
+In this code, you change `battery_array[2]` to turn on the third battery. All of X-Plane's arrays start at level 0 (like C/C++ does), not level 1 (like Lua does). The last value is `battery_array[7]`. In the functions `XPLMGetDatavi()` and `XPLMSetDatavi()` your arguments are "0, 8", you start at position 0 and get/set 8 values.
+
+You can get all batteries into one table, do your changes to them, and at the last step write them all back to X-Plane. Between getting and setting the values can be as much of code as you like. But you do not need to get/set them all. If you only want to access to the third value, write a code like this instead:
+<!-- vspace-ui: 8 -->
+```lua
+-- find out the reference
+battery_ref = XPLMFindDataRef("sim/cockpit/electrical/battery_array_on")
+
+-- fill a table with the values from the DataRef
+battery_array = XPLMGetDatavi(battery_ref, 2, 1)
+
+-- change the value representing the third battery
+battery_array[2] = 1
+
+-- write the values back to X-Plane
+XPLMSetDatavi(battery_ref, battery_array, 2, 1)
+```
+<!-- vspace-ui: 8 -->
+Keep in mind that you still use a table, even if you want to access a single value. If the DataRef points to an array, you must use the "array-function".
+
+If you use the modern code to access, FlyWithLua will always translate into single values. The same code written in modern style will look like this:
+<!-- vspace-ui: 8 -->
+```lua
+-- define the connection to the third battery
+dataref("third_battery_on", "sim/cockpit/electrical/battery_array_on", "writable", 2)
+
+-- change the value of the third battery
+third_battery_on = 1
+```
+<!-- vspace-ui: 8 -->
+The modern code style is shorter, but it is impossible to get/set complete arrays at once to/from a Lua table.
+
+---
+
+### 14.4 Observe the DataRef
+You should observe the live behavior of a DataRef with [DataRefTool (DRT)](https://datareftool.com/). Sometimes a DataRef (to be exact: the value behind it) will not behave as you expect it to.
+
+Let's have an example. You want to turn on the carb heat if there is ice in the engine. Your code is this:
+<!-- vspace-ui: 8 -->
+```lua
+dataref("carb_heat", "sim/cockpit2/engine/actuators/carb_heat_ratio", "writable", 0)
+dataref("icing", "sim/flightmodel/engine/ENGN_crbice", "readonly")
+
+function automatic_carb_heat()
+   -- if carb is icing then switch heat on
+   if(icing == 1) then
+      carb_heat = 1
+   else
+      carb_heat = 0
+   end
+end
+```
+<!-- vspace-ui: 8 -->
+Everything seems to be fine, FlyWithLua didn't produce an error message and all other stuff works well. Only your function `automatic_carb_heat()` will not react to ice inside the engine. Let's observe the value of `sim/flightmodel/engine/ENGN_crbice` with DataRefTool.
+
+Your code expects an integer value (yes = 1, no = 0), like the `third_battery_on` in the example above. But `sim/flightmodel/engine/ENGN_crbice` is an array of `float` values, representing a ratio of icing. The values start at zero, but they will grow up slowly. Before they reach a value of `1.0`, your plane usually crashed into ground.
+
+If you absolutely dislike ice in your engine, change the code to:
+<!-- vspace-ui: 8 -->
+```lua
+dataref("carb_heat", "sim/cockpit2/engine/actuators/carb_heat_ratio", "writable", 0)
+dataref("icing", "sim/flightmodel/engine/ENGN_crbice", "readonly")
+
+function automatic_carb_heat()
+   -- if carb is icing then switch heat on
+   if(icing > 0) then
+      carb_heat = 1
+   else
+      carb_heat = 0
+   end
+end
+```
+<!-- vspace-ui: 8 -->
+As the value for the carb heat is a ratio too, but you are firing all or nothing, you may be too power consuming. In times fuel gets more and more expansive, it might be better to give more power to the carb heat, if there is more ice in the engine. Let your fantasy create a nice mathematic model for the relationship level of ice  -- > level of carb heat.
+<!-- vspace-ui: 8 -->
+```lua
+dataref("carb_heat", "sim/cockpit2/engine/actuators/carb_heat_ratio", "writable", 0)
+dataref("icing", "sim/flightmodel/engine/ENGN_crbice", "readonly")
+
+function automatic_carb_heat()
+   -- if carb is icing then switch heat on
+   if(icing > 0) then
+      carb_heat = 0.25 + icing * 3/4
+   else
+      carb_heat = 0
+   end
+end
+```
+<!-- vspace-ui: 8 -->
+Now you are using all benefits of `float` ratio values. The world is more than black/white, there are nearly *(As a C/C++ float value is stored into a limited number of bytes, it represents a collection of discrete values.)* unlimited shades of gray.
+
+<!-- pagebreak -->
+
+## 15. Take Lua into consideration
+There are some specials Lua offer, a script developer needs to know. In this section, we will show some common mistakes/problems in scripting. If you are familiar with Lua, skip this section.
+
+We will write an example file, not included in the FlyWithLua package. To follow this text, turn on X-Plane and start a text editor. Then copy&paste the examples and see how X-Plane reacts.
+
+### 15.1 Strings inside of strings
+Let's start with a typical script. You make a script printing out the solution of the universe.
+<!-- vspace-ui: 8 -->
+```lua
+xyz = 42
+do_every_draw("draw_string(50, 500, string.format("The solution is %i", xyz))")
+```
+<!-- vspace-ui: 8 -->
+The script seems to be ok, but FlyWithLua reacts like this (lines copied from Log.txt):
+<!-- vspace-ui: 8 -->
+```lua
+FlyWithLua Info: Lua engine (re)started. LUA_RUN = 2, SDK_VERSION = 210, XPLANE_VERSION = 10101, XPLANE_LANGUAGE = German and XPLANE_HOSTID = 1
+FlyWithLua: Load ini file.
+FlyWithLua: Searching for Lua script files
+FlyWithLua: Sorting Lua script files
+FlyWithLua: Start loading script file Resources/plugins/FlyWithLua/Scripts/ALPHA.lua
+FlyWithLua Info: No classic commands found inside the file.
+FlyWithLua: Lua has crashed, can't execute script file: Resources/plugins/FlyWithLua/Scripts/ALPHA.lua
+FlyWithLua: Error loading script file Resources/plugins/FlyWithLua/Scripts/ALPHA.lua
+FlyWithLua Debug Info: The Lua stack contains the following elements:
+Resources/plugins/FlyWithLua/Scripts/ALPHA.lua:2: ')' expected near 'The'
+FlyWithLua Debug Info: Debug file written to "<<x-plane dir>>/FlyWithLua_Debug.txt".
+```
+<!-- vspace-ui: 8 -->
+Lua crashes! The reason is, that you put a string into a string the wrong way. The reason is not, that you forgot a closing bracket. Always think twice when reading an error message!
+
+A string can be set between the char "`"`" (double quotation), but you can also use "`'`" (single quotation). This can set an inner string into an outer string.
+
+The correct script looks like this:
+<!-- vspace-ui: 8 -->
+```lua
+xyz = 42
+do_every_draw('draw_string(50, 500, string.format("The solution is %i", xyz))')
+```
+<!-- vspace-ui: 8 -->
+Or you can write it this way:
+<!-- vspace-ui: 8 -->
+```lua
+xyz = 42
+do_every_draw("draw_string(50, 500, string.format('The solution is %i', xyz))")
+```
+
+---
+
+### 15.2 Multiple line strings
+If you want to declare a string over more than one line, you must use the delimiters "`[[`" (at the beginning) and "`]]`" (at the end). This can look like:
+<!-- vspace-ui: 8 -->
+```lua
+xyz = 42
+do_every_draw([[draw_string(50, 520, "This is all you need to know:")
+draw_string(50, 500, string.format("The solution is %i", xyz))]])
+```
+<!-- vspace-ui: 8 -->
+There are a lot of more tricks handling strings. Please take a look into the [official Lua 5.2 manual](http://www.lua.org/manual/5.2/manual.html#3.1).
+
+---
+
+### 15.3 Global or local variables?
+We will now name the script from above to `ALPHA.lua` and write a second script named `BETA.lua`:
+<!-- vspace-ui: 8 -->
+```lua
+xyz = 17
+
+function beta_print_xyz()
+    draw_string(50, 450, string.format("BETA: xyz = %i", xyz))
+end
+
+do_every_draw("beta_print_xyz()")
+```
+<!-- vspace-ui: 8 -->
+This will produce no error message, all scripts run as they should, but the solution is now 17.
+
+Why? It is because the first line of `BETA.lua` will overwrite variable `xyz` first initialized in line 1 of script `ALPHA.lua` (all scripts are compiled in alphabetical order). All variables used in Lua are global variables, and every code can see and manipulate the variable!
+
+But you can make a variable local. Make it local means, it can't be seen from code outside of the block it is declared in. To declare a local variable, just write "`local`" in front of the first use of the variable. Change `BETA.lua` to:
+<!-- vspace-ui: 8 -->
+```lua
+local xyz = 17
+
+function beta_print_xyz()
+    draw_string(50, 450, string.format("BETA: xyz = %i", xyz))
+end
+
+do_every_draw("beta_print_xyz()")
+```
+<!-- vspace-ui: 8 -->
+Now the solution switches back to 42. What happened here? The first line of `BETA.lua` declares a local variable `xyz`. The global variable `xyz` from script `ALPHA.lua` still exists, but a local variable will hide a global variable with an identical name. All code inside the active block will now use the local variable instead of the global.
+
+A function defined in the same block will now see the local variable `xyz` of the code block made by the script file (a file is a block of code).
+
+Now we know how clever a script can be written, we will change the code of `ALPHA.lua` too. This will avoid conflicts with scripts using a global variable named `xyz`, even if we do not have a script like this at the moment. But we could get one from a friend or download one from the Internet.
+<!-- vspace-ui: 8 -->
+```lua
+local xyz = 42
+do_every_draw([[draw_string(50, 520, "This is all you need to know:")
+draw_string(50, 500, string.format("The solution is %i", xyz))]])
+```
+<!-- vspace-ui: 8 -->
+Crash!
+
+Was it not clever to declare every variable as local? What happened now?
+
+The reason is, that the command `do_every_draw()` always creates a totally new block of code, containing all strings from all scripts in it. This block is completely independent to all other code you give to Lua. If you write a debug file, you can see this block inside the file `FlyWithLua_debug.txt` in X-Plane's main directory.
+
+The functions `do_sometimes()`, `do_often()` and `do-every_frame()` behave the same way. `add_macro()` creates two independent blocks of code and `create_command()` creates three independent blocks of code, while `add_ATC_macro()` creates only one.
+
+The trick in `BETA.lua` is, that we call a function `beta_print_xyz()` from the `do_every_draw()` command block. Lua jumps into the function `beta_print_xyz()`. This is a jump into the block automatically created by the file `BETA.lua`.
+
+**Important info:** A jump from one block into another block (as made by a function call) changes the view onto the variables (if local variables are declared)!
+
+**Conclusion:** If you want to write code that does not make unwanted side-effects to other scripts, keep all variables local and mask everything you want to be done continuously in a function.
+
+**Next conclusion:** As the function `DataRef()` always creates a global variable, you must write classic code, if you plan to share a script online. You will never know if the user, who downloaded your script, uses the same `DataRef()` binding as your script does. As long as you are the only user of your script, you can do whatever you want. Just like in real life.
+
+---
+
+### 15.4 Tables are tables
+If you use tables in Lua, you can't use the name of the table as a variable. This code will fail without a warning (it simply redefines the variable to hold a number instead of a table):
+<!-- vspace-ui: 8 -->
+```lua
+local battery = dataref_table( "sim/cockpit/electrical/battery_on" )
+battery = 1
+```
+<!-- vspace-ui: 8 -->
+If you want to turn on the battery, use this code:
+<!-- vspace-ui: 8 -->
+```lua
+local battery = dataref_table( "sim/cockpit/electrical/battery_on" )
+battery[0] = 1
+```
+
+<!-- pagebreak -->
+
+## 16. FlyWithLua 2.7.x Added New Features
+Starting with version 2.7.0, FlyWithLua now supports creating native plugin windows. There are two ways to use them:
+
+	graphics module: You can use the existing graphics module of FlyWithLua to draw into
+	the windows, see examples included in the "Scripts (disabled)" folder that start with
+	"floating_wnd".
+
+	imgui: FlyWithLua now supports creating imgui GUIs. imgui is an awesome 3rd party
+	GUI library that makes it really easy to create stunning GUIs. See the examples included
+	in the "Scripts (disabled)" folder that start with "imgui".
+
+Why would you want to use these new capabilities instead of using existing GUI libraries written in
+lua?
+
+	The windows can be moved and popped out to a native window
+
+	The performance is better because the GUI isn't created by lua (for imgui windows)
+
+	Imgui is more powerful than the existing libraries - for example, you can load an image
+	file (even png and jpg) and use it as a background image or button or whatever...
+
+	Both window types automatically (!) work in VR
+
+Here are a few teasing images to see what is now possible.
+
+![ImGui Demo Window](../images/manual/imgui_demo.jpg)
+
+![ImGui Plots Example](../images/manual/imgui_plots.jpg)
+
+![Radio Entry Window](../images/manual/Radio_Entry_Window.jpg)
+
+![Log Pilot Head Position](../images/manual/LogPilotHeadPosition.jpg)
+
+The following functions don't work with floating windows in VR anymore, no matter if using imgui or FWL: do_every_frame, do_on_mouse_click.
+
+Instead of using do_every_frame, you can register a drawing function that is called everytime X-Plane
+draws the window. It gets passed the x and y coordinates of the window's lower left corner as absolute
+coordinates. This is required because FWL's graphics functions take absolute screen coordinates and
+you have to make sure that you actually draw into the window. For example, if you pass (0, 0) as
+coordinates to a lua function that draws a dot, the pixel would always be in the lower left of
+the screen because they are absolute coordinates. But if the window doesn't cover that part of the
+screen, the pixel wouldn't be visible in the window. So if you want to put the pixel in the lower left of
+the window, pass (x, y) as coordinates to the lua functions. If you want a button on top of the window
+with a padding of 10px from the borders, you would draw a rectangle with the first point at (x + 10, y +
+height - 10). I attached a sketch to visualize this. x and y are passed as paramters to your drawing
+function by FlyWithLua and you must use them to place your pixels inside the window.
+
+And instead of do_on_mouse_click, you can register an onclick function with the floating window.
+That function is only called if the click actually happened inside the window, so it gets passed relative
+coordinates already. So if the user clicks on the upper left of your button's rectangle, it would get
+passed (10, height - 10). You would then have to set a flag to remember that the user clicked
+somewhere so that you can then check this variable the next time the window is drawn.
+
+Using imgui, you don't need to care about drawing the controls yourself or mapping the clicks back to
+the controls. In fact, you don't need to register an onclick function at all. imgui is an immediate GUI,
+that means the controls don't have any internal state. You can't ask a checkbox if it is currently checked
+and you can't set a callback function to a button. They just have no state at all. How does it work then?
+For imgui windows, you register a builder function. That function is also called everytime the window
+is drawn. If you want to place a button, you just call
+imgui.Button("My Button")
+
+When you do that, imgui does not only draw the button, it also checks if the mouse button was released
+over this area in the last frame. And if that's the case, the Button function returns true! It's a little weird
+to get used to in the beginning, but all imgui functions actually return boolean values to indicate
+whether they were just being used. So if you want to react on the button, you just do something like
+this:
+
+if imgui.Button("My Button") then
+	command_once("some x-plane command")
+end
+
+In the next frame, the mouse will not have been released over this button again, so the button doesn't
+return true in the next frame, resulting in your action being only called once as desired. The same goes
+for other controls like sliders and checkboxes - they return a boolean to indicate if you need to react on
+a change.
+
+![FlyWithLua Floating Window](../images/manual/FlyWithLuaFloatingWindow.jpg)
+
+<!-- pagebreak -->
+
+## 17. Debugging
+
+### 17.1 Built-In Developer Console and Macros Browser (v2.8.24+)
+Starting with version 2.8.24, FlyWithLua ships with a native **Developer Console** (`Plugins > FlyWithLua > Developer Console`, command `FlyWithLua/dev_console/toggle`) that replaces both the legacy red windscreen crash text and the 2013 "Enter a line of code" overlay:
+
+- **Live Log & Filtering:** View FlyWithLua info, warnings, errors (with full `script:line` details), and `print()` output in real time with severity toggles, live text search, script-reload dividers, and selectable copy-to-clipboard lines.
+- **Interactive `lua>` Prompt:** Execute Lua expressions directly inside the running VM (command `FlyWithLua/dev_console/open_prompt`), inspect DataRefs or globals, use live as-you-type autocomplete (Lua globals, `table.member`, `:commands`, and XP12 DataRefs inside quotes), step through persistent command history (`Up`/`Down` in 1-line mode; clickable arrow buttons or `Alt+Up`/`Alt+Down` in **Multi** mode; or double-click any `> ...` log line to recall it), or run built-in console meta-commands such as `:reload`.
+- **Quarantine Controls:** Toggle Developer Mode (disable auto-quarantine) and return quarantined scripts with one click directly from the console's Quarantine menu.
+
+Version 2.8.24 also adds a native **Searchable Macros Browser** (command `FlyWithLua/macros/browse`), offering live search, sorting, inline switch-macro toggles (with automatic checked-state synchronization in v2.8.25+), and automatic overflow pagination for legacy `Macros` and `ATC` menus when many scripts register items.
+
+---
+
+### 17.2 FlyWithLua_debug.txt and Custom Debug Code
+To domesticate the beast is a hard job sometimes. If you are searching an error inside your code, FlyWithLua also gives you a classic diagnostic dump. Just click the menu entry `Write Debug file`. It writes a file `FlyWithLua_debug.txt` into X-Plane's main directory. You may observe the file with a text editor able to recognize changes.
+
+Inside the file you will find the content of Lua's stack, the list of DataRefs handled by the plugin and the content of the internal tables used by the plugin.
+
+The debug info will show all global variables too. They are shown as name plus value. The debug info ends with a list of all global tables and functions. A lot of information to dive deep into FlyWithLua's bowels.
+
+If this is still not enough, and you need to look into a local variable or need a continuous observation of a variable, write a debug code like this (debugging the example one section before):
+<!-- vspace-ui: 8 -->
+```lua
+dataref("carb_heat", "sim/cockpit2/engine/actuators/carb_heat_ratio", "writable", 0)
+dataref("icing", "sim/flightmodel/engine/ENGN_crbice", "readonly")
+
+function automatic_carb_heat()
+   -- debug the variable
+   my_debug_string = string.format("before: icing = %f, carb_heat = %f", icing, carb_heat)
+
+   -- if carb is icing then switch heat on
+   if(icing == 1) then
+      carb_heat = 1
+   else
+      carb_heat = 0
+   end
+   my_debug_string = my_debug_string .. string.format(" ==> after: icing = %f, carb_heat = %f", icing, carb_heat)
+end
+
+do_often("automatic_carb_heat()")
+
+do_every_draw("if my_debug_string then draw_string(20, 20, my_debug_string) end")
+```
+<!-- vspace-ui: 8 -->
+This example is pretty overobserved, but it shows how to observe more than one variable more than one time.
+
+Please recognize the code in line 19. If you do not use the `if` statement, FlyWithLua will crash, when the first drawing frame has nothing to draw. If you don't like the `if` statement in the last line, start the script with:
+
+`my_debug_string = "No values at the moment."`
+
+After you solved the problem, simply remove the debug code.
+
+<!-- pagebreak -->
+
+## 18. Integrate foreign libraries
+FlyWithLua provides a lot of features and functions, but there may be some function missing, and you want to integrate a foreign library filling the hole.
+
+Some libraries are easy to integrate. All you have to do is, to place the related files into the `Modules` folder. If you choose a binary file, it must be compiled with MinGW on Windows or GnuCC on Linux or Macintosh. Windows binaries end with `.dll`, Linux and Macintosh binaries end with `.so` (it is important on Linux, that you copy the files into the `Modules` folder, FlyWithLua will not search in your Linux library path).
+
+We will look at two libraries made by Gerald Franz, [LuaXML](http://viremo.eludi.net/LuaXML/index.html) and [proteaAudio](http://viremo.eludi.net/proteaAudio/proteaaudiolua.html), to show the integration on an example.
+
+For the LuaXML library, we only need to download it and copy the files `LuaXML.lua` and `LuaXML_lib.dll` (or `LuaXML_lib.dll`) from the downloaded ZIP archive into the `Modules` folder.
+
+To integrate the proteaAudio library, we do the same for the binary file (`proAudioRt.dll` or `proAudioRt.so`), but we have to do something more.
+
+Using the library in a script file will force you not only to load the module (with a code line containing `require("proAudioRt")`). You will also have to initialize and close the sound device. This can be done in a script for sure, but if multiple scripts use the same sound module and each script opens and closes the sound device independent from the other scripts, your set of scripts will fail.
+
+To avoid a fail like this, FlyWithLua gives you two files in it's main folder you can edit, `user.ini` and `user.exit`.
+
+During startup, the script `user.ini` will be executed. So fill this script with code like this:
+<!-- vspace-ui: 8 -->
+```lua
+-- load the sound library and init it
+require("proAudioRt")
+if proAudio.create() then
+  logMsg("FlyWithLua Info: Sound engine is running.")
+else
+  logMsg("FlyWithLua Error: Can't init the sound library!")
+end
+```
+<!-- vspace-ui: 8 -->
+And shut down the sound device inside the file `user.exit`:
+<!-- vspace-ui: 8 -->
+```lua
+-- shot down sound engine
+proAudio.destroy()
+logMsg("FlyWithLua Info: Sound engine is down.")
+```
+<!-- vspace-ui: 8 -->
+Now every script behaves like the sound library was "battery included" in FlyWithLua.
+
+The LuaXML library is included into FlyWithLua. If you want to use proteaAudio, you will have to integrate it as described. Two example files for proteaAudio are included into FlyWithLua, to help you making the first steps with this library.
+
+---
+
+## 19. Statically linking lib's into FlyWithLua plugin binary.
+This is from the commit from Alexander Zhirov explaining the benifit of statically linking lib's.
+
+This is the safest way to ensure that the binary module is both compiled
+and linked against exactly the same version of LuaJIT as used by
+FlyWithLua.
+
+The conventional method [1] of building and linking binary Lua modules
+does not work well in case of FlyWithLua. Normally the host executable
+would provide a Lua implementation and any binary Lua module is supposed
+to link against symbols exported from the host at runtime. This is
+impossible in case of X-Plane and FlyWithLua because FWL is a
+dynamically loaded binary itself. Moreover, it is most likely to be not
+the only plugin with Lua code (e.g. aircrafts using XLua or SASL), so we
+must not export Lua symbols into public space to avoid messy conflicts.
+
+All and all, it is the safest for us to link whatever binary Lua modules
+we want to support and resort onto dynamically loaded binaries only in a
+worst case (e.g. users adding their own modules).
+
+All those considerations, however, don't impact normal, non-binary Lua
+modules, since linking is no concern for them.
+
+[lua-users.org/wiki/BuildingModules](http://lua-users.org/wiki/BuildingModules)
+
+---
+
+## 20. LuaXML
+There is a example script "test xml library LuaXML.lua" and its helper "test.xml" found in the "Resources/plugins/FlyWithLua/Scripts (disabled)" folder.
+
+[LuaXML - LuaRocks](https://luarocks.org/modules/djerius/luaxml)
+
+---
+
+## 21. Luasocket
+There is a example script "test_luasocket.lua"  found in the "Resources/plugins/FlyWithLua/Scripts (disabled)" folder.
+
+[LuaSocket](https://github.com/diegonehab/luasocket)
+
+---
+
+## 22. Sol2
+There is two example scripts "floating_wnd_reference_test.lua" and "imgui_hello_world.lua" found in the "Resources/plugins/FlyWithLua/Scripts (disabled)" folder.
+
+[Sol2 GitHub](https://github.com/ThePhD/sol2)
+
+<!-- pagebreak -->
+
+## 23. Scripts (Quarantine) folder
+To try to reduce the number of the red "Lua Stopped" posts we are using a new method to find and quarantine bad scripts. When FlyWithLua starts it looks at each script to see if any syntax or dataref issues and if it finds them it will move the script to the "Scripts (Quarantine)" folder.
+
+If it finds at least one it will say "bad fly with lua scripts have been quarantined look in Log dot text file for more information" and put an information line on the top of the screen. It also adds information to the Log.txt file in as much detail as FlyWithLua can find.
+
+This is our first attempt at trying to find errors and we know that there are errors that will be missed but in future versions will try to find more. We now have a common place that if we can find them they will be put preventing FlyWithLua from stopping.
+
+After FlyWithLua has been running for 20 seconds if it finds scripts in the "Scripts (Quarantine)" folder it will say and display "Please check your quarantined scripts folder" to let you know that some of your scripts have been quarantined and you need to find out why.
+
+To help with this a new menu item called "Return all quarantined Lua scripts" moves the scripts found  in "Scripts (Quarantine)" folder to the "Scripts" folder after you have found the issues. I would next turn on the "Show Dev Console" so you can see new entries in the Log.txt file. Then click on the "Reload all Lua script files" and look to see if all the errors are gone.
+
+A second menu item has been added for developers called "Disable moving bad scripts to Quarantine" allowing them to turn off this feature while developing scripts.
+
+If you are having trouble with a script being put into the "Scripts (Quarantine)" folder and you can't find the reason follow this procedure to help.
+
+From the X-Plane menu click on Developer > Show Dev Console
+
+From the X-Plane menu click on Plugins > FlyWithLua > Return all quarantined Lua scripts.
+
+From the X-Plane menu click on Plugins > FlyWithLua > Reload all Lua script files.
+
+Look in the Dev Console for any line that starts with "FlyWithLua Error:" If it is not obvious as to what is wrong follow the next steps.
+
+From the X-Plane menu click on Plugins > FlyWithLua > Disable moving bad scripts to Quarantine.
+
+From the X-Plane menu click on Plugins > FlyWithLua > Reload all Lua script files.
+
+Lua will stop and also create a FlyWithLua_Debug.txt file that hopefully you can now see your issue in the Dev Console.
+
+---
+
+## 24. fwl_prefs.ini file
+FlyWithLua reads `Resources/plugins/FlyWithLua/fwl_prefs.ini` at startup so users and developers can customize default plugin behavior without editing scripts. Any line starting with a semicolon (`;`) is treated as a comment.
+<!-- vspace-ui: 8 -->
+```ini
+;DeveloperMode = 0 Disabled  = 1 Enabled (disable auto-quarantine)
+DeveloperMode = 0
+
+;VerboseMode = 0 Disabled  = 1 Enabled
+VerboseMode = 0
+
+;ImguiDebugPopup = 0 Disabled  = 1 Enabled
+ImguiDebugPopup = 0
+
+;ImguiMouseCursors = 0 Disabled  = 1 Enabled (dynamic ImGui mouse cursors)
+ImguiMouseCursors = 1
+
+;EnableScriptSubfolders = 0 Disabled (Scripts/ root only)  = 1 Enabled (1-level subfolders)
+EnableScriptSubfolders = 1
+
+;SubfolderSetsScriptDirectory = 0 SCRIPT_DIRECTORY = Scripts/ root
+;SubfolderSetsScriptDirectory = 1 SCRIPT_DIRECTORY = script's subfolder (default)
+SubfolderSetsScriptDirectory = 1
+
+;CheckForUpdates = 0 Disabled  = 1 Enabled (startup SkunkCrafts update check)
+CheckForUpdates = 1
+
+;Default baked sizes for bundled/custom ImGui fonts (pixels)
+ImguiFontSize1 = 13
+ImguiFontSize2 = 16
+ImguiFontSize3 = 20
+
+;ProggyCleanDefault = 0 ProggyForever (scalable)  = 1 ProggyClean (classic bitmap)
+ProggyCleanDefault = 0
+
+;UseCustomFonts = 0 Disabled  = 1 Enabled (legacy slots 1..9)
+UseCustomFonts = 0
+ImguiCustomFont1 = Roboto-Light.ttf
+ImguiCustomFont2 = Roboto-Regular.ttf
+ImguiCustomFont3 = Roboto-Medium.ttf
+
+;Optional Named Font Aliases (loaded from Custom_Fonts/):
+; Font.<AliasName> = <FontFileName.ttf>, <SizeInPixels>
+; Font.Heading = Roboto-Medium.ttf, 24
+```
+<!-- vspace-ui: 8 -->
+Setting `DeveloperMode = 1` disables automatic movement of failing scripts into `Scripts (Quarantine)`. Setting `ImguiDebugPopup = 0` hides the ImGui debug popup for non-developers. See [Documentation/Guides/FlyWithLua_Dear_ImGui_Font_Guide.pdf](../Guides/FlyWithLua_Dear_ImGui_Font_Guide.pdf) and [Documentation/Guides/FlyWithLua_Script_Subfolders_and_Skunkcrafts_Guide.pdf](../Guides/FlyWithLua_Script_Subfolders_and_Skunkcrafts_Guide.pdf) for additional details on font aliases, script subfolders, and SkunkCrafts update checking.
+
+---
+
+## 25. 64-bit Architecture
+FlyWithLua NG+ runs exclusively on 64-bit X-Plane 11 and X-Plane 12 (across macOS Universal 2 Apple Silicon/Intel, Linux x86_64, and Windows x64).
+
+- **Standard Script Extension:** Use `.lua` for all new scripts (`.lua64` is still recognized for backwards compatibility with legacy scripts).
+- **`SYSTEM_ARCHITECTURE`:** Always returns `64` (retained for backwards compatibility with older scripts).
+- **Native 64-bit C/C++ Libraries (`package.cpath`):** When loading an external native module via `require("MyLib")`, FlyWithLua searches `Modules/` for `MyLib_64.dll` (Windows) or `MyLib_64.so` (macOS/Linux) as well as standard `.dll`/`.so` names. *(Built-in libraries such as `LuaXML` and `LuaSocket` are already statically linked into the FlyWithLua binary.)*
+
+<!-- pagebreak -->
+
+## 26. Q&A
+At the end of this little manual, I will answer to some popular questions.
+
+### 26.1 My script doesn't work. What can I do?
+
+#### 26.1.1 Check the debug info file and Log.txt
+Take a look into the file Log.txt provided by X-Plane. The easy way is clicking on X-Plane's menu item "special -- >show dev console", the more complex way is to use a text editor or a command line tool like tail. Search the end of the file `Log.txt` for error reports generated by FlyWithLua.
+
+If FlyWithLua provides error or warning messages while loading or executing your script, pass the messages through your brain, take your conclusions and edit your script file to eliminate the problem.
+
+If Lua stops working, it will automatically write a debug file in X-Plane's main directory called `FlyWithLua_debug.txt`. This file will also help to understand what's going wrong. If it wasn't generated automatically, force a generation by clicking on "Plugins -- >FlyWithLua -- >Write Debug file".
+
+#### 26.1.2 Check for conflicts to other scripts
+If the analysis made above didn't solve your problem, move all other scripts to the disabled folder and restart Lua. If the problem disappears, you might have a conflict to other scripts. Move the other scripts back to the active scripts folder one by one and restart Lua after each file movement.
+
+By this way, you will find out the scripts, who causes the conflict. Compare the code of all scripts causing the error. In most cases you will use a variable with a global scope in more than one script. Rename the variable in one of the scripts or make them local.
+
+Do this only for "normal" variables, not for variables connected to DataRefs. If a DataRef is connected to more than one variable, rename all variables of this DataRef to be unique. FlyWithLua prints a warning message into the `Log.txt` file, if a DataRef is connected to multiple variables.
+
+#### 26.1.3 I really can't solve it!
+Then ask for assistance. Most X-Plane related forums in the Internet will provide a developer corner.
+
+---
+
+### 26.2 How to ask the developer of FlyWithLua for help?
+If nobody can solve your problem, you may ask me for some help. Write a mail to:
+
+carsten.lynker@gmail.com
+
+Your mail should use the word "FlyWithLua" in it's subject line and must have a meaningful subject, otherwise it will be deleted without reading.
+
+The body of your mail must describe your problem in detail. As I have no time for an endless Q&A ping-pong, a mail without a detailed report of your problem will move directly into dev/null.
+
+Attached to the mail, you must send the `FlyWithLua_debug.txt` file and all lines of your `Log.txt` file starting with "FlyWithLua" (make a tail | grep on Mac or Linux or use mTail on Windows). And of course attach your script.
+
+If you are using foreign binary libraries  --  forget it. I will not execute foreign binaries on my development system. If you use plain Lua modules in your script, not included to FlyWithLua, attach them as well.
+
+A reaction to a mail can take several days (or weeks if I am busy). Keep in mind that this is my hobby, not my job.
+
+---
+
+### 26.3 Is the debug file privacy safe?
+`FlyWithLua_Debug.txt` dumps all simple global Lua variables, your joystick/HID configuration, and relevant lines from `Log.txt`. If any script stores personal credentials, API tokens, or private account details in global Lua variables, remove them manually from `FlyWithLua_Debug.txt` before sharing the file on a forum or with another developer.
+
+---
+
+### 26.4 Where are the Splines?
+Splines are a nice feature of Button2DataRef, but FlyWithLua does not provide spline functions. Button2DataRef isn't able to calculate math expressions. So you must use splines. In most cases splines are slower than direct formulas.
+
+If you want to script a relationship defined by data points, take a look on this website:
+
+[http://arachnoid.com/polysolve/index.html#The_Program](http://arachnoid.com/polysolve/index.html#The_Program)
+
+It will help you to find a low-order polynomial expression to calculate your relationship.
+
+If you want to make a mixture spline, where half way of your input device divides the mixture by 1/4 to 3/4, enter these data points into the website:
+
+`0 0`
+`0.5 0.75`
+`1 1`
+
+Click on the "Output Form" button to get a result like this:
+<!-- vspace-ui: 8 -->
+```lua
+Mode: normal x,y analysis
+Polynomial degree 2, 3 x,y data pairs.
+Correlation coefficient (r^2) = 1.0000000000000004
+Standard error = 4.742874840267547e-16
+Coefficient output form: mathematical function:
+
+f(x) = -1.6653345369377348e-016 * x^0
+     +  2.0000000000000027e+000 * x^1
+     + -1.0000000000000027e+000 * x^2
+
+Copyright (c) 2012, P. Lutus -- http://arachnoid.com. All Rights Reserved.
+```
+<!-- vspace-ui: 8 -->
+The value -1.6653345369377348e-016 represents nearly nothing, so your script can use a calculation like this:
+
+`y = 0*x^0 + 2*x^1 + (-1)*x^2`
+`y = 2*x - x^2`
+
+---
+
+### 26.5 Feature requests
+If you need a feature FlyWithLua doesn't provide, you can start your own trunk of development, as this is allowed by the license we use *(See section "License" for detailed info.)*. But please first try to ask, if we implement your wish into the official FlyWithLua project. This can help to protect users getting confused by thousands of different flavors of Lua Scripting plugins.
+
+---
+
+### 26.6 Can I store Lua files inside the aircraft's folder?
+Not by default. You should leave an aircraft as it is, to avoid surprising behavior when you (or X-Plane) update the plane. But if you want to store all your joystick configuration inside the aircraft's folder, write a "loader" script into the script folder and fill it like this:
+<!-- vspace-ui: 8 -->
+```lua
+dofile(AIRCRAFT_PATH .. "my_joystick_configuration.lua")
+```
+<!-- vspace-ui: 8 -->
+Then this script will load the other script, but make sure that every plane you load has a file that can be read. It can be empty, if you have no Lua code for that plane.
+
+---
+
+### 26.7 I want full access to X-Plane's plugin SDK!
+The plugin SDK is a complete interface to X-Plane from Delphi, C or C++, but not from Lua. FlyWithLua offers native Lua wrappers for the most common plugin SDK APIs -- including (since v2.8.26) reload-safe `XPLMMenus`, hardened `XPLMDataAccess` byte arrays and `XPLM 400` DataRef inspection, `XPLMPlugin` queries, `XPLMWeather`, and `XPLM 410` multi-device FMS flight plans. For anything beyond the built-in wrappers, you may want direct C access.
+
+The nice side effect of choosing LuaJIT (unified on modern LuaJIT 2.1 across macOS, Linux, and Windows as of v2.8.26) as the Lua engine of FlyWithLua is that you can take advantage of the FFI library. It allows access to every C-function from Lua, and you can declare C-types to be used in Lua code. For documentation of FFI see:
+
+[http://luajit.org/ext_ffi.html](http://luajit.org/ext_ffi.html)
+
+Let's make an example. Reloading the scenery is possible, even if there is no XPLMReloadScenery() function provided by FlyWithLua. We will create a macro doing the reload:
+<!-- vspace-ui: 8 -->
+```lua
+-- load the XPLM library
+local ffi = require( "ffi" )
+local XPLM = ffi.load( "XPLM" )
+
+-- define the XPLMReloadScenery() C-function to be used from Lua
+ffi.cdef( "void XPLMReloadScenery(void)" )
+
+-- define a global function (macros can only access global functions)
+function reload_scenery()
+    XPLMSpeakString("Please wait, X-Plane is reloading the scenery. Don't panic! The simulator will freeze for a moment.")
+    XPLM.XPLMReloadScenery()
+end
+
+-- create the macro
+add_macro( "Reload the scenery", "reload_scenery()" )
+```
+<!-- vspace-ui: 8 -->
+Other example files can be found in the `Scripts (disabled)` folder.
+
+If you want to use the FFI access to the plugin SDK in more than one script, you can collect all definitions of the C-functions in a Lua module and start your script with:
+
+`require "name of your module"`
+
+---
+
+### 26.8 Using Lua For Windows
+If you don't like the extreme fast LuaJIT engine, and you are using [Lua For Windows](http://code.google.com/p/luaforwindows/) on a Windows system, then you can replace the Lua engine of FlyWithLua. When you change the engine, you will loose the libraries included by LuaJIT (FFI and Bit).
+
+**Doing the following steps changes the Lua engine of FlyWithLua. Every change on basic binary files is not supported by the FlyWithLua developer team! If you get problems after an engine change, solve it on your own or come back to the official FlyWithLua.**
+
+This has to be done:
+
+1. Download [Lua For Windows](http://code.google.com/p/luaforwindows/) and run the Installer.
+2. Delete the file `FlyWithLua\lua51.dll` in X-Plane's plugin folder.
+3. Go into the subfolder `Lua\5.1\`, of your just installed Lua For Windows.
+4. Copy the files `lua51.dll` and `lua5.1.dll` into `FlyWithLua`, replacing the old `lua51.dll`.
+5. Copy all files you find inside the Lua For Windows folder `Lua\5.1\clibs` into the FlyWithLua subfolder `Modules`.
+
+That's all. Now you are using the Lua interpreter provided by Lua For Windows, not the Just-In-Time compiler LuaJIT. If you don't have thousands of lines with Lua code, you will not "feel" the difference in execution speed. But you now access an enormous pool of usable libraries like [Lua Socket](http://w3.impa.br/ diego/software/luasocket/).
+
+<!-- pagebreak -->
+
+## 27. Credits
+This plugin was made by Carsten Lynker (main developer, Windows code), [Snagar](http://www.snagar.org/) (early Macintosh and Linux code), William B. Good (Macintosh and Linux code) and Ingo Alm (lector and bughunter).
+
+Starting with Carsten's great plugin the following developers helped create and improve FlyWithLua NG and NG+: Folke Will (initial implementation of floating windows and imgui), Alexander Zhirov (adding Luaxml and Luasocket to binary and adding the use of sol2), IanQ (added more floating windows methods), William R. Good (NG/NG+ maintenance, FMOD support, custom fonts, manual updates, and release management), and Steven L. Goldberg (X-Plane 12 Panel Graphics rendering, `ImgWindow v2`, `ImGee`/`LuiGee`, `DynaXPLM`, native Developer Console and Macros Browser, script subfolders, SkunkCrafts Updater integration, and v2.8.17-v2.8.26 modernization).
+
+FlyWithLua uses source code
+
+from [HIDAPI](http://www.signal11.us/oss/hidapi/), created by Alan Ott, Signal 11 Software,
+from [The LuaJIT Project](http://luajit.org/), created by Mike Pall
+and code snippets from Kein-Hong Man's [luahidapi](https://sites.google.com/site/rubblepiles/hardware-stuff).
+
+FlyWithLua uses two library packages made by Gerald Franz, [LuaXML](http://viremo.eludi.net/LuaXML/index.html) and [proteaAudio](http://viremo.eludi.net/proteaAudio/proteaaudiolua.html).
+
+Graphic design of the logo by Alexandre Nakonechnyj, Copyright © 1998 Lua.org *(For more information about license and design of Lua see [www.lua.org](https://www.lua.org).)*.
+
+If you find a bug produced by the plugin, please email:
+
+carsten.lynker@gmail.com
+
+Happy landings!
+
+---
+
+## 28. License
+Copyright (c) 2012 Carsten Lynker
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+<!-- pagebreak -->
+
+## Appendix A: Legacy 2D OpenGL Graphics
+
+### A.1 Legacy OpenGL Graphics Functions
 *(Legacy 2D OpenGL -- retained for backwards compatibility with existing `do_every_draw()` scripts.)*
 
 **All OpenGL functions provided by FlyWithLua do not check their arguments!** This is a performance trade-off: passing `nil` or a non-number directly into OpenGL can crash or corrupt rendering.
@@ -1261,7 +3078,7 @@ This the dataref that FlyWithLua creates to mute the FlyWithLua Master channel g
 
 **Important:** FlyWithLua draws during X-Plane's 2D window draw phase using bottom-left screen coordinates (`x` increases right, `y` increases up, `z = 0`). Do not mutate raw OpenGL states directly -- call [XPLMSetGraphicsState()](https://developer.x-plane.com/sdk/XPLMGraphics/) instead.
 
-#### 6.1.1 `XPLMSetGraphicsState(EnableFog, NumberTexUnits, EnableLighting, EnableAlphaTesting, EnableAlphaBlending, EnableDepthTesting, EnableDepthWriting)`
+#### A.1.1 `XPLMSetGraphicsState(EnableFog, NumberTexUnits, EnableLighting, EnableAlphaTesting, EnableAlphaBlending, EnableDepthTesting, EnableDepthWriting)`
 Sets the OpenGL graphics state. All arguments are integers, 1 is on, 0 is off.
 
 FlyWithLua starts every drawing with
@@ -1272,16 +3089,16 @@ The line above is executed before everything from `do_every_draw()` is done. But
 
 <!-- pagebreak -->
 
-## 7. The graphics module
+## Appendix B: Legacy `graphics` Module
 > [!NOTE]
-> **Legacy 2D OpenGL Helper:** `require("graphics")` draws 2D lines, shapes, and gauges via OpenGL inside `do_every_draw()`. It remains supported for existing scripts; for new interactive windows and panels, see Chapter 19 (`ImGui` & `LuiGee`).
+> **Legacy 2D OpenGL Helper:** `require("graphics")` draws 2D lines, shapes, and gauges via OpenGL inside `do_every_draw()`. It remains supported for existing scripts; for new interactive windows and panels, see Chapter 4 (`ImGui & LuiGee Windows`).
 
 If you start a script with a line like `require("graphics")`, you will be able to use all functions delivered by the graphics module.
 
-### 7.1 Functions of graphics module
+### B.1 Functions of graphics module
 The functions are:
 
-#### 7.1.1 `x_result, y_result = graphics.move_angle( x, y, angle, length )`
+#### B.1.1 `x_result, y_result = graphics.move_angle( x, y, angle, length )`
 1. *x* = Horizontal position where your calculation starts (left begins with 0).
 2. *y* = Vertical position where your calculation starts (bottom begins with 0).
 3. *angle* = Angle to the point you are interested in. A value of 0 will point upwards, values go clockwise (90 is to the right, 180 is downwards, 270 is to the left).
@@ -1291,25 +3108,25 @@ The functions are:
 
 A helper function used by other graphics functions to do the calculations. You may not need this function directly.
 
-#### 7.1.2 `graphics.draw_line( x1, y1, x2, y2 )`
+#### B.1.2 `graphics.draw_line( x1, y1, x2, y2 )`
 x1, y1 and x2, y2 are the screen coordinates of the start and end point of the line, you want to draw.
 
-#### 7.1.3 `graphics.draw_rectangle( x1, y1, x2, y2 )`
+#### B.1.3 `graphics.draw_rectangle( x1, y1, x2, y2 )`
 x1, y1 and x2, y2 are the screen coordinates of two opposite corner points of the rectangle, you want to draw.
 
-#### 7.1.4 `graphics.draw_triangle( x1, y1, x2, y2, x3, y3 )`
+#### B.1.4 `graphics.draw_triangle( x1, y1, x2, y2, x3, y3 )`
 x1, y1 and x2, y2 and x3, y3 are the screen coordinates of the points of a triangle, you want to draw.
 
-#### 7.1.5 `graphics.set_color( red, green, blue, alpha )`
+#### B.1.5 `graphics.set_color( red, green, blue, alpha )`
 1. *red* = A float value from 0.0 to 1.0 choosing the red part of a RGB color.
 2. *green* = A float value from 0.0 to 1.0 choosing the green part of a RGB color.
 3. *blue* = A float value from 0.0 to 1.0 choosing the blue part of a RGB color.
 4. *alpha* = The alpha value (transparency) of the color. An alpha value of 1.0 will draw only your stuff, a value of 0.0 makes it invisible. If the *alpha* arguments is missing, it will be set to 1.0.
 
-#### 7.1.6 `graphics.set_width( width )`
+#### B.1.6 `graphics.set_width( width )`
 1. *width* = The line width you want to use from now on.
 
-#### 7.1.7 `graphics.draw_angle_line( x, y, angle, length, line width )`
+#### B.1.7 `graphics.draw_angle_line( x, y, angle, length, line width )`
 1. *x* = Horizontal position where your line starts (left begins with 0).
 2. *y* = Vertical position where your line starts (bottom begins with 0).
 3. *angle* = Angle where to draw the line. A value of 0 will point upwards, values go clockwise (90 is to the right, 180 is downwards, 270 is to the left).
@@ -1318,7 +3135,7 @@ x1, y1 and x2, y2 and x3, y3 are the screen coordinates of the points of a trian
 
 Draws a line from a given point with a given angle and length. Very useful for drawing round instruments.
 
-#### 7.1.8 `graphics.draw_angle_arrow( x, y, angle, length, arrowhead's length, line width )`
+#### B.1.8 `graphics.draw_angle_arrow( x, y, angle, length, arrowhead's length, line width )`
 1. *x* = Horizontal position where your arrow starts (left begins with 0).
 2. *y* = Vertical position where your arrow starts (bottom begins with 0).
 3. *angle* = Angle where to draw the arrow. A value of 0 will point upwards, values go clockwise (90 is to the right, 180 is downwards, 270 is to the left).
@@ -1328,52 +3145,52 @@ Draws a line from a given point with a given angle and length. Very useful for d
 
 Draws an arrow from a given point with a given angle and length. Very useful for drawing round instruments. You can modify the design by choosing the width and the length of the arrowhead.
 
-#### 7.1.9 `graphics.draw_circle( x, y, radius, line width )`
+#### B.1.9 `graphics.draw_circle( x, y, radius, line width )`
 If you leave the *line width* argument away, a line width of 1.0 will be used.
 
-#### 7.1.10 `graphics.draw_filled_circle( x, y, radius )`
+#### B.1.10 `graphics.draw_filled_circle( x, y, radius )`
 Draws a circle filled with the actual color.
 
-#### 7.1.11 `graphics.draw_arc_line( x, y, start angle, end angle, radius, line width )`
+#### B.1.11 `graphics.draw_arc_line( x, y, start angle, end angle, radius, line width )`
 Draws an arc line but without direct internal lines going to the center position defined by a start and an end angle. If you leave the *line width* argument away, a line width of 1.0 will be used.
 
-#### 7.1.12 `graphics.draw_arc( x, y, start angle, end angle, radius, line width )`
+#### B.1.12 `graphics.draw_arc( x, y, start angle, end angle, radius, line width )`
 Draws an arc defined by a start and an end angle. If you leave the *line width* argument away, a line width of 1.0 will be used.
 
-#### 7.1.13 `graphics.draw_filled_arc( x, y, start angle, end angle, radius )`
+#### B.1.13 `graphics.draw_filled_arc( x, y, start angle, end angle, radius )`
 Draws an arc defined by a start and an end angle. The arc is filled with the actual color.
 
-#### 7.1.14 `graphics.draw_tick_mark( x, y, angle, radius, length, width )`
+#### B.1.14 `graphics.draw_tick_mark( x, y, angle, radius, length, width )`
 Draws a tick mark to the inner side of a given circle (by x, y, radius). The position of the tick mark has to be set as an angle.
 
 You can change the design of the inner tick mark line by setting it's length and width. If you leave the parameters away, the default length is 10.0 and the default width is 1.0.
 
 This will only draw the tick mark, not the circle. So you can use it for circles and arcs.
 
-#### 7.1.15 `graphics.draw_outer_tracer( x, y, angle, radius, size )`
+#### B.1.15 `graphics.draw_outer_tracer( x, y, angle, radius, size )`
 Draws an outer tracer (a little triangle) to a given circle (by x, y, radius). The position of the tracer has to be set as an angle.
 
 You can change the design of the tracer by setting it's size. If you leave the size parameter away, the default size of 7.5 will be used.
 
 This will only draw the tracer, not the circle. So you can use it for circles and arcs.
 
-#### 7.1.16 `graphics.draw_inner_tracer( x, y, angle, radius, size )`
+#### B.1.16 `graphics.draw_inner_tracer( x, y, angle, radius, size )`
 The same as before, but the little triangle will be placed inside the circle.
 
 <!-- pagebreak -->
 
-## 8. HUD module
+## Appendix C: Legacy `HUD` Module
 > [!NOTE]
-> **Legacy 2D OpenGL Overlay Helper:** `require("HUD")` is a 2013 helper built on `graphics.lua` and `do_every_draw()` (it does **not** use ImGui or VR floating windows). It remains bundled for backwards compatibility; for new clickable cockpit overlays and panels, use **LuiGee** or **ImGui** windows in Chapter 19.
+> **Legacy 2D OpenGL Overlay Helper:** `require("HUD")` is a 2013 helper built on `graphics.lua` and `do_every_draw()` (it does **not** use ImGui or VR floating windows). It remains bundled for backwards compatibility; for new clickable cockpit overlays and panels, use **LuiGee** or **ImGui** windows in Chapter 4.
 
-### 8.1 An Interactive HUD
+### C.1 An Interactive HUD
 Normally X-Plane has a forward view with HUD but all HUD elements are unchangeable given by X-Plane, and they are not interactive. Since FlyWithLua 2.2 you can react on mouse clicks and mouse wheel movement. So we made a little demo how to use it by creating the HUD module.
 
 The module allows to define multiples "HUDs". A HUD, as defined by the module, is a rectangle area of the screen containing elements, who are rectangle areas as well.
 
 ---
 
-### 8.2 An Example
+### C.2 An Example
 Let's start with an example.
 <!-- vspace-ui: 8 -->
 ```lua
@@ -1506,9 +3323,9 @@ You find the example file as `HUD module example.lua` and an even more complex s
 
 ---
 
-### 8.3 Functions from HUD module
+### C.3 Functions from HUD module
 
-#### 8.3.1 `HUD.begin_HUD( x, y, width, hight, "name", "always" )`
+#### C.3.1 `HUD.begin_HUD( x, y, width, hight, "name", "always" )`
 1. *x* = Horizontal position of the HUD container's lower left corner. Use negative value to get relative to the right screen border.
 2. *y* = Vertical position of the HUD container's lower left corner. Use negative value to get relative to the upper screen border.
 3. *width* = The width in pixel.
@@ -1518,10 +3335,10 @@ You find the example file as `HUD module example.lua` and an even more complex s
 
 This starts the description of a container. A must use function, or you will never see something on your screen.
 
-#### 8.3.2 `HUD.end_HUD( )`
+#### C.3.2 `HUD.end_HUD( )`
 This ends the description of a container, generates a Lua script file and executes this file. This can be followed by the next container, as long as the container names are different.
 
-#### 8.3.3 `HUD.create_element( "name", x, y, width, hight, red, green, blue, alpha )`
+#### C.3.3 `HUD.create_element( "name", x, y, width, hight, red, green, blue, alpha )`
 1. *name* = The name of the element. A string for debugging only.
 2. *x* = Horizontal position of the element relative to it's container. Negative values are not allowed.
 3. *y* = Vertical position of the element relative to it's container. Negative values are not allowed.
@@ -1531,7 +3348,7 @@ This ends the description of a container, generates a Lua script file and execut
 
 Creates an element. Elements can contain strings, colored indicators and actions. There is no `HUD.end_element()` function. Just start the next element or close the HUD description.
 
-#### 8.3.4 `HUD.draw_string( x, y, fontsize, "string", red, green, blue, alpha )`
+#### C.3.4 `HUD.draw_string( x, y, fontsize, "string", red, green, blue, alpha )`
 1. *x* = Horizontal position of the string relative to it's element.
 2. *y* = Vertical position of the string relative to it's element.
 3. *fontsize* = The size of the font. Value can be 8, 10, 12 or 18.
@@ -1540,7 +3357,7 @@ Creates an element. Elements can contain strings, colored indicators and actions
 
 This will draw a string inside the element. Keep in mind that all coordinates are relative to the parent. The string will be printed directly onto the screen without any evaluation.
 
-#### 8.3.5 `HUD.draw_fstring( x, y, fontsize, "format", "expression", red, green, blue, alpha )`
+#### C.3.5 `HUD.draw_fstring( x, y, fontsize, "format", "expression", red, green, blue, alpha )`
 1. *x* = Horizontal position of the string relative to it's element.
 2. *y* = Vertical position of the string relative to it's element.
 3. *fontsize* = The size of the font. Value can be 8, 10, 12 or 18.
@@ -1550,7 +3367,7 @@ This will draw a string inside the element. Keep in mind that all coordinates ar
 
 If you want to print variable values, use the `HUD.draw_fstring()` function. The output can be well formatted, as known from the string.format() function in pure Lua.
 
-#### 8.3.6 `HUD.create_backlight_indicator( x, y, width, hight, "condition", red, green, blue, alpha )`
+#### C.3.6 `HUD.create_backlight_indicator( x, y, width, hight, "condition", red, green, blue, alpha )`
 1. *x* = Horizontal position of the area relative to the element.
 2. *y* = Vertical position of the area relative to the element.
 3. *width* = The width in pixel.
@@ -1560,7 +3377,7 @@ If you want to print variable values, use the `HUD.draw_fstring()` function. The
 
 If the expression results into `true`, the area will be filled with the given color.
 
-#### 8.3.7 `HUD.create_click_action( x, y, width, hight, "action" )`
+#### C.3.7 `HUD.create_click_action( x, y, width, hight, "action" )`
 1. *x* = Horizontal position of the click-sensitive area relative to the element.
 2. *y* = Vertical position of the click-sensitive area relative to the element.
 3. *width* = The width in pixel.
@@ -1569,7 +3386,7 @@ If the expression results into `true`, the area will be filled with the given co
 
 If the user clicks into the sensitive area, the action will be done. This will always resume the click.
 
-#### 8.3.8 `HUD.create_click_switch( x, y, width, hight, "variable", value, alternative value )`
+#### C.3.8 `HUD.create_click_switch( x, y, width, hight, "variable", value, alternative value )`
 1. *x* = Horizontal position of the click-sensitive area relative to the element.
 2. *y* = Vertical position of the click-sensitive area relative to the element.
 3. *width* = The width in pixel.
@@ -1580,7 +3397,7 @@ If the user clicks into the sensitive area, the action will be done. This will a
 
 If the user clicks into the sensitive area, the variable will be set to the value. But if it contains the value, it will be set to the alternative value.
 
-#### 8.3.9 `HUD.create_wheel_action( x, y, width, hight, "action" )`
+#### C.3.9 `HUD.create_wheel_action( x, y, width, hight, "action" )`
 1. *x* = Horizontal position of the sensitive area relative to the element.
 2. *y* = Vertical position of the sensitive area relative to the element.
 3. *width* = The width in pixel.
@@ -1593,1221 +3410,13 @@ You can use the predefined variable `MOUSE_WHEEL_CLICKS` to define the action. T
 
 <!-- pagebreak -->
 
-## 9. XPLMNavigation
-You can use all functions from the XPLMNavigation SDK Part delivered by Sandy Barbour. Get more info on it here:
-
-[https://developer.x-plane.com/sdk/XPLMNavigation/](https://developer.x-plane.com/sdk/XPLMNavigation/)
-
-When you use the functions in Lua, you will have to use a different spelling, as Lua does not need pointers to return more than one value. The correct spelling is shown in the following function description.
-
-### 9.1 Functions from XPLMNavigation
-
-#### 9.1.1 `nav_reference = XPLMGetFirstNavAid()`
-
-#### 9.1.2 `next_nav_reference = XPLMGetNextNavAid( inNavAidRef )`
-
-#### 9.1.3 `first_nav_reference = XPLMFindFirstNavAidOfType( inType )`
-
-#### 9.1.4 `last_nav_reference = XPLMFindLastNavAidOfType( inType )`
-
-#### 9.1.5 `nav_reference = XPLMFindNavAid( inNameFragment, inIDFragment, inLat, inLon, inFrequency, inType)`
-
-#### 9.1.6 `outType, outLatitude, outLongitude, outHeight, outFrequency, outHeading, outID, outName = XPLMGetNavAidInfo( inRef )`
-
-#### 9.1.7 `index_count = XPLMCountFMSEntries()`
-
-#### 9.1.8 `index = XPLMGetDisplayedFMSEntry()`
-
-#### 9.1.9 `index = XPLMGetDestinationFMSEntry()`
-
-#### 9.1.10 `XPLMSetDisplayedFMSEntry( inIndex )`
-
-#### 9.1.11 `XPLMSetDestinationFMSEntry( inIndex )`
-
-#### 9.1.12 `outType, outID, outRef, outAltitude, outLat, outLon = XPLMGetFMSEntryInfo( inIndex )`
-
-#### 9.1.13 `XPLMSetFMSEntryInfo( inIndex, inRef, inAltitude)`
-
-#### 9.1.14 `XPLMSetFMSEntryLatLon( inIndex, inLat, inLon, inAltitude)`
-
-#### 9.1.15 `XPLMClearFMSEntry( inIndex )`
-If you have to use inType or outType, you will have to manage integer values, not strings. You can use the variables (Lua does not know constants) `XPLM_NAV_NOT_FOUND`, `xplm_Nav_Unknown`, `xplm_Nav_Airport`, `xplm_Nav_NDB`, `xplm_Nav_VOR`, `xplm_Nav_ILS`, `xplm_Nav_Localizer`, `xplm_Nav_GlideSlope`, `xplm_Nav_OuterMarker`, `xplm_Nav_MiddleMarker`, `xplm_Nav_InnerMarker`, `xplm_Nav_Fix`, `xplm_Nav_DME` and `xplm_Nav_LatLon`.
-
-The value `outReg` from `XPLMGetNavAidInfo( inIndex )` will not be returned by Lua, because it's useless for your script. If you want a ninth value, you will always get a `nil` value.
-
----
-
-### 9.2 Multi-Device FMS Flight Plans (XPSDK 4.1 / XPLM 410 -- X-Plane 12.1+)
-Starting with version 2.8.26, FlyWithLua exposes all 13 **XPSDK 4.1** (`XPLM 410`, X-Plane 12.1+; see the `SDK_VERSION` table in Section 2.1) multi-device FMS flight-plan functions. These are resolved dynamically at runtime via `DynaXPLM`, so scripts remain safe on X-Plane 11 and older X-Plane 12 builds (returning `nil`, `false`, or performing a safe no-op when unavailable).
-
-The first argument `inFlightPlan` selects which FMS/GPS flight plan to access using one of the global constants: `xplm_Fpl_Pilot_Primary` (0), `xplm_Fpl_CoPilot_Primary` (1), `xplm_Fpl_Pilot_Approach` (2), `xplm_Fpl_CoPilot_Approach` (3), `xplm_Fpl_Pilot_Temporary` (4), or `xplm_Fpl_CoPilot_Temporary` (5).
-
-#### 9.2.1 `index_count = XPLMCountFMSFlightPlanEntries( inFlightPlan )`
-
-#### 9.2.2 `index = XPLMGetDisplayedFMSFlightPlanEntry( inFlightPlan )`
-
-#### 9.2.3 `index = XPLMGetDestinationFMSFlightPlanEntry( inFlightPlan )`
-
-#### 9.2.4 `XPLMSetDisplayedFMSFlightPlanEntry( inFlightPlan, inIndex )`
-
-#### 9.2.5 `XPLMSetDestinationFMSFlightPlanEntry( inFlightPlan, inIndex )`
-
-#### 9.2.6 `XPLMSetDirectToFMSFlightPlanEntry( inFlightPlan, inIndex )`
-
-#### 9.2.7 `outType, outID, outRef, outAltitude, outLat, outLon = XPLMGetFMSFlightPlanEntryInfo( inFlightPlan, inIndex )`
-
-#### 9.2.8 `XPLMSetFMSFlightPlanEntryInfo( inFlightPlan, inIndex, inRef, inAltitude )`
-
-#### 9.2.9 `XPLMSetFMSFlightPlanEntryLatLon( inFlightPlan, inIndex, inLat, inLon, inAltitude )`
-
-#### 9.2.10 `XPLMSetFMSFlightPlanEntryLatLonWithId( inFlightPlan, inIndex, inLat, inLon, inAltitude, inID )`
-
-#### 9.2.11 `XPLMClearFMSFlightPlanEntry( inFlightPlan, inIndex )`
-
-#### 9.2.12 `ok = XPLMLoadFMSFlightPlan( inDevice, inFmsText )`
-Loads an X-Plane `.fms` text string into the specified FMS device (`inDevice`: `0` = pilot, `1` = co-pilot). Returns `true` on success or `false` on failure/unavailability.
-
-#### 9.2.13 `fms_text = XPLMSaveFMSFlightPlan( inDevice )`
-Serializes the specified FMS device's active flight plan (`0` = pilot, `1` = co-pilot) and returns it as a Lua string (or `nil` if unavailable).
-
-<!-- pagebreak -->
-
-## 10. Access HID devices
-Since version 2.1 of FlyWithLua, you can access HID devices at low level. This is really cool for cockpit builders. Normal users can skip this section.
-
-### 10.1 Pre-defined variables
-
-#### 10.1.1 `NUMBER_OF_HID_DEVICES`
-Integer value showing the number of HID devices, you can access from FlyWithLua.
-
-#### 10.1.2 `ALL_HID_DEVICES`
-All HID devices found are stored in a table `ALL_HID_DEVICES`. The table has elements indexed from 1 to `NUMBER_OF_HID_DEVICES`. Each elements has sub-elements. You can see all sub-elements when you write a debug file. Here is an example of the first HID device on my Windows 7 development system:
-<!-- vspace-ui: 8 -->
-```lua
-ALL_HID_DEVICES[1].vendor_id         = 1103 (0x44f)
-ALL_HID_DEVICES[1].product_id          = 45322 (0xb10a)
-ALL_HID_DEVICES[1].release_number      = 1280 (0x500)
-ALL_HID_DEVICES[1].interface_number    = -1 (0xffffffff)
-ALL_HID_DEVICES[1].usage_page          = 1 (0x1)
-ALL_HID_DEVICES[1].usage               = 4 (0x4)
-ALL_HID_DEVICES[1].path                = \\?\hid#vid_044f&pid_b10a#7&5a04db4&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}
-ALL_HID_DEVICES[1].serial_number       = ?
-ALL_HID_DEVICES[1].manufacturer_string = Thrustmaster
-ALL_HID_DEVICES[1].product_string      = T.16000M
-```
-
----
-
-### 10.2 HID related functions
-To access to HID devices, FlyWithLua uses a C-library [HIDAPI](http://www.signal11.us/oss/hidapi/) from Alan Ott, Signal 11 Software. As Lua isn't C, the function calls are different.
-
-#### 10.2.1 `table, number = create_HID_table()`
-1. *table* = A table to be filled with the complete info about all HID devices found.
-2. *number* = An integer representing the number of elements in the table.
-
-Every time Lua restarts, it will generate a table and a number as a global variable set like shown above. The code line to do this is:
-
-`ALL_HID_DEVICES, NUMBER_OF_HID_DEVICES = create_HID_table()`
-
-If you plug a device in or out, the global variables won't change. As most of the pre-defined variables, they are filled when Lua (re)starts. There are dynamic pre-defined variables like `MOUSE_X`, `MOUSE_Y`, `SCREEN_WIDTH` or `SCREEN_HIGHT`, but a dynamic filled variable consumes more CPU time. As pluggin in and out devices is not a typical behavior of simulator pilots during flight, the decision was not to listen to HID plugging events.
-
-The function `create_HID_table()` will replace all the enumeration stuff from the original
-[HIDAPI](http://www.signal11.us/oss/hidapi/) library. Just examine the table `ALL_HID_DEVICES` if you need info generated by the following functions **not implemented** into FlyWithLua:
-
-`hid_enumerate()` and `hid_free_enumerate()`
-
-#### 10.2.2 `device = hid_open( vendor_ID, product_ID )`
-1. *device* = A C-pointer to the object generated by the HIDAPI function to handle the HID device (a userdata variable).
-2. *vendor_ID* = The vendor ID of the device you want to open, an integer number.
-3. *product_ID* = The product ID of the device you want to open, an integer number.
-
-This will open the first device matching to your given IDs. Unlike the original library HIDAPI you can't search for a serial number. This is a limitation to Lua, that can't handle wchar strings. Use the next function, if you need to access a discrete device from a set of unique devices:
-
-#### 10.2.3 `device = hid_open_path( path )`
-1. *device* = A C-pointer to the object generated by the HIDAPI function to handle the HID device (a userdata variable).
-2. *path* = The path representing the device you want to open. This string can be taken from the global variable like: `ALL_HID_DEVICES[`*n*`].path`.
-
-#### 10.2.4 `hid_close( device )`
-1. *device* = The pointer to the devices, given by the opening function.
-
-This function closes a connection to a HID device. When Lua restarts, it automatically closes all open connections to HID devices. It's not a good way to create code, but if you like you can forget to close the connections and let Lua do the work.
-
-#### 10.2.5 `hid_write( device, report ID, value, ... )`
-1. *device* = The pointer to the devices, given by the opening function.
-2. *report ID* = The report ID you want to write. For devices which only support a single report, this must be set to 0 (zero).
-3. *value, ...* = A set of integer values (range 0 to 255) to be written.
-
-FlyWithLua will automatically count the number of values you give to the function `hid_write`, unlike the original HIDAPI library, you can't give a string plus number of elements.
-
-#### 10.2.6 `nov, variable, ... = hid_read_timeout( device, nov wanted, milliseconds )`
-1. *nov* = A variable to store the number of values returned by the function. If the number is lower than the number of variables you want to be filled, the variables without a return value are filled with `nil` (typical to Lua).
-2. *variable, ...* = A list of variables to store the values in.
-3. *device* = The pointer to the devices, given by the opening function.
-4. *nov wanted* = The number of values you want to receive.
-5. *milliseconds* = The timeout in milliseconds the functions waits until receive process is canceled.
-
-You must provide a set of variables to store every byte of the returned message, not a single string variable. If you are familiar to the original HIDAPI library, this may be unusual to you.
-
-#### 10.2.7 `nov, variable, ... = hid_read_timeout( device, nov wanted )`
-The same as above, but without a timeout. If the device declines to answer, the simulator will freeze. As this is normally not wanted, set the device connection to non-blocking:
-
-#### 10.2.8 `success = hid_set_nonblocking( device, nonblock )`
-1. *success* = A variable to check if the execution was successfully. If the function does it's job right, the return value will be 0 (zero), otherwise it returns -1.
-2. *device* = The pointer to the devices, given by the opening function.
-3. *nonblock* = Defines if the connection should be non-blocking (set this value to 1) or blocking (set this value to 0).
-
-#### 10.2.9 `nobw = hid_send_feature_report( device, report ID, value, ... )`
-1. *nobw* = The number of bytes written by the function. Use it to control, if the function completes it's job as expected. The number of bytes should be equal to the number of values plus one for the report ID. In case of an error, it will return -1.
-2. *device* = The pointer to the devices, given by the opening function.
-3. *report ID* = The report ID you want to write. For devices which only support a single report, this must be set to 0 (zero).
-4. *value, ...* = A set of integer values (range 0 to 255) to be written.
-
-This function sends a feature report to the HID device.
-
-Time for an example? Let's set the brightness of a Saitek BIP panel to 80%.
-<!-- vspace-ui: 8 -->
-```lua
--- define the brightness we want to set (range 0 to 100)
-BIP_brightness = 80
-
--- vendor ID and product ID for a BIP = 0x6a3 and 0xb4e
-my_first_BIP = hid_open( 0x6a3, 0xb4e )
-
--- check if the device was opened and set brightness
-if my_first_BIP == nil then
-  print("Oh, no! We can't find our BIP panel!")
-else
-  -- 0xb2 = report ID for brightness
-  hid_send_feature_report( my_first_BIP, 0xb2, BIP_brightness )
-end
-
--- close the connection to the device
-hid_close( my_first_BIP )
-```
-<!-- vspace-ui: 8 -->
-As you can see, we ignored the return value ot the function `hid_sent_feature_report()`. This is allowed, and we control the function by observing the panel brightness with our eyes.
-
-#### 10.2.10 `nobw = hid_send_filled_feature_report( device, report ID, nobts, value, ... )`
-1. *nobw* = The number of bytes written by the function. Use it to control, if the function completes it's job as expected. The number of bytes should be equal to the number of values plus one for the report ID. In case of an error, it will return -1.
-2. *device* = The pointer to the devices, given by the opening function.
-3. *report ID* = The report ID you want to write. For devices which only support a single report, this must be set to 0 (zero).
-4. *nobts* = The number of bytes to send. If you give too less values, it will be filled up with zeros.
-5. *value, ...* = A set of integer values (range 0 to 255) to be written.
-
-This function sends a feature report to the HID device like the one above. The only difference is, that it can fill up the data to send with zeros to a given lenght of data.
-
-#### 10.2.11 `nobr, report ID, variable, ... = hid_get_feature_report( device, novw )`
-1. *nobr* = Number of bytes received (including the report ID).
-2. *report ID* = The report ID the device sends.
-3. *variable, ...* = A list of variables to store the values in.
-4. *device* = The pointer to the devices, given by the opening function.
-5. *novw* = Number of values we want to receive. This will **not** include the report ID!
-
-Never confuse the number of bytes with the number of values. If you want to receive a feature report containing four bytes of data, use this line of code:
-
-`novr, report_id, one, two, three, four = hid_get_feature_report(my_device, 4)`
-
----
-
-### 10.3 The Arcaze USB module
-If you want to build your own home cockpit, but you don't like the prebuild systems, why not building your own design. With a little USB board you are able to communicate with FlyWithLua using USB HID feature reports. I will demonstrate this with an example using the Arcaze USB board and his additional display driver board. Both are relative cheap hardware and you can order it here:
-
-[http://simple-solutions.de](http://simple-solutions.de)
-
-Of course this will work with every other hardware too, so why should you use the Arcaze USB device? Because it's very well documented:
-
-[http://wiki.simple-solutions.de/en/products/Arcaze/Arcaze-USB/Arcaze-USB_SDK/Feature_Report_Protocol](http://wiki.simple-solutions.de/en/products/Arcaze/Arcaze-USB/Arcaze-USB_SDK/Feature_Report_Protocol)
-
-In FlyWithLua there is a module to access the Arcaze device via USB HID feature reports. Even if you have absolutely no idea of feature reports, it's very easy to use the Arcase with the included module. The first thing to do is loading the module, if you want to get access to it.
-
-`require "arcaze"`
-
-Start your script with this line, to load the module.
-
-Then you will have to connect to the device. Let's say you have only one Arcaze connected, so we can do this:
-
-`my_arcaze = arcaze.open_first_device()`
-
-Please remember to start all commands from a module with the name of the module and a dot between the name and the command.
-
-After that, the variable `my_arcase` will contain a handle to the device. If you have more than one device, this is the way you identify them.
-
-If the pins A1 and A2 are connected to a rotary encoder, we can read it's relative position value.
-
-`encoder_value = arcaze.read_encoders( my_arcaze )`
-
-Now we want to show the value of the encoder on the seven-segment-display. We connect a six element display to the display driver 32 board at channel "2A". First we init the display driver:
-
-`arcaze.init_display( my_arcaze, "2A", 15, 6)`
-
-This little line of code shows the value:
-
-`arcaze.show(my_first_arcaze, "2A", 0xff, encoder_value)`
-
-Repeat the reading and writing every frame to play around with the little Arcaze board.
-
-Here are all functions the arcaze module provides:
-
-#### 10.3.1 `device = arcaze.open_first_device()`
-1. *device* = The pointer to the devices, or -1 if it fails to open the Arcaze USB.
-
-This will open the first Arcaze USB board FlyWithLua will find. If there is no Arcaze to open, the function will return -1 instead of the device handler.
-
-#### 10.3.2 `A1, A2, A3, ..., B19, B20 = arcaze.read_pins( device )`
-1. *A1, A2, A3, ..., B19, B20* = The variables to be filled with the pins values (0 or 1).
-2. *device* = The pointer to the devices, given by the opening function.
-
-This will fill up to 40 variables with the value 0 (zero) or 1 (one), depending on the input pins on the Arcaze Board. The first variable will be filled depending on the two pins labled `A1`, the second depending on `A2` and so on. If the pin pair is connected (closed), than a value of 1 is returned, else the value is 0 (and the pin pair isn't connected or open).
-
-Use the underscore to skip a value. If the pin pairs `A3` and `A4` are connected to a rotary encoder, and `A1`, `A2` and `A5` should control battery, avoinics and generator switch, than you can write a little script like this:
-<!-- vspace-ui: 8 -->
-```lua
-require "arcaze"
-
--- open the device
-my_arcaze = arcaze.open_first_device()
-
--- use DataRefs to control the sim
-DataRef("battery", "sim/cockpit/electrical/battery_on", "writable")
-DataRef("avoinics", "sim/cockpit/electrical/avionics_on", "writable")
-DataRef("generator", "sim/cockpit/electrical/generator_on", "writable", 0)
-
--- set the DataRefs by reading pin pairs A1, A2 and A5
-do_every_frame("battery, avoinics, _, _, generator = arcaze.read_pins( my_arcaze )")
-```
-<!-- vspace-ui: 8 -->
-#### 10.3.3 `ADC1, ADC2, ADC3, ADC4, ADC5, ADC6 = arcaze.read_ADCs( device )`
-1. *ADC1, ADC2, ADC3, ADC4, ADC5, ADC6* = The variables to be filled with the six ADC values (range 0 to 4095).
-2. *device* = The pointer to the devices, given by the opening function.
-
-Read out the six analog values as 12-bit integer values. This is used to connect potis to X-Plane.
-
-#### 10.3.4 `E1, E2, E3, ..., E19, E20 = arcaze.read_encoders( device )`
-1. *E1, E2, E3, ..., E19, E20* = The variables to be filled with the encoder values (range 0 to 65535).
-2. *device* = The pointer to the devices, given by the opening function.
-
-Encoders must be connected to pairs of pin pairs. The first encoder `E1` must be connected to the pin pairs `A1` and `A2`, the last encoder `E20` must be connected to the pin pairs `B19` and `B20`.
-
-The rotary encoder logic of the Arcaze USB board will produce a relative value between 0x0000 and 0xffff. It will count all positive and negative edges of both channels, so normally it makes 4 steps for each turn. The values can start whereever they want, so don't expect 0x0000 when the device is pluged into the USB port. See the example script `little arcaze radio.lua` to see the usage of rotary encoders in detail.
-
-#### 10.3.5 `arcaze.set_all_pins_for_input( device )`
-1. *device* = The pointer to the devices, given by the opening function.
-
-All 40 pin pairs can be used as inputs or outputs. This function will set all pin pairs to input mode. Use it before defining the output pins, to make tabula rasa.
-
-#### 10.3.6 `arcaze.set_pin_direction( device, pin, direction )`
-1. *device* = The pointer to the devices, given by the opening function.
-2. *pin* = The number of the pin pair to be set. Pin pair `A1` is 0, `B20` is 39.
-3. *direction* = The direction to be set. Can be "input" or 0 for input direction, else use "output" or 1 for output direction.
-
-This will set the direction of a pin pair. Please remember that the number starts with 0, similar to X-Plane's joystick button numbers, as this is the standard counting of pure C code. You are operating really low level here!
-
-#### 10.3.7 `arcaze.set_pin( device, pin, value )`
-1. *device* = The pointer to the devices, given by the opening function.
-2. *pin* = The number of the pin pair to be set. Pin pair `A1` is 0, `B20` is 39.
-3. *value* = The value to be set. Can be "off" or 0 to open the output, else use "on" or 1 to close the output pins.
-
-This will set a pin pair. Please remember that the number starts with 0, similar to X-Plane's joystick button numbers, as this is the standard counting of pure C code. You should never set a pin that is defined as an input pin!
-
-#### 10.3.8 `arcaze.init_display( device, address, intensity, scan_limit )`
-1. *device* = The pointer to the devices, given by the opening function.
-2. *address* = The address where the display unit is connected to, for example "1a" (range "1a" to "4b", a string value). The address is printed onto the display driver board.
-3. *intensity* = The value for the LED intensity (range 0 to 15).
-4. *scan_limit* = The number of digits to be filled (range 4 to 8).
-
-Use this once to initialize the display driver.
-
-#### 10.3.9 `arcaze.init_display( device, address )`
-1. *device* = The pointer to the devices, given by the opening function.
-2. *address* = The address where the display unit is connected to, for example "1a" (range "1a" to "4b", a string value). The address is printed onto the display driver board.
-
-If you let the intensity and scan limit away, FlyWithLua will guess an intensity of 15 (full) and 8 digits.
-
-The display will show some nonsense data until you use this function:
-
-#### 10.3.10 `arcaze.show( device, address, mask, value_string )`
-1. *device* = The pointer to the devices, given by the opening function.
-2. *address* = The address where the display unit is connected to, for example "1a" (range "1a" to "4b", a string value). The address is printed onto the display driver board.
-3. *mask* = A bit mask of the digits to be set (range 0x00 to 0xff). If unsure, use 0xff.
-4. *value_string* = The string to be displayed.
-
-The mask will define the digits to be manipulated as a bit mask. If you say 0xff as the mask, all eight digits will be set.
-
-The value string is a string containing a numeric value. A decimal point "." can be used and the negative sign "-". A space will left the digit blank.
-
-All ports "1a", "2a", "3a" and "4a" are filled from right to left, so you can do this:
-
-`arcaze.show( my_arcaze, "1a", 0xff, "-4")`
-
-But on the left-filled ports, you should write a code like this:
-
-`arcaze.show( my_arcaze, "1b", 0xff, "      -4")`
-
-This code has six spaces in front of the substring "-4", to be shown on the right side of the display.
-
-See the example script `little arcaze radio.lua` to see the usage of seven segment displays.
-
-<!-- pagebreak -->
-
-## 11. Classic and modern mode
-*Definition:*
-All scripts are "modern type" scripts, until you use one of the functions `XPLMSetDatai()`,  
- `XPLMSetDataf()`, `XPLMSetDatad()`, `XPLMSetDatavi()` or `XPLMSetDatavf()`. If a script uses one of these functions, in FlyWithLua version 2.1 the use of `dataref()`, `get()`, `set()` and `set_array()` is prohibited. Since version 2.2.1 you can mix them without any error.
-
-The command `XPLMSetDatab()` (along with `XPLMGetDatab()`, `XPLMCanWriteDataRef()`, `XPLMIsDataRefGood()`, and modern XPLM 400+ APIs) is now available directly in FlyWithLua v2.8.26+ -- see [Documentation/Guides/FlyWithLua_Modern_XPLM_API_Guide.pdf](../Guides/FlyWithLua_Modern_XPLM_API_Guide.pdf) for the complete reference. For quick high-level access, you can also use `get()` and `set()`. Remember that common aircraft strings are already available in the predefined variables `PLANE_ICAO` and `PLANE_TAILNUMBER`.
-
-All modern script files work like a big PLC. You define the DataRefs you want as input and/or output, and FlyWithLua handles all the value transfer from/to the simulator. No worry about different types, clean code with perfect readability. But all the comfort you get will cost a little bit of performance. If you are a performance fetishist wanting to squeeze out your CPU, but you only have poor skills in C/C++, then you will probably want to write "classic mode" script files.
-
-Or in shorter words, classic mode leaves away the comfort and gives DataRef handling to your responsibility. A big chance to get a super fast, ugly to read script code.
-
-### 11.1 Reading classic functions
-To pull a value out of the simulator, you must use one of the following functions, depending on the type of the DataRef.
-
-#### 11.1.1 `variable = XPLMGetDatai( DataRef )`
-1. *variable* = The lua variable, you want the value to be pushed in.
-2. *DataRef* = The reference(!) of the DataRef you want to read out.
-
-Reading out an integer DataRef. Since v2.8.26, FlyWithLua checks the handle and DataRef type mask before reading and safely returns `0` on a type mismatch.
-
-#### 11.1.2 `variable = XPLMGetDataf( DataRef )`
-1. *variable* = The lua variable, you want the value to be pushed in.
-2. *DataRef* = The reference(!) of the DataRef you want to read out.
-
-Reading out a float DataRef. Since v2.8.26, FlyWithLua checks the handle and DataRef type mask before reading and safely returns `0.0` on a type mismatch.
-
-#### 11.1.3 `variable = XPLMGetDatad( DataRef )`
-1. *variable* = The lua variable, you want the value to be pushed in.
-2. *DataRef* = The reference(!) of the DataRef you want to read out.
-
-Reading out a double DataRef. Since v2.8.26, FlyWithLua checks the handle and DataRef type mask before reading and safely returns `0.0` on a type mismatch.
-
-#### 11.1.4 `table = XPLMGetDatavi( DataRef, inIndex, inMax [, one_based] )`
-1. *table* = The lua table, you want the value to be pushed in.
-2. *DataRef* = The reference(!) of the DataRef you want to read out.
-3. *inIndex* = The index where you want to start.
-4. *inMax* = The number of values you want to access.
-5. *one_based* = Optional boolean (v2.8.26+, default `false`). Pass `true` to populate a native 1-based Lua array (`table[1] .. table[count]`) compatible with `#table` and `ipairs()`.
-
-Reading out an integer DataRef array (pass just `DataRef` with 1 argument to query the total array length). Since v2.8.26, FlyWithLua clamps slices to the real array bounds and supports arrays larger than 100 elements. By default (`one_based` omitted or `false`), the Lua table stores values with the X-Plane index (`inIndex + i`), starting at `0` when `inIndex == 0` -- matching legacy FlyWithLua scripts, where `ipairs()` should be avoided. Pass `true` as the 4th argument in v2.8.26+ to get a standard 1-based Lua array instead.
-
-#### 11.1.5 `table = XPLMGetDatavf( DataRef, inIndex, inMax [, one_based] )`
-1. *table* = The lua table, you want the value to be pushed in.
-2. *DataRef* = The reference(!) of the DataRef you want to read out.
-3. *inIndex* = The index where you want to start.
-4. *inMax* = The number of values you want to access.
-5. *one_based* = Optional boolean (v2.8.26+, default `false`). Pass `true` for a native 1-based Lua array (`table[1] .. table[count]`).
-
-The same as above, but for float array DataRefs (pass just `DataRef` with 1 argument to query the total array length).
-
-#### 11.1.6 `string or length = XPLMGetDatab( DataRef [, inOffset, inMax] )`
-1. *DataRef* = The reference(!) of the byte-array DataRef you want to read.
-2. *inOffset* = Optional byte offset (default `0`).
-3. *inMax* = Optional maximum byte count.
-
-Added in v2.8.26. With 1 argument, returns the total byte length of the DataRef as an integer. With 2 or 3 arguments (or pass `inOffset = 0` to read from the start), returns a Lua string containing the raw bytes read (may contain embedded NUL bytes). Returns `nil` if the handle is invalid or not a byte-array DataRef.
-
-#### 11.1.7 `writable = XPLMCanWriteDataRef( DataRef )`
-Added in v2.8.26. Returns `true` if the DataRef handle is valid and writable, or `false` otherwise.
-
-#### 11.1.8 `valid = XPLMIsDataRefGood( DataRef )`
-Added in v2.8.26. Returns `true` if the DataRef handle is still valid in X-Plane, or `false` if it is `nil` or stale.
-
-#### 11.1.9 `userdata variable = XPLMFindDataRef( DataRef Name )`
-1. *userdata variable* = The lua variable, you want the reference to be pushed in.
-2. *DataRef name* = The name of the DataRef you want to know as a string.
-
-The Lua variable will be filled with a "userdata". This means, that you can't do anything with its value. It's only needed for the XPLM functions.
-
-#### 11.1.10 `userdata variable = XPLMFindCommand( Command Name )`
-1. *userdata variable* = The lua variable, you want the reference to be pushed in.
-2. *Command name* = The name of the Command you want to know as a string.
-
-The Lua variable will be filled with a "userdata". This means, that you can't do anything with its value. One use case would be to wait until the specified command is not NIL before doing a set_button_assignment as some plugins may create commands during load time. This is an alternative to waiting for a fixed duration in the script for the Command to be created.
-
-#### 11.1.11 `datatype variable = XPLMGetDataRefTypes( DataRef reference )`
-1. *datatype variable* = The lua variable, you want the DataRef type to be pushed in.
-2. *DataRef reference* = The reference of the DataRef you want to know its type.
-
-The Lua variable will be filled with an integer bitmask showing the type(s) of the DataRef. The DataRef must be given by its reference, not by its name. Since v2.8.26, the following global type-mask constants are predefined for use with `bit.band()`: `xplmType_Unknown` (0), `xplmType_Int` (1), `xplmType_Float` (2), `xplmType_Double` (4), `xplmType_FloatArray` (8), `xplmType_IntArray` (16), and `xplmType_Data` (32).
-
-This is a little example:
-
-![Classic Mode DataRef Example](../images/manual/FWLclassic.jpg)
-
-Forget the rest of the code and look at lines 8 to 25. They show how to handle an array DataRef by reading and manipulation the battery. (In the more modern versions of X-Plane there is in fact more than one battery! But most planes only interact with the first battery.)
-
-As you can see in line 8, the following functions will read references instead of strings. It is not possible to write:
-
-`t = XPLMGetDatavi("sim/cockpit/electrical/battery_array_on", 0, 4)`
-
-You should not pass a DataRef name string directly -- since v2.8.26 FlyWithLua rejects invalid or non-userdata handles safely instead of crashing, but you still need to call `XPLMFindDataRef()` first (and cache the handle rather than calling it every frame).
-
-In line no. 9 you force Lua to print `batref`, the variable holding the reference to the battery DataRef. Lua says "`FlyWithLua Error: nothing to say.`" because a reference is stored as a userdata, and can not be converted into a string, so the automatic converter results in `nil` and the `print()` function can't print it.
-
----
-
-### 11.2 Writing classic functions
-To give values back to X-Plane, use one of these functions:
-
-#### 11.2.1 `XPLMSetDatai( DataRef, variable or value)`
-1. *DataRef* = The reference(!) of the DataRef you want to write into.
-2. *variable or value* = The lua variable, carrying the value you want to write, or a value directly.
-
-Use this for integer DataRefs.
-
-#### 11.2.2 `XPLMSetDataf( DataRef, variable or value)`
-1. *DataRef* = The reference(!) of the DataRef you want to write into.
-2. *variable or value* = The lua variable, carrying the value you want to write, or a value directly.
-
-Use this for float DataRefs.
-
-#### 11.2.3 `XPLMSetDatad( DataRef, variable or value)`
-1. *DataRef* = The reference(!) of the DataRef you want to write into.
-2. *variable or value* = The lua variable, carrying the value you want to write, or a value directly.
-
-Use this for double DataRefs.
-
-#### 11.2.4 `XPLMSetDatavi( DataRef, table, inIndex, inMax [, one_based] )`
-1. *DataRef* = The reference(!) of the DataRef you want to write into.
-2. *table* = The lua table, carrying the values you want to write, with matching indexes (`table[inIndex + i]` by default, or `table[1 + i]` when `one_based = true`).
-3. *inIndex* = The X-Plane array index where you want to start writing.
-4. *inMax* = The number of values you want to write.
-5. *one_based* = Optional boolean (v2.8.26+, default `false`). Pass `true` to read elements from a standard 1-based Lua array (`table[1] .. table[inMax]`) and write them to X-Plane starting at `inIndex`.
-
-Use this for integer array DataRefs.
-
-#### 11.2.5 `XPLMSetDatavf( DataRef, table, inIndex, inMax [, one_based] )`
-1. *DataRef* = The reference(!) of the DataRef you want to write into.
-2. *table* = The lua table, carrying the values you want to write, with matching indexes (`table[inIndex + i]` by default, or `table[1 + i]` when `one_based = true`).
-3. *inIndex* = The X-Plane array index where you want to start writing.
-4. *inMax* = The number of values you want to write.
-5. *one_based* = Optional boolean (v2.8.26+, default `false`). Pass `true` to read elements from a standard 1-based Lua array (`table[1] .. table[inMax]`) and write them to X-Plane starting at `inIndex`.
-
-Use this for float array DataRefs.
-
-#### 11.2.6 `XPLMSetDatab( DataRef, string [, inOffset, inCount] )`
-1. *DataRef* = The reference(!) of the byte-array DataRef you want to write into.
-2. *string* = A Lua string whose raw bytes will be written.
-3. *inOffset* = Optional byte offset (default `0`).
-4. *inCount* = Optional byte count (defaults to the full length of *string*).
-
-Added in v2.8.26. Writes raw bytes to a writable `xplmType_Data` DataRef. Since v2.8.26, all `XPLMSetData*` functions validate the DataRef handle, type bitmask, and writability (`XPLMCanWriteDataRef`) before writing, safely ignoring invalid or read-only writes instead of crashing.
-
-<!-- pagebreak -->
-
-## 12. The Lua way to access DataRefs
-Classic code can be fine and super fast, but it is hard to read (and write). And all the methods to access DataRefs we know until now aren't good Lua code. The classic approach comes from the SDK's C code, so it fakes C-style to Lua. The modern style fakes a PLC and transfers DataRefs to Lua variables. A clever code, but a little bit confusing when we want to access array DataRefs. And it consumes more CPU power.
-
-### 12.1 A magic metatable
-The Lua way of life is to use a metatable. Metatables are one of the primary features making Lua unique to other programming languages. FlyWithLua respects this of course, and provides a magic metatable `DATAREF_META_TABLE`.
-
-The magic metatable is defined in the file FlyWithLua.ini:
-<!-- vspace-ui: 8 -->
-```lua
--- create a magic metatable
-DATAREF_META_TABLE = {}
-DATAREF_META_TABLE.__index = function(t, key) return peek(t.reference, t.reftype, key) end
-DATAREF_META_TABLE.__newindex = function(t, key, value) poke(t.reference, t.reftype, key, value) end
-```
-<!-- vspace-ui: 8 -->
-There are two undocumented functions in this metatable, `peek()` and `poke()`. Don't care about them. You do not need these functions, if you want to write a Lua-style script.
-
-More important is, how the metatable works. It expects two values, `reference` and `reftype` as elements of the table it is attached to.
-
-Let's create an empty table, add the elements needed by the metatable and attach the metatable to the table. In this example, we will access the well known battery DataRef.
-<!-- vspace-ui: 8 -->
-```lua
-battery = {}
-battery.reference = XPLMFindDataRef( "sim/cockpit/electrical/battery_array_on" )
-battery.reftype = XPLMGetDataRefTypes( battery.reference )
-setmetatable( battery, DATAREF_META_TABLE )
-```
-<!-- vspace-ui: 8 -->
-Now we test the code in the FlyWithLua Developer Console (`Plugins > FlyWithLua > Developer Console`):
-
-`print( battery[0] )`
-
-Lua takes a look inside the table `battery`, searching for an element indexed with 0. The table itself does not provide an element with this index.
-
-Lua knows, that a metatable is attached to the table `battery`, so it looks into the metatable for an element with the given index.
-
-As there is no element `DATAREF_META_TABLE[0]`, Lua looks for an element `__index` inside the metatable. An element `__index` can be found as a function, and Lua now calls it this way:
-
-`DATAREF_META_TABLE.__index( battery, 0 )`
-
-And the function finally returns:
-
-`peek( battery.reference, battery.reftype, 0 )`
-
-This is resolved to 0, if the first battery is off, or to 1 if it is on.
-
-Because of `peek()` and `poke()` ignoring the index, if the DataRef points to a single value instead of an array, you can do the same magic access with all DataRefs X-Plane provides. The only circumstance is to give a dummy index of 0 (zero) to all non-array DataRefs.
-
-And if you give an index to a string DataRef, it will begin with the character at the index position (starting at position 0, not 1).
-
-As `peek()` and `poke()` are C-style functions, all indexes will start at 0 (zero), not 1 (like Lua starts array indexes). This behavior was implemented, because of X-Plane's DataRefs will always use 0 for the first index.
-
-To shorten the code, FlyWithLua provides a function to declare a magic table in one single line of code:
-
-#### 12.1.1 `table = dataref_table( DataRef )`
-1. *table* = The lua table, you want to contain your magic.
-2. *DataRef* = The name of the DataRef as a string.
-
-Creating a new magic table to access the given DataRef, auto detecting the type of the DataRef.
-
-**The function dataref_table() initializes a direct access to the DataRef. This causes a conflict to the PLC *(See section "Understanding PLCs" for more info.)* behavior of FlyWithLua. As a consequence dataref_table() always forces the script to be classic code.**
-
-**Never use dataref() and dataref_table() together in the same script file!**
-
-<!-- pagebreak -->
-
-## 13. Manage your joysticks
-FlyWithLua was made to replace the plugin `Button2DataRef`, a very popular plugin to manage your button and axis assignments. You can completely replace it with FlyWithLua 2.0.
-
-This section of the quick manual will show a step-by-step creating process of a joystick config script.
-
-### 13.1 Get a basic configuration
-The first step is to load your most used plane into the simulator, click into the joystick configuration menu of X-Plane, and setup everything as you want it to be.
-
-Then restart X-Plane (with the same plane). Every time X-Plane is shut down, it saves your last settings in a preference file:
-
-`"/path/to/X-Plane 12/Output/preferences/X-Plane.prf"`
-
-This file keeps all joystick settings for the next run in a non Lua friendly way:
-<!-- vspace-ui: 8 -->
-```lua
-...
-_joy_AXIS_use97 0
-_joy_AXIS_use98 0
-_joy_AXIS_use99 0
-_joy_BUTN_use0 sim/autopilot/fdir_on
-_joy_BUTN_use1 sim/none/none
-_joy_BUTN_use2 sim/view/chase
-_joy_BUTN_use3 sim/view/chase
-_joy_BUTN_use4 sim/general/zoom_in_fast
-_joy_BUTN_use5 sim/general/zoom_out_fast
-_joy_BUTN_use6 sim/none/none
-...
-```
-<!-- vspace-ui: 8 -->
-You could copy&paste the values out of this code, but there is an easier way. FlyWithLua translates X-Plane's preferences saved inside the `X-Plane.prf` file into a Lua readable script code. The code is written to a file named:
-
-`"/path/to/X-Plane 12/Resources/plugins/FlyWithLua/initial_assignments.txt"`
-
-And yes, it's a "`txt`" file, not a script file, because it is made for copy&paste only.
-
-You will find the lines above translated into:
-<!-- vspace-ui: 8 -->
-```lua
-...
-clear_all_button_assignments()
-set_button_assignment( (0*40) + 0, "sim/autopilot/fdir_on" )
-set_button_assignment( (0*40) + 2, "sim/view/chase" )
-set_button_assignment( (0*40) + 3, "sim/view/chase" )
-set_button_assignment( (0*40) + 4, "sim/general/zoom_in_fast" )
-set_button_assignment( (0*40) + 5, "sim/general/zoom_out_fast" )
-...
-```
-<!-- vspace-ui: 8 -->
-FlyWithLua ignores all lines defining axis or buttons to nothing. This is done by the two function calls `clear_all_axis_assignments()` (in line 5) and `clear_all_button_assignments()`.
-
-This prevents you from coding 1600 button assignments and 100 axis assignments.
-
-Write a new script file into the `Scripts` folder and fill it with a copy of the automatic generated configuration code.
-
----
-
-### 13.2 Define your sticks
-As you can see, FlyWithLua has made all button numbers to mathematic exercises. Why that? You can easily see that all your joysticks start with it's first button numbered by a multiple of 40. FlyWithLua prepared the code to use a nice standard function of text editors: "replace".
-
-Go to the beginning of your configuration script and type in a line like this:
-
-`LeftHandSteeringStick = 0`
-
-Then use your editor to replace all "`(0*40)`" with "`LeftHandSteeringStick`".
-
-The result will look similar to this code:
-<!-- vspace-ui: 8 -->
-```lua
-...
-LeftHandSteeringStick = 0
-
-clear_all_button_assignments()
-set_button_assignment( LeftHandSteeringStick + 0, "sim/autopilot/fdir_on" )
-set_button_assignment( LeftHandSteeringStick + 2, "sim/view/chase" )
-set_button_assignment( LeftHandSteeringStick + 3, "sim/view/chase" )
-set_button_assignment( LeftHandSteeringStick + 4, "sim/general/zoom_in_fast" )
-set_button_assignment( LeftHandSteeringStick + 5, "sim/general/zoom_out_fast" )
-...
-```
-<!-- vspace-ui: 8 -->
-Now you are prepared to buy a new USB device. If your stick in your left hand starts at button number 160 after you plug in an other joystick device, you will only have to change one line in your code (line 13 in the example above). This is very cool if you are tired of still reconfiguring your setup, while all the other members of the LAN party starts flying.
-
----
-
-### 13.3 Define type specific assignments
-Next step is to define settings, where plane types other than your favorite one need to be reconfigured. If your most used plane is a C172, and you want to fly the MD902 Explorer and a Bell 206 too, define a "helicopter class".
-
-The helicopter needs all "little helpers" like nullzone, sensitivity or augment at value 0.0 - to give maximum control into your hand.
-
-And of course the throttle has to be replaced by a collective.
-<!-- vspace-ui: 8 -->
-```lua
--- all helicopter will get a unique setting as default
-function set_helicopter_assignments()
-    set_axis_assignment(12, "collective", "normal")
-    set( "sim/joystick/joystick_pitch_nullzone",       0.0 )
-    set( "sim/joystick/joystick_roll_nullzone",        0.0 )
-    set( "sim/joystick/joystick_heading_nullzone",     0.0 )
-    set( "sim/joystick/joystick_pitch_augment",        0.0 )
-    set( "sim/joystick/joystick_roll_augment",         0.0 )
-    set( "sim/joystick/joystick_heading_augment",      0.0 )
-    set( "sim/joystick/joystick_pitch_sensitivity",    0.0 )
-    set( "sim/joystick/joystick_roll_sensitivity",     0.0 )
-    set( "sim/joystick/joystick_heading_sensitivity",  0.0 )
-end
-```
-<!-- vspace-ui: 8 -->
-After these lines of code, you can bind individual Helicopters (or Planes) to your aircraft types:
-<!-- vspace-ui: 8 -->
-```lua
--- MD902 Explorer (EXPL)
-if PLANE_ICAO == "EXPL" then
-    set_helicopter_assignments()
-end
-
--- Bell 206 Dreamfoil
-if PLANE_ICAO == "B06" then
-    set_helicopter_assignments()
-end
-```
-<!-- vspace-ui: 8 -->
-If a plane has no ICAO code, go into the Planemaker and correct it. Or you can use the predefined variable `PLANE_TAILNUMBER` instead of `PLANE_ICAO`, if it is unique to this individual aircraft.
-
-The work has to be done manually, there is no automatic way to define classes and bind aircrafts to them. But it is easy to copy some lines and change the values. If you redefine a button command, use the "button advanced" menu of X-Plane. You can copy&paste the command string.
-
-Finish!
-
-From now on you will always start with the right setting in all aircrafts you cover by your script.
-
----
-
-### 13.4 Lua for cockpit builders
-If you build a home cockpit like with Button2DataRef, you may want to bind buttons to DataRefs. This is different to handle, if you are used to write B2D code, but not too complex.
-
-FlyWithLua offers two functions, `button()` and `last_button()`. The function `button()` needs the number of the button as its argument and delivers `true` if the button is pressed, else you get `false` returned. The function `last_buuton()` gives the state one frame ago.
-
-Let's compare some code. First you get the old Button2DataRef code, followed by the Lua code, doing exactly the same.
-
-This is a typical configuration of a switch firing into a joystick button. If it is pressed (on), the battery should be on, else it should be set to off:
-
-`#IF BUTTON 13 SWITCHES FROM 1 TO 1 SET sim/cockpit/electrical/battery_on TO 1`
-`#IF BUTTON 13 SWITCHES FROM 0 TO 0 SET sim/cockpit/electrical/battery_on TO 0`
-<!-- vspace-ui: 8 -->
-```lua
-if button(13) then
-   set( "sim/cockpit/electrical/battery_on", 1 )
-else
-   set( "sim/cockpit/electrical/battery_on", 0 )
-end
-```
-<!-- vspace-ui: 8 -->
-Next we want to release the parking brake if button 166 is released:
-
-`#IF BUTTON 166 SWITCHES FROM 1 TO 0 SET sim/flightmodel/controls/parkbrake TO 0`
-<!-- vspace-ui: 8 -->
-```lua
-if not button(166) and last_button(166) then
-   set( "sim/flightmodel/controls/parkbrake", 0 )
-end
-```
-<!-- vspace-ui: 8 -->
-Remember to put all your "button code" into a function called every frame. This can be done in this way:
-<!-- vspace-ui: 8 -->
-```lua
-function parkbrake_button()
-   if not button(166) and last_button(166) then
-      set( "sim/flightmodel/controls/parkbrake", 0 )
-   end
-end
-
-do_every_frame( "parkbrake_button()" )
-```
-<!-- vspace-ui: 8 -->
-Or shorter by using the "`[[`" and "`]]`" string delimiters:
-<!-- vspace-ui: 8 -->
-```lua
-do_every_frame( [[
-if not button(166) and last_button(166) then
-   set( "sim/flightmodel/controls/parkbrake", 0 )
-end]] )
-```
-<!-- vspace-ui: 8 -->
-It will produce an useless empty line of code inside the `do_every_frame()` routine, but this is not a performance issue, as Lua will interpret a byte-code. The byte-code is compiled on the fly and does not contain empty lines or comments slowing down the interpreter.
-
-The next bad thing different to Button2DataRef is, that the function `set()` is much slower than `SET` in B2D code. If you want the speed of Button2DataRef, define a DataRef first. A fast code looks like this:
-<!-- vspace-ui: 8 -->
-```lua
-dataref( "xp_parkbrake", "sim/flightmodel/controls/parkbrake", "writable" )
-do_every_frame( [[
-if not button(166) and last_button(166) then
-   xp_parkbrake = 0
-end]] )
-```
-<!-- vspace-ui: 8 -->
-Developers first law: *Good code can prevent your simulator becoming a flip-book*.
-
-As a consequence never use `set()`, `set_array()` or `get()` in code looping every frame.
-
-<!-- pagebreak -->
-
-## 14. Understanding PLCs
-A [programmable logic controller](http://en.wikipedia.org/wiki/Programmable_logic_controller) will do his work in endless cycling steps. These steps will loop:
-
-1. Read input values.
-2. Do the calculations.
-3. Write the output values.
-
-The "modern part" of FlyWithLua works like a PLC. Let's have a look into an example file:
-<!-- vspace-ui: 8 -->
-```lua
-dataref("xp_battery", "sim/cockpit/electrical/battery_on", "writable")
-dataref("ro_battery", "sim/cockpit/electrical/battery_on")
-xp_battery = 1
-print(xp_battery)
-print(ro_battery)
-```
-<!-- vspace-ui: 8 -->
-You will get a warning in `Log.txt`, but the script will run. Turn off the battery and reload the script. You will get:
-
-`1`
-`0`
-
-The first printed result is what we expect. The battery was turned on, so after this we get a value of `1` when querying the actual value of the battery. But is it really the actual value of the battery? No, it is the actual value of the variable connected to the battery.
-
-Remember the PLC steps. We are in the calculating step, and as a fact of this, the value isn't transfered from the variable `xp_battery` to the DataRef `"sim/cockpit/electrical/battery_on"` yet. If all calculations are finished, FlyWithLua (who is acting like a PLC) goes to the writing step, pushing all writable variable-DataRef bindings towards X-Plane. (After that it copies all DataRefs to there variables, independent of the writable or readonly state, and comes to the next calculation.)
-
-So the second output is `0` and not `1`, as the variable `ro_battery` was filled with `0` one PLC step before (you turned off the battery before reloading the script).
-
-If you do not "think as a PLC does", you might get unexpected results from your own code.
-
-There are three possible solution. The first is to learn to think like a PLC.
-
-But if you don't like PLCs logic, you can use the functions `get()`, `set()` and `set_array()`. This is the second solution. Look at the screen shot some pages before. The program starts:
-<!-- vspace-ui: 8 -->
-```lua
-dataref("battery", "sim/cockpit/electrical/battery_on", "writable")
-set("sim/cockpit/electrical/battery_on", 1)
-print(battery)
-```
-<!-- vspace-ui: 8 -->
-The result of this code is (reloading again with batteries off):
-
-`1`
-
-Hey! Is this real? Didn't we say `battery` was filled with the value of `0` during the pulling step before calculation?
-
-Sure, we can try it out by adding a line of code:
-<!-- vspace-ui: 8 -->
-```lua
-dataref("battery", "sim/cockpit/electrical/battery_on", "writable")
-print(battery)
-set("sim/cockpit/electrical/battery_on", 1)
-print(battery)
-```
-<!-- vspace-ui: 8 -->
-The output is now:
-
-`0`
-`1`
-
-Strange! The reason to this behavior is, that `set()` will freeze the calculation, force a push step, does its own manipulation, forces a pull step and gets back to the calculation point, where it freezes the code. This doesn't even sounds complicated, it is enormous time consuming. So if you are a friend of performance, use `set()` only in time-uncritical situations.
-
-The same behavior is shown by `get()` and `set_array()`.
-
-Coming to the third solution to escape from PLC logic. You can write classic mode script files. If you do all the XPLM voodoo on your own, everything goes directly from or to the simulator. But you will have to handle references and types. And you will get no error handling from FlyWithLua.
-
-To be able to handle all three coding styles in a wildly mix of multiple script files, FlyWithLua needs two functions to switch his mode, `begin_classic_mode()` and `end_classic_mode()`.
-
-Please do not care about these two functions in your scripts. Just write script files who use only one mode, a style mix of `dataref()` and `get()`/`set()` (modern mode), or clean XPLM based code (classic mode). FlyWithLua will automatically insert the functions to change the mode if needed. You may check this by writing a debug file to disk.
-
-As switching between modes will consume CPU, sort your scripts. You can start all modern style scripts with an uppercase letter and all classic style scripts with a lowercase letter. This will force only one switch, the minimum if you use both styles. Or name scripts written in one style like a lock and key service in a telephone directory ("`AAAAAA_my_lttle_script.lua`").
-
-<!-- pagebreak -->
-
-## 15. Basic knowledge about DataRefs
-If you are unfamiliar to DataRefs, you should read this section, if you already know everything about DataRefs, you can skip it.
-
-DataRefs are the main connection to X-Plane's bowels. Most of them are writable, giving you an enormous feature to tweak the simulator. But you need to know how they work and how to access them.
-
-### 15.1 What are DataRefs?
-As your Lua scripts uses global variables, X-Plane itself has it's own "variables". But plugins can't see them, as they are not published to the plugins in a direct way. The plugin SDK/API offers C/C++ code to access the "inner heart" of X-Plane by DataRefs.
-
-**Definition:** A DataRef is a reference to a place in memory, where X-Plane stores a special value. Each DataRef consists of a "folder/file-type" string giving the DataRef it's **name** and the **reference** itself.
-
----
-
-### 15.2 Find the right DataRefs
-Every X-Plane 11 and X-Plane 12 installation automatically ships with up-to-date official listings of all built-in DataRefs and Commands right inside your simulator folder:
-
-- `Resources/plugins/DataRefs.txt` -- Every built-in Laminar Research DataRef, including its type, writability, units, and deprecation notes.
-- `Resources/plugins/Commands.txt` -- Every built-in Laminar Research Command and description.
-
-You can also browse the online reference at [https://developer.x-plane.com/datarefs/](https://developer.x-plane.com/datarefs/), or use the free [DataRefTool (DRT)](https://datareftool.com/) plugin inside X-Plane to search and monitor both built-in and third-party aircraft/plugin DataRefs and Commands live in real time.
-
-If you find a useful DataRef, do not stop your search. Sometimes there is more than one DataRef pointing to the same (logical) value. For example there is a DataRef "`sim/cockpit/` `electrical/battery_on`". This DataRef allows you to turn on/off the first battery. But there is another DataRef "`sim/cockpit/electrical/battery_array_on`".
-
-The first DataRef only points to the first battery of the aircraft, whereas the second DataRef points to an array of up to eight batteries. Most single-engine aircraft only simulate one battery, so controlling the first DataRef works fine, while multi-battery aircraft may require the array DataRef.
-
-Always check the version/deprecation notes in `Resources/plugins/DataRefs.txt` (and test with [DataRefTool](https://datareftool.com/)): some older DataRefs exist in X-Plane 11 but are deprecated or replaced by newer `sim/cockpit2/` or X-Plane 12 equivalents.
-
----
-
-### 15.3 Accessing DataRefs
-A very important issue is, that the value in memory the DataRef points to, has a special byte structure. The DataRef itself only points to the first byte, no matter what structure (or length) the value has. It is your part to access the value the right way.
-
-You can see the byte structure in the second column of the official DataRef list. If you find only `int`, `float` or `double`, it is a single value behind the DataRef. If there are brackets behind the type, it is an array of this type.
-
-Only look into the second column to examine the type, not in the name of the DataRef. For example "`sim/cockpit/electrical/battery_array_on`" is an array of eight integer values, but "`sim/weather/cloud_type[2]`" is only one single integer value, not an array of 2 values.
-
-If you want access to a DataRef, you will first have to find out the reference. Use the function `XPLMFindDataRef()` to get the reference. For example:
-
-`battery_ref = XPLMFindDataRef("sim/cockpit/electrical/battery_array_on")`
-
-Now you have the reference address stored in a variable named `battery_ref`. If you want to turn on the third battery, you must access the value stored behind the DataRef like this:
-<!-- vspace-ui: 8 -->
-```lua
--- find out the reference
-battery_ref = XPLMFindDataRef("sim/cockpit/electrical/battery_array_on")
-
--- fill a table with the values from the DataRef
-battery_array = XPLMGetDatavi(battery_ref, 0, 8)
-
--- change the value representing the third battery
-battery_array[2] = 1
-
--- write the values back to X-Plane
-XPLMSetDatavi(battery_ref, battery_array, 0, 8)
-```
-<!-- vspace-ui: 8 -->
-In this code, you change `battery_array[2]` to turn on the third battery. All of X-Plane's arrays start at level 0 (like C/C++ does), not level 1 (like Lua does). The last value is `battery_array[7]`. In the functions `XPLMGetDatavi()` and `XPLMSetDatavi()` your arguments are "0, 8", you start at position 0 and get/set 8 values.
-
-You can get all batteries into one table, do your changes to them, and at the last step write them all back to X-Plane. Between getting and setting the values can be as much of code as you like. But you do not need to get/set them all. If you only want to access to the third value, write a code like this instead:
-<!-- vspace-ui: 8 -->
-```lua
--- find out the reference
-battery_ref = XPLMFindDataRef("sim/cockpit/electrical/battery_array_on")
-
--- fill a table with the values from the DataRef
-battery_array = XPLMGetDatavi(battery_ref, 2, 1)
-
--- change the value representing the third battery
-battery_array[2] = 1
-
--- write the values back to X-Plane
-XPLMSetDatavi(battery_ref, battery_array, 2, 1)
-```
-<!-- vspace-ui: 8 -->
-Keep in mind that you still use a table, even if you want to access a single value. If the DataRef points to an array, you must use the "array-function".
-
-If you use the modern code to access, FlyWithLua will always translate into single values. The same code written in modern style will look like this:
-<!-- vspace-ui: 8 -->
-```lua
--- define the connection to the third battery
-dataref("third_battery_on", "sim/cockpit/electrical/battery_array_on", "writable", 2)
-
--- change the value of the third battery
-third_battery_on = 1
-```
-<!-- vspace-ui: 8 -->
-The modern code style is shorter, but it is impossible to get/set complete arrays at once to/from a Lua table.
-
----
-
-### 15.4 Observe the DataRef
-You should observe the live behavior of a DataRef with [DataRefTool (DRT)](https://datareftool.com/). Sometimes a DataRef (to be exact: the value behind it) will not behave as you expect it to.
-
-Let's have an example. You want to turn on the carb heat if there is ice in the engine. Your code is this:
-<!-- vspace-ui: 8 -->
-```lua
-dataref("carb_heat", "sim/cockpit2/engine/actuators/carb_heat_ratio", "writable", 0)
-dataref("icing", "sim/flightmodel/engine/ENGN_crbice", "readonly")
-
-function automatic_carb_heat()
-   -- if carb is icing then switch heat on
-   if(icing == 1) then
-      carb_heat = 1
-   else
-      carb_heat = 0
-   end
-end
-```
-<!-- vspace-ui: 8 -->
-Everything seems to be fine, FlyWithLua didn't produce an error message and all other stuff works well. Only your function `automatic_carb_heat()` will not react to ice inside the engine. Let's observe the value of `sim/flightmodel/engine/ENGN_crbice` with DataRefTool.
-
-Your code expects an integer value (yes = 1, no = 0), like the `third_battery_on` in the example above. But `sim/flightmodel/engine/ENGN_crbice` is an array of `float` values, representing a ratio of icing. The values start at zero, but they will grow up slowly. Before they reach a value of `1.0`, your plane usually crashed into ground.
-
-If you absolutely dislike ice in your engine, change the code to:
-<!-- vspace-ui: 8 -->
-```lua
-dataref("carb_heat", "sim/cockpit2/engine/actuators/carb_heat_ratio", "writable", 0)
-dataref("icing", "sim/flightmodel/engine/ENGN_crbice", "readonly")
-
-function automatic_carb_heat()
-   -- if carb is icing then switch heat on
-   if(icing > 0) then
-      carb_heat = 1
-   else
-      carb_heat = 0
-   end
-end
-```
-<!-- vspace-ui: 8 -->
-As the value for the carb heat is a ratio too, but you are firing all or nothing, you may be too power consuming. In times fuel gets more and more expansive, it might be better to give more power to the carb heat, if there is more ice in the engine. Let your fantasy create a nice mathematic model for the relationship level of ice  -- > level of carb heat.
-<!-- vspace-ui: 8 -->
-```lua
-dataref("carb_heat", "sim/cockpit2/engine/actuators/carb_heat_ratio", "writable", 0)
-dataref("icing", "sim/flightmodel/engine/ENGN_crbice", "readonly")
-
-function automatic_carb_heat()
-   -- if carb is icing then switch heat on
-   if(icing > 0) then
-      carb_heat = 0.25 + icing * 3/4
-   else
-      carb_heat = 0
-   end
-end
-```
-<!-- vspace-ui: 8 -->
-Now you are using all benefits of `float` ratio values. The world is more than black/white, there are nearly *(As a C/C++ float value is stored into a limited number of bytes, it represents a collection of discrete values.)* unlimited shades of gray.
-
-<!-- pagebreak -->
-
-## 16. Take Lua into consideration
-There are some specials Lua offer, a script developer needs to know. In this section, we will show some common mistakes/problems in scripting. If you are familiar with Lua, skip this section.
-
-We will write an example file, not included in the FlyWithLua package. To follow this text, turn on X-Plane and start a text editor. Then copy&paste the examples and see how X-Plane reacts.
-
-### 16.1 Strings inside of strings
-Let's start with a typical script. You make a script printing out the solution of the universe.
-<!-- vspace-ui: 8 -->
-```lua
-xyz = 42
-do_every_draw("draw_string(50, 500, string.format("The solution is %i", xyz))")
-```
-<!-- vspace-ui: 8 -->
-The script seems to be ok, but FlyWithLua reacts like this (lines copied from Log.txt):
-<!-- vspace-ui: 8 -->
-```lua
-FlyWithLua Info: Lua engine (re)started. LUA_RUN = 2, SDK_VERSION = 210, XPLANE_VERSION = 10101, XPLANE_LANGUAGE = German and XPLANE_HOSTID = 1
-FlyWithLua: Load ini file.
-FlyWithLua: Searching for Lua script files
-FlyWithLua: Sorting Lua script files
-FlyWithLua: Start loading script file Resources/plugins/FlyWithLua/Scripts/ALPHA.lua
-FlyWithLua Info: No classic commands found inside the file.
-FlyWithLua: Lua has crashed, can't execute script file: Resources/plugins/FlyWithLua/Scripts/ALPHA.lua
-FlyWithLua: Error loading script file Resources/plugins/FlyWithLua/Scripts/ALPHA.lua
-FlyWithLua Debug Info: The Lua stack contains the following elements:
-Resources/plugins/FlyWithLua/Scripts/ALPHA.lua:2: ')' expected near 'The'
-FlyWithLua Debug Info: Debug file written to "<<x-plane dir>>/FlyWithLua_Debug.txt".
-```
-<!-- vspace-ui: 8 -->
-Lua crashes! The reason is, that you put a string into a string the wrong way. The reason is not, that you forgot a closing bracket. Always think twice when reading an error message!
-
-A string can be set between the char "`"`" (double quotation), but you can also use "`'`" (single quotation). This can set an inner string into an outer string.
-
-The correct script looks like this:
-<!-- vspace-ui: 8 -->
-```lua
-xyz = 42
-do_every_draw('draw_string(50, 500, string.format("The solution is %i", xyz))')
-```
-<!-- vspace-ui: 8 -->
-Or you can write it this way:
-<!-- vspace-ui: 8 -->
-```lua
-xyz = 42
-do_every_draw("draw_string(50, 500, string.format('The solution is %i', xyz))")
-```
-
----
-
-### 16.2 Multiple line strings
-If you want to declare a string over more than one line, you must use the delimiters "`[[`" (at the beginning) and "`]]`" (at the end). This can look like:
-<!-- vspace-ui: 8 -->
-```lua
-xyz = 42
-do_every_draw([[draw_string(50, 520, "This is all you need to know:")
-draw_string(50, 500, string.format("The solution is %i", xyz))]])
-```
-<!-- vspace-ui: 8 -->
-There are a lot of more tricks handling strings. Please take a look into the [official Lua 5.2 manual](http://www.lua.org/manual/5.2/manual.html#3.1).
-
----
-
-### 16.3 Global or local variables?
-We will now name the script from above to `ALPHA.lua` and write a second script named `BETA.lua`:
-<!-- vspace-ui: 8 -->
-```lua
-xyz = 17
-
-function beta_print_xyz()
-    draw_string(50, 450, string.format("BETA: xyz = %i", xyz))
-end
-
-do_every_draw("beta_print_xyz()")
-```
-<!-- vspace-ui: 8 -->
-This will produce no error message, all scripts run as they should, but the solution is now 17.
-
-Why? It is because the first line of `BETA.lua` will overwrite variable `xyz` first initialized in line 1 of script `ALPHA.lua` (all scripts are compiled in alphabetical order). All variables used in Lua are global variables, and every code can see and manipulate the variable!
-
-But you can make a variable local. Make it local means, it can't be seen from code outside of the block it is declared in. To declare a local variable, just write "`local`" in front of the first use of the variable. Change `BETA.lua` to:
-<!-- vspace-ui: 8 -->
-```lua
-local xyz = 17
-
-function beta_print_xyz()
-    draw_string(50, 450, string.format("BETA: xyz = %i", xyz))
-end
-
-do_every_draw("beta_print_xyz()")
-```
-<!-- vspace-ui: 8 -->
-Now the solution switches back to 42. What happened here? The first line of `BETA.lua` declares a local variable `xyz`. The global variable `xyz` from script `ALPHA.lua` still exists, but a local variable will hide a global variable with an identical name. All code inside the active block will now use the local variable instead of the global.
-
-A function defined in the same block will now see the local variable `xyz` of the code block made by the script file (a file is a block of code).
-
-Now we know how clever a script can be written, we will change the code of `ALPHA.lua` too. This will avoid conflicts with scripts using a global variable named `xyz`, even if we do not have a script like this at the moment. But we could get one from a friend or download one from the Internet.
-<!-- vspace-ui: 8 -->
-```lua
-local xyz = 42
-do_every_draw([[draw_string(50, 520, "This is all you need to know:")
-draw_string(50, 500, string.format("The solution is %i", xyz))]])
-```
-<!-- vspace-ui: 8 -->
-Crash!
-
-Was it not clever to declare every variable as local? What happened now?
-
-The reason is, that the command `do_every_draw()` always creates a totally new block of code, containing all strings from all scripts in it. This block is completely independent to all other code you give to Lua. If you write a debug file, you can see this block inside the file `FlyWithLua_debug.txt` in X-Plane's main directory.
-
-The functions `do_sometimes()`, `do_often()` and `do-every_frame()` behave the same way. `add_macro()` creates two independent blocks of code and `create_command()` creates three independent blocks of code, while `add_ATC_macro()` creates only one.
-
-The trick in `BETA.lua` is, that we call a function `beta_print_xyz()` from the `do_every_draw()` command block. Lua jumps into the function `beta_print_xyz()`. This is a jump into the block automatically created by the file `BETA.lua`.
-
-**Important info:** A jump from one block into another block (as made by a function call) changes the view onto the variables (if local variables are declared)!
-
-**Conclusion:** If you want to write code that does not make unwanted side-effects to other scripts, keep all variables local and mask everything you want to be done continuously in a function.
-
-**Next conclusion:** As the function `DataRef()` always creates a global variable, you must write classic code, if you plan to share a script online. You will never know if the user, who downloaded your script, uses the same `DataRef()` binding as your script does. As long as you are the only user of your script, you can do whatever you want. Just like in real life.
-
----
-
-### 16.4 Tables are tables
-If you use tables in Lua, you can't use the name of the table as a variable. This code will fail without a warning (it simply redefines the variable to hold a number instead of a table):
-<!-- vspace-ui: 8 -->
-```lua
-local battery = dataref_table( "sim/cockpit/electrical/battery_on" )
-battery = 1
-```
-<!-- vspace-ui: 8 -->
-If you want to turn on the battery, use this code:
-<!-- vspace-ui: 8 -->
-```lua
-local battery = dataref_table( "sim/cockpit/electrical/battery_on" )
-battery[0] = 1
-```
-
-<!-- pagebreak -->
-
-## 17. FlyWithLua 2.7.x Added New Features
-Starting with version 2.7.0, FlyWithLua now supports creating native plugin windows. There are two ways to use them:
-
-	graphics module: You can use the existing graphics module of FlyWithLua to draw into
-	the windows, see examples included in the "Scripts (disabled)" folder that start with
-	"floating_wnd".
-
-	imgui: FlyWithLua now supports creating imgui GUIs. imgui is an awesome 3rd party
-	GUI library that makes it really easy to create stunning GUIs. See the examples included
-	in the "Scripts (disabled)" folder that start with "imgui".
-
-Why would you want to use these new capabilities instead of using existing GUI libraries written in
-lua?
-
-	The windows can be moved and popped out to a native window
-
-	The performance is better because the GUI isn't created by lua (for imgui windows)
-
-	Imgui is more powerful than the existing libraries - for example, you can load an image
-	file (even png and jpg) and use it as a background image or button or whatever...
-
-	Both window types automatically (!) work in VR
-
-Here are a few teasing images to see what is now possible.
-
-![ImGui Demo Window](../images/manual/imgui_demo.jpg)
-
-![ImGui Plots Example](../images/manual/imgui_plots.jpg)
-
-![Radio Entry Window](../images/manual/Radio_Entry_Window.jpg)
-
-![Log Pilot Head Position](../images/manual/LogPilotHeadPosition.jpg)
-
-The following functions don't work with floating windows in VR anymore, no matter if using imgui or FWL: do_every_frame, do_on_mouse_click.
-
-Instead of using do_every_frame, you can register a drawing function that is called everytime X-Plane
-draws the window. It gets passed the x and y coordinates of the window's lower left corner as absolute
-coordinates. This is required because FWL's graphics functions take absolute screen coordinates and
-you have to make sure that you actually draw into the window. For example, if you pass (0, 0) as
-coordinates to a lua function that draws a dot, the pixel would always be in the lower left of
-the screen because they are absolute coordinates. But if the window doesn't cover that part of the
-screen, the pixel wouldn't be visible in the window. So if you want to put the pixel in the lower left of
-the window, pass (x, y) as coordinates to the lua functions. If you want a button on top of the window
-with a padding of 10px from the borders, you would draw a rectangle with the first point at (x + 10, y +
-height - 10). I attached a sketch to visualize this. x and y are passed as paramters to your drawing
-function by FlyWithLua and you must use them to place your pixels inside the window.
-
-And instead of do_on_mouse_click, you can register an onclick function with the floating window.
-That function is only called if the click actually happened inside the window, so it gets passed relative
-coordinates already. So if the user clicks on the upper left of your button's rectangle, it would get
-passed (10, height - 10). You would then have to set a flag to remember that the user clicked
-somewhere so that you can then check this variable the next time the window is drawn.
-
-Using imgui, you don't need to care about drawing the controls yourself or mapping the clicks back to
-the controls. In fact, you don't need to register an onclick function at all. imgui is an immediate GUI,
-that means the controls don't have any internal state. You can't ask a checkbox if it is currently checked
-and you can't set a callback function to a button. They just have no state at all. How does it work then?
-For imgui windows, you register a builder function. That function is also called everytime the window
-is drawn. If you want to place a button, you just call
-imgui.Button("My Button")
-
-When you do that, imgui does not only draw the button, it also checks if the mouse button was released
-over this area in the last frame. And if that's the case, the Button function returns true! It's a little weird
-to get used to in the beginning, but all imgui functions actually return boolean values to indicate
-whether they were just being used. So if you want to react on the button, you just do something like
-this:
-
-if imgui.Button("My Button") then
-	command_once("some x-plane command")
-end
-
-In the next frame, the mouse will not have been released over this button again, so the button doesn't
-return true in the next frame, resulting in your action being only called once as desired. The same goes
-for other controls like sliders and checkboxes - they return a boolean to indicate if you need to react on
-a change.
-
-![FlyWithLua Floating Window](../images/manual/FlyWithLuaFloatingWindow.jpg)
-
-<!-- pagebreak -->
-
-## 18. Floating Windows
+## Appendix D: Legacy Plain Floating Windows (No ImGui)
 > [!NOTE]
-> **Plain Floating Windows (No ImGui):** This chapter covers raw X-Plane floating windows (`float_wnd_create(..., false)`) where you draw manually with OpenGL or `graphics.lua`. For modern interactive UI windows, skip ahead to **Chapter 19** (`float_wnd_create(..., true)` for native DIY ImGui, or `create_luigee_window()` for turnkey managed LuiGee windows).
+> **Plain Floating Windows (No ImGui):** This chapter covers raw X-Plane floating windows (`float_wnd_create(..., false)`) where you draw manually with OpenGL or `graphics.lua`. For modern interactive UI windows, see **Chapter 4** (`float_wnd_create(..., true)` for native DIY ImGui, or `create_luigee_window()` for turnkey managed LuiGee windows).
 
 Starting with version 2.7.0 NG we have floating windows that can be in 2d, popped out or in VR. They are X-Plane 11 Window API style windows that can be created with Lua. There are examples of these kind of windows in the "Scripts (disabled)" folder and are prefaced with "floating_wnd_".
 
-### 18.1 demo_floating_wnd = float_wnd_create(800,450,1,false)
+### D.1 demo_floating_wnd = float_wnd_create(800,450,1,false)
 This is how you create a floating windows in lua.
 
 "demo_floating_wnd" is the name of the handle of the window that is created.
@@ -2833,93 +3442,93 @@ The third parameter specifies the window decoration. The following decorations a
 The last parameter configures whether you want to use imgui for the floating window.
 The return value is a handle to the window that can be used to configure additional things.
 
-### 18.2 float_wnd_set_title(demo_floating_wnd, "floating window Demo")
+### D.2 float_wnd_set_title(demo_floating_wnd, "floating window Demo")
 This function sets the title of the window if it has a decoration.
 
 The first parameter must be a handle to the window previously created with the float_wind_create.
 
 The second parameter is the title of the window.
 
-### 18.3 float_wnd_set_position(demo_floating_wnd, 775, 650)
+### D.3 float_wnd_set_position(demo_floating_wnd, 775, 650)
 This function sets the initial position of the window.
 
 The first parameter must be a handle to a window previously created with float_wnd_create.
 
 The second and third parameters set the initial position of the window.
 
-### 18.4 float_wnd_set_ondraw(demo_floating_wnd, "on_draw_floating_window")
+### D.4 float_wnd_set_ondraw(demo_floating_wnd, "on_draw_floating_window")
 This function sets the name of the ondraw function.
 
 The first parameter must be a handle to a window previously created with float_wnd_create.
 
 The second parameter sets the name of the ondraw function.
 
-### 18.5 float_wnd_set_onclick(demo_floating_wnd, "on_click_floating_window")
+### D.5 float_wnd_set_onclick(demo_floating_wnd, "on_click_floating_window")
 This function sets the name of the onclick function.
 
 The first parameter must be a handle to a window previously created with float_wnd_create.
 
 The second parameter sets the name of the onclick function.
 
-### 18.6 float_wnd_set_onclose(demo_floating_wnd, "on_close_floating_window")
+### D.6 float_wnd_set_onclose(demo_floating_wnd, "on_close_floating_window")
 This function sets the name of the onclose function.
 
 The first parameter must be a handle to a window previously created with float_wnd_create.
 
 The second parameter sets the name of the onclose function.
 
-### 18.7 xplm_wnd = float_wnd_get_xplm_handle(demo_floating_wnd)
+### D.7 xplm_wnd = float_wnd_get_xplm_handle(demo_floating_wnd)
 This function gets the xplm handle of the window created above to be used with ffi.
 
 "xplm_wnd" is the name of the xplm handle of the window that was created.
 
 The first parameter must be a handle to a window previously created with float_wnd_create.
 
-### 18.8 function on_draw_floating_window(demo_floating_wnd, x3, y3)
+### D.8 function on_draw_floating_window(demo_floating_wnd, x3, y3)
 The first parameter must be a handle to a window previously created with float_wnd_create.
 
 x and y are the origin of the window, i.e. the lower left
 
 x increases to the right, y increases to the top
 
-### 18.9 function on_click_floating_window(demo_floating_wnd, x3, y3)
+### D.9 function on_click_floating_window(demo_floating_wnd, x3, y3)
 The first parameter must be a handle to a window previously created with float_wnd_create.
 
 x and y are relative from the origin of the window, i.e. the lower left
 
-### 18.10 function on_close_floating_window(demo_floating_wnd)
+### D.10 function on_close_floating_window(demo_floating_wnd)
 When on_close it called, it is illegal to do anything with the wnd variable.
 
 It is also not allowed to create new windows in on_close!
 
 The first parameter must be a handle to a window previously created with float_wnd_create.
 
-### 18.11 is_popped = float_wnd_is_popped(fwl_wnd)
+### D.11 is_popped = float_wnd_is_popped(fwl_wnd)
 "is_popped" is the name of the boolean to know if the created window is popped out.
 
 The parameter must be a handle to a window previously created with float_wnd_create.
 
-### 18.12 is_visible = float_wnd_get_visible(fwl_wnd)
+### D.12 is_visible = float_wnd_get_visible(fwl_wnd)
 "is_visable" is the name of the boolean to know if the created window is visable.
 
 The parameter must be a handle to a window previously created with float_wnd_create.
 
-### 18.13 is_front = float_wnd_is_front(fwl_wnd)
+### D.13 is_front = float_wnd_is_front(fwl_wnd)
 "is_front" is the name of the boolean to know if the created window is in front.
 
 The parameter must be a handle to a window previously created with float_wnd_create.
 
-### 18.14 is_vr = float_wnd_is_vr(fwl_wnd)
+### D.14 is_vr = float_wnd_is_vr(fwl_wnd)
 "is_vr" is the name of the boolean to know if the created window is in vr.
 
 The parameter must be a handle to a window previously created with float_wnd_create.
 
-### 18.15 function float_wnd_bring_to_front(fwl_wnd)
+### D.15 function float_wnd_bring_to_front(fwl_wnd)
 The function brings the created window to the front.
 
 The parameter must be a handle to a window previously created with float_wnd_create.
 
-### 18.16 function float_wnd_set_resizing_limits(fwl_wnd, minWidth, minHeight, maxWidth, maxHeight)
+### D.16 function float_wnd_set_resizing_limits(fwl_wnd, minWidth, minHeight, maxWidth, maxHeight)
 The function sets the resizing limits for the created window.
 
 The first parameter must be a handle to a window previously created with float_wnd_create.
@@ -2932,7 +3541,7 @@ The forth parameter sets the maximum width for the created window.
 
 The fifth paramter sets the maximum height for the created window.
 
-### 18.17 function float_wnd_set_positioning_mode(fwl_wnd, 1, -1)
+### D.17 function float_wnd_set_positioning_mode(fwl_wnd, 1, -1)
 This function sets the positioning mode of the created window.
 
 The first parameter must be a handle to a window previously created with float_wnd_create.
@@ -2950,7 +3559,7 @@ The second parameter sets the policy for how X-Plane will position whe created w
 
 The thrid parameter is the monitor index.
 
-### 18.18 function float_wnd_set_gravity(fwl_wnd, gLeft, gTop, gRight, gBottom)
+### D.18 function float_wnd_set_gravity(fwl_wnd, gLeft, gTop, gRight, gBottom)
 A window's "gravity" controls how the window shifts as the whole X-Plane window resizes. A gravity of 1 means the window maintains its positioning relative to the right or top edges, 0 the left/bottom, and 0.5 keeps it centered.
 
 Default gravity is (0, 1, 0, 1), meaning your window will maintain its position relative to the top left and will not change size as its containing window grows.
@@ -2963,7 +3572,7 @@ The first parameter must be a handle to a window previously created with float_w
 
 The remaining parameters follow the discription above.
 
-### 18.19 function float_wnd_set_geometry(fwl_wnd, nLeft, nTop, nRight, nBottom)
+### D.19 function float_wnd_set_geometry(fwl_wnd, nLeft, nTop, nRight, nBottom)
 This routine allows you to set the position and size of a normal 2d window.
 
 *for floating window, equivalent to - void XPLMSetWindowGeometry(XPLMWindowID inWindowID, int inLeft, int inTop, int inRight, int inBottom))*
@@ -2976,7 +3585,7 @@ The first parameter must be a handle to a window previously created with float_w
 
 The remaining parameters set position and size of the created window.
 
-### 18.20 function float_wnd_set_geometry(fwl_wnd, pLeft, pTop, pRight, pBottom)
+### D.20 function float_wnd_set_geometry(fwl_wnd, pLeft, pTop, pRight, pBottom)
 This routine allows you to set the position and size of a poped out or OS 2d window.
 
 *for OS window, equivalent to       - void XPLMSetWindowGeometryOS(XPLMWindowID inWindowID, int inLeft, int inTop, int inRight, int inBottom)*
@@ -2989,7 +3598,7 @@ The first parameter must be a handle to a window previously created with float_w
 
 The remaining parameters set position and size of the created window.
 
-### 18.21 function float_wnd_set_geometry(fwl_wnd, vrWidth, vrHeight)
+### D.21 function float_wnd_set_geometry(fwl_wnd, vrWidth, vrHeight)
 This routine allows you to set the size of a VR window.
 
 *for VR window, equivalent to       - void XPLMSetWindowGeometryVR(XPLMWindowID inWindowID, int widthBoxels, int heightBoxels)*
@@ -3002,7 +3611,7 @@ The first parameter must be a handle to a window previously created with float_w
 
 The remaining parameters sets the size of the created window increasing or decreasing from a centered position.
 
-### 18.22 nwinLeft, nwinTop, nwinRight, nwinBottom = float_wnd_get_geometry(fwl_wnd)
+### D.22 nwinLeft, nwinTop, nwinRight, nwinBottom = float_wnd_get_geometry(fwl_wnd)
 This routine returns the position and size of a normal 2d window. The units and coordinate system vary depending on the type of window you have.
 
 *for floating window, equivalent to - void XPLMGetWindowGeometry(XPLMWindowID inWindowID, int * outLeft, int * outTop, int * outRight, int * outBottom)*
@@ -3023,7 +3632,7 @@ Pass NULL to not receive any paramter.
 
 The first parameter must be a handle to a window previously created with float_wnd_create.
 
-### 18.23 pwinLeft, pwinTop, pwinRight, pwinBottom = float_wnd_get_geometry(fwl_wnd)
+### D.23 pwinLeft, pwinTop, pwinRight, pwinBottom = float_wnd_get_geometry(fwl_wnd)
 This routine returns the position and size of a poped out or OS window. The units and coordinate system vary depending on the type of window you have.
 
 * for OS window, equivalent to       - void XPLMGetWindowGeometryOS(XPLMWindowID inWindowID, int * outLeft, int * outTop, int * outRight, int * outBottom)*
@@ -3042,7 +3651,7 @@ Note that you are responsible for ensuring both that your window is popped out (
 
 The first parameter must be a handle to a window previously created with float_wnd_create.
 
-### 18.24 vrwinWidth, vrwinHeight = float_wnd_get_geometry(fwl_wnd)
+### D.24 vrwinWidth, vrwinHeight = float_wnd_get_geometry(fwl_wnd)
 This routine returns the size of a VR window.
 
 * for VR window, equivalent to       - void XPLMGetWindowGeometryVR(XPLMWindowID inWindowID, int * outWidthBoxels, int * outHeightBoxels)*
@@ -3055,7 +3664,7 @@ Returns the width and height, in boxels, of a window in VR. Note that you are re
 
 The first parameter must be a handle to a window previously created with float_wnd_create.
 
-### 18.25 msgx, msgy = XPLMGetMouseLocationGlobal()
+### D.25 msgx, msgy = XPLMGetMouseLocationGlobal()
 Returns the current mouse location in global desktop boxels. Unlike XPLMGetMouseLocation(), the bottom left of the main X-Plane window is not guaranteed to be (0, 0) -- instead, the origin is the lower left of the entire global desktop space. In addition, this routine gives the real mouse location when the mouse goes to X-Plane windows other than the primary display. Thus, it can be used with both pop-out windows and secondary monitors.
 
 This is the mouse location function to use with modern windows (i.e., those created by XPLMCreateWindowEx()).
@@ -3066,14 +3675,14 @@ Pass NULL to not receive info about either parameter.
 
 "msgy" Name of variable to get global y mouse location of the created window.
 
-### 18.26 ssWidth, ssHeight = XPLMGetScreenSize()
+### D.26 ssWidth, ssHeight = XPLMGetScreenSize()
 This routine returns the size of the main X-Plane OpenGL window in pixels. This number can be used to get a rough idea of the amount of detail the user will be able to see when drawing in 3-d.
 
 "ssWidth" Name of variable to get screen size width.
 
 "ssHeight" Name of variable to get screen size height.
 
-### 18.27 bLeft, bTop, bRight, bBottom = XPLMGetScreenBoundsGlobal()
+### D.27 bLeft, bTop, bRight, bBottom = XPLMGetScreenBoundsGlobal()
 This routine returns the bounds of the "global" X-Plane desktop, in boxels. Unlike the non-global version XPLMGetScreenSize(), this is multi-monitor aware. There are three primary consequences of multimonitor awareness.
 
 First, if the user is running X-Plane in full-screen on two or more monitors (typically configured using one full-screen window per monitor), the global desktop will be sized to include all X-Plane windows.
@@ -3092,7 +3701,7 @@ Note that popped-out windows (windows drawn in their own operating system window
 
 "bBottom" Name of variable for the bottom bounds of the "global" X-Plane desktop, in boxels.
 
-### 18.28 tOS = XPLMGetAllMonitorBoundsOS()
+### D.28 tOS = XPLMGetAllMonitorBoundsOS()
 This routine immediately calls you back with the bounds (in pixels) of each monitor within the operating system's global desktop space. Note that unlike XPLMGetAllMonitorBoundsGlobal(), this may include monitors that have no X-Plane window on them.
 
 Note that this function's monitor indices match those provided by XPLMGetAllMonitorBoundsGlobal(), but the coordinates are different (since the X-Plane global desktop may not match the operating system's global desktop, and one X-Plane boxel may be larger than one pixel).
@@ -3109,7 +3718,7 @@ To access the values in FWL, use the following format: tOS[x].yyyy, where x = mo
 
 Example for monitor 1: tOS[1].inLeft; tOS[1].inBottom; monitor 2: tOS[2].inLeft; tOS[2].inBottom
 
-### 18.29 tGB = XPLMGetAllMonitorBoundsGlobal()
+### D.29 tGB = XPLMGetAllMonitorBoundsGlobal()
 This routine immediately calls you back with the bounds (in boxels) of each full-screen X-Plane window within the X-Plane global desktop space. Note that if a monitor is *not* covered by an X-Plane window, you cannot get its bounds this way. Likewise, monitors with only an X-Plane window (not in full-screen mode) will not be included.
 
 If X-Plane is running in full-screen and your monitors are of the same size and configured contiguously in the OS, then the combined global bounds of all full-screen monitors will match the total global desktop bounds, as returned by XPLMGetScreenBoundsGlobal(). (Of course, if X-Plane is running in windowed mode, this will not be the case. Likewise, if you have differently sized monitors, the global desktop space will include wasted space.)
@@ -3128,615 +3737,3 @@ To access the values in FWL, use the following format: tOS[x].yyyy, where x = mo
 
 Example for monitor 1: tOS[1].inLeft; tOS[1].inBottom; monitor 2: tOS[2].inLeft; tOS[2].inBottom
 
-<!-- pagebreak -->
-
-## 19. ImGui & LuiGee Windows
-FlyWithLua gives you two ways to build modern 2D, popped-out, and VR user interfaces powered by [Dear ImGui](https://github.com/ocornut/imgui) (`1.92.8`):
-- **Managed LuiGee Windows (`create_luigee_window()` -- Recommended for most scripts):** Think of **LuiGee** as FlyWithLua's ImGui *"window manager"* -- it wraps ImGui in turnkey managed windows with built-in Zoom, 5 color themes, Glass/Saturation backdrops, VR ergonomics, `[Fit]`/Undo, automatic per-window `<id>_prefs.ini` persistence, Markdown rendering, and rich cockpit widgets at a fraction of the code. See **Section 19.12** and the [FlyWithLua LuiGee UX Guide](../Guides/FlyWithLua_LuiGee_UX_Guide.pdf) (`Plugins > FlyWithLua > LuiGee UX Guide`).
-- **Native ImGui Windows (`float_wnd_create(..., true)` -- DIY):** Direct low-level ImGui floating windows when you want full manual control over window setup, chrome, and rendering (documented in Sections 19.1-19.11 below, with examples prefixed `imgui_` in `Scripts (disabled)/`).
-
-Starting with version 2.8.17 NG+, all ImGui windows automatically render via X-Plane's modern **Panel Graphics** backend on X-Plane 12.4.4+ while retaining seamless automatic OpenGL fallback on X-Plane 11 and earlier X-Plane 12 builds. Starting with version 2.8.18 NG+ (Dear ImGui 1.92.8), FlyWithLua ships with bundled scalable TrueType fonts (`Roboto-Light`, `Roboto-Regular`, `Roboto-Medium`, `Roboto-Italic`, and `RobotoMono-Regular`), a modern **Named Font Registry** with dynamic runtime point-size scaling (`imgui.PushFont(name [, size])`), drop-in `.ttf`/`.otf` fonts in `Resources/plugins/FlyWithLua/Custom_Fonts/`, and live mid-flight font reloading. See [Documentation/Guides/FlyWithLua_Dear_ImGui_Font_Guide.pdf](../Guides/FlyWithLua_Dear_ImGui_Font_Guide.pdf) for the complete font reference.
-
-### 19.1 demo_wnd = float_wnd_create(800, 450, 1, true)
-The first two parameters specify the size of the window in boxels. Boxels are
-scalable pixels. If the UI scale is set to 100% in the settings, a boxel equals
-a pixel. However, if the user sets the UI scale to more than 100%, a boxel will
-be scaled to span multiple pixels.
-
-The third parameter specifies the window decoration. The following decorations are possible:
-	0: "X-Plane will draw no decoration for your window, and apply no automatic click
-	handlers. The window will not stop click from passing through its bounds. This is
-	suitable for "windows" which request, say, the full screen bounds, then only draw in a
-	small portion of the available area."
-
-	1: "The default decoration for "native" windows, like the map. Provides a solid back-
-	ground, as well as click handlers for resizing and dragging the window."
-
-	2: "X-Plane will draw no decoration for your window, nor will it provide resize han-
-	dlers for your window edges, but it will stop clicks from passing through your windows
-	bounds."
-
-	3: "Like 2, but with resizing; X-Plane will draw no decoration for your window, but
-	it will stop clicks from passing through your windows bounds, and provide automatic
-	mouse handlers for resizing."
-
-The last parameter configures whether you want to use imgui for the floating window.
-
-The return value is a handle to the window that can be used to configure additional things.
-
-### 19.2 float_wnd_set_title(demo_wnd, "Demo Window")
-This function sets the title of the window if it has a decoration.
-
-The first parameter must be a handle to a window previously created with float_wnd_create.
-
-The second parameter is the title of the window.
-
-### 19.3 float_wnd_set_position(demo_wnd, 775, 650)
-This function sets the initial position of the window.
-
-The first parameter must be a handle to a window previously created with float_wnd_create.
-
-The second and third parameters set the initial position of the window.
-
-### 19.4 float_wnd_set_imgui_builder(demo_wnd, "build_demo")
-imgui GUIs are built each frame. You will need to supply a function that is called every frame.
-
-The first parameter must be a handle to a window previously created with float_wnd_create.
-
-The second parameter must be the name of a function. Note that unlike other function in FlyWithLua, you
-can only pass the name of a function here, not an arbitrary lua string. This function will be called for
-every frame while the window is visible, so you don't need an additional do_every_frame unless you
-also need to do things while the window is closed.
-
-### 19.5 float_wnd_set_onclose(demo_wnd, "closed_demo")
-If the window has a decoration with a close button (like decoration 1), you might need a way to know when the users closes the window. This function can be used to setup a function to be called when the user closes the window.
-
-The first parameter must be a handle to a window previously created with float_wnd_create and the second parameter must be the name of a function. Note that unlike other function in FlyWithLua, you
-can only pass the name of a function here, not an arbitrary lua string. This function will be called
-when the user closes the window. After the window is closed, its builder function will not be called
-again and it is illegal to use the window handle variable returned by float_wnd_create, e.g. it is illegal
-to set the window title after it was closed.
-
-### 19.6 image_id = float_wnd_load_image(SCRIPT_DIRECTORY .. "/imgui_demo.jpg")
-imgui supports drawing images, so let's load one. The images must always be loaded globally to make sure they are only loaded once per script!
-
-### 19.7 float_wnd_delete_image(image_id )
-When you are done with it it can be deleted with this command.
-
-### 19.8 function build_demo(wnd, x, y)
-This function is called for every frame. Use this function to create your GUI. The first parameter (wnd)
-is the handle of the window. It is the same handle as the one returned by float_wnd_create. It is required if you have multiple windows that use the same builder function so you know which of these windows is currently being built. The x and y parameters are the current position of the window in OpenGL coordinates, i.e. the position of the lower left corner in global screen coordinates. These coordinates are only needed for using the graphics module on top of the imgui GUI. If you only use imgui, these coordinates are not required because imgui has its own coordinate system inside the window.
-
-### 19.9 function closed_demo(wnd)
-This function is called when the user closes the window. Drawing or calling imgui functions is not allowed in this function as the window is already destroyed.
-
-### 19.10 imgui.PushFont( name [, size] ) and imgui.PopFont()
-Starting with version 2.8.18 NG+, the recommended way to select fonts inside an ImGui builder callback is the **Named Font Registry**:
-<!-- vspace-ui: 8 -->
-```lua
-imgui.PushFont("Roboto-Medium-20")
-imgui.TextUnformatted("Section Heading")
-imgui.PopFont()
-
--- Or dynamically scale any registered font to any point size at runtime:
-imgui.PushFont("Roboto-Regular", 26)
-imgui.TextUnformatted("26px Dynamic Text")
-imgui.PopFont()
-```
-<!-- vspace-ui: 8 -->
-Bundled names include `"Roboto-Light"`, `"Roboto-Regular"`, `"Roboto-Medium"`, `"Roboto-Italic"`, `"RobotoMono-Regular"`, `"ProggyForever"`, `"ProggyClean"`, and `"default"` (plus any `.ttf`/`.otf` files dropped into `Resources/plugins/FlyWithLua/Custom_Fonts/` or named `Font.<Alias>` entries in `fwl_prefs.ini`). All casing aliases (`imgui.PushFont`, `imgui.push_font`, `imgui_push_font` and corresponding `PopFont` aliases) are supported, and the legacy numeric slot syntax `imgui_push_font(1..9)` remains supported for backward compatibility with older scripts. See [Documentation/Guides/FlyWithLua_Dear_ImGui_Font_Guide.pdf](../Guides/FlyWithLua_Dear_ImGui_Font_Guide.pdf) for complete details.
-
-### 19.11 Storing Widget State
-imgui widgets have no state, that means we need to store states of checkboxes, radio buttons etc. globally.
-<!-- vspace-ui: 8 -->
-```lua
-makeRed = false
-sliderVal = 0
-choice = 1
-angle = 0
-text = ""
-```
-<!-- vspace-ui: 8 -->
-### 19.12 LuiGee Managed Windows and Extended Widgets
-Think of **LuiGee** as FlyWithLua's ImGui **"window manager"**: while `float_wnd_create(..., true)` gives you a bare native ImGui window to build from scratch, `create_luigee_window()` gives you a fully managed, turnkey cockpit window (in full `"panel"` or compact `"widget"` chrome) with built-in Zoom, 5 color themes, Glass/Saturation backdrops, VR support, `[Fit]`/Undo, automatic `<id>_prefs.ini` persistence, custom script prefs, Markdown rendering, rotary knobs, toggle switches, timed tooltips, and turnkey in-sim document viewers (`imgui.DocWindow`).
-
-All LuiGee windowing and widget APIs are documented in [Documentation/Guides/FlyWithLua_LuiGee_UX_Guide.pdf](../Guides/FlyWithLua_LuiGee_UX_Guide.pdf) and can be browsed live inside X-Plane via `Plugins > FlyWithLua > LuiGee UX Guide`.
-
-<!-- pagebreak -->
-
-## 20. Modern XPLM SDK APIs (v2.8.26+)
-Starting with version 2.8.26, FlyWithLua adds reload-safe custom X-Plane menus (`XPLMMenus`), stateless plugin queries (`XPLMPlugin`), and modern X-Plane 12 SDK wrappers (**XPSDK 4.0-4.4+** / `XPLM 400-440+`; see the `SDK_VERSION` table in Section 2.1) covering DataRef enumeration/introspection, weather queries, multi-device FMS flight plans (also listed in Section 8.2), and Pro license status.
-
-All `XPLM 400--440+` APIs are resolved dynamically at runtime via `DynaXPLM` (`XPLMFindSymbol()`), with zero load-time import dependencies on X-Plane 12 symbols. The same plugin binary loads cleanly on X-Plane 11 and older X-Plane 12 versions, returning `nil`, `false`, or performing a safe no-op whenever a newer symbol is absent. For full examples and return-table field references, see [Documentation/Guides/FlyWithLua_Modern_XPLM_API_Guide.pdf](../Guides/FlyWithLua_Modern_XPLM_API_Guide.pdf) or open `Plugins > FlyWithLua > Modern XPLM API Guide` directly inside X-Plane.
-
-### 20.1 Runtime Capability and Version Checks
-
-#### 20.1.1 `available = XPLMHasSymbol( "symbol_name" )`
-Returns `true` if the running X-Plane simulator exports the named XPLM C function, or `false` otherwise.
-
-#### 20.1.2 `xp_ver, xplm_ver, host_id = XPLMGetVersions()`
-Returns the running X-Plane version (e.g. `12400`), XPLM SDK version (e.g. `440` or `303` on X-Plane 11), and host application ID.
-
----
-
-### 20.2 Plugin Queries (XPLMPlugin)
-
-#### 20.2.1 `count = XPLMCountPlugins()`
-Returns the total number of loaded plugins.
-
-#### 20.2.2 `plugin_id = XPLMGetNthPlugin( index )`
-Returns the plugin ID at 0-based *index*, or `XPLM_NO_PLUGIN_ID` (`-1`).
-
-#### 20.2.3 `plugin_id = XPLMFindPluginBySignature( "signature" )`
-Finds a plugin by its unique signature string (e.g. `"com.leecbaker.datareftool"`). Returns `XPLM_NO_PLUGIN_ID` (`-1`) if not loaded.
-
-#### 20.2.4 `enabled = XPLMIsPluginEnabled( plugin_id )`
-Returns `true` if the specified plugin is currently enabled.
-
-#### 20.2.5 `name, path, signature, description = XPLMGetPluginInfo( plugin_id )`
-Returns four strings describing the specified plugin (or `nil` if the ID is invalid).
-
----
-
-### 20.3 DataRef Enumeration and Inspection (XPSDK 4.0 / XPLM 400 -- X-Plane 12.0+)
-
-#### 20.3.1 `count = XPLMCountDataRefs()`
-Returns the total number of registered DataRefs in X-Plane 12 (or `nil` on X-Plane 11).
-
-#### 20.3.2 `refs = XPLMGetDataRefsByIndex( offset, count )`
-Returns a 1-based Lua array of DataRef handles starting at 0-based *offset* (clamped safely to the total count), or `nil` on X-Plane 11.
-
-#### 20.3.3 `info = XPLMGetDataRefInfo( DataRef )`
-Returns a table with fields `name`, `type` (bitmask matching `xplmType_*`), `writable` (boolean), and `owner` (plugin ID), or `nil` if unavailable or invalid.
-
----
-
-### 20.4 Reload-Safe Custom Menus (XPLMMenus)
-Scripts can create and manage native X-Plane menus inside the `Plugins` menu, the `Aircraft` menu, or custom submenus without using raw FFI. FlyWithLua tracks every menu item and submenu created by scripts, protects its own index-0 entry under `Plugins`, and automatically tears down all script-created menus leaf-first on **Reload Scripts** and plugin disable.
-
-- `menu_id = XPLMFindPluginsMenu()` and `menu_id = XPLMFindAircraftMenu()`
-- `menu_id = XPLMCreateMenu(name, parent_menu, parent_item, handler [, menu_ref])` -- `handler` may be a Lua function `function(menu_ref, item_ref)`, a global function name string, or `nil`.
-- `XPLMDestroyMenu(menu_id)`
-- `idx = XPLMAppendMenuItem(menu_id, item_name [, item_ref [, deprecated]])`
-- `idx = XPLMAppendMenuItemWithCommand(menu_id, item_name, cmd_ref_or_name)`
-- `XPLMAppendMenuSeparator(menu_id)`
-- `XPLMSetMenuItemName(menu_id, index, new_name [, deprecated])`
-- `XPLMCheckMenuItem(menu_id, index, check_state_or_bool)` -- Sets the check state: `0` (`xplm_Menu_NoCheck`, no check), `1` (`xplm_Menu_Unchecked`, unchecked), or `2` (`xplm_Menu_Checked`, checked); also accepts boolean `true` (`2` / checked) or `false` (`1` / unchecked).
-- `state = XPLMCheckMenuItemState(menu_id, index)` -- Returns the integer `XPLMMenuCheck` state: `0` (`xplm_Menu_NoCheck`), `1` (`xplm_Menu_Unchecked`), or `2` (`xplm_Menu_Checked`).
-- `XPLMEnableMenuItem(menu_id, index, enabled)`
-- `XPLMRemoveMenuItem(menu_id, index)` and `XPLMClearAllMenuItems(menu_id)`
-
----
-
-### 20.5 Weather Queries (XPSDK 4.0 / 4.2 / 4.4 -- X-Plane 12.0+)
-
-#### 20.5.1 `metar = XPLMGetMETARForAirport( "icao" )`
-Returns the current METAR string for the given ICAO airport code in X-Plane 12 (or `nil` if unavailable).
-
-#### 20.5.2 `wx = XPLMGetWeatherAtLocation( lat, lon, alt_m )`
-Returns a Lua table populated with X-Plane's atmospheric weather data at the given latitude, longitude, and MSL altitude in meters (or `nil` on X-Plane 11 or if no weather data is available). FlyWithLua automatically matches the `XPLMWeatherInfo_t` structure size to the running X-Plane 12 version (12.0, 12.1.4+, or 12.4.4+), exposing base fields (`temperature_ambient_c`, `dewpoint_c`, `pressure_alt`, `visibility`, `wind_layers`, `cloud_layers`, etc.) plus `XPLM 420` (`temp_layers`, `dewp_layers`, `troposphere_alt`, `troposphere_temp`) and `XPLM 440` (`turbulence`) fields whenever supported. Predefined constants include `XPLM_NUM_WIND_LAYERS`, `XPLM_NUM_CLOUD_LAYERS`, `XPLM_NUM_TEMPERATURE_LAYERS`, `XPLM_WIND_UNDEFINED_LAYER`, and `XPLM_TEMP_UNDEFINED_LAYER`.
-
----
-
-### 20.6 Pro License Status (XPSDK 4.4 / XPLM 440 -- X-Plane 12.4.4+)
-
-#### 20.6.1 `status = XPLMGetProLicenseStatus()`
-Returns `xplm_ProLicense_Unknown` (0), `xplm_ProLicense_NotLicensed` (1), or `xplm_ProLicense_Licensed` (2) on X-Plane 12.4.4+ (returns `xplm_ProLicense_Unknown` on older X-Plane builds).
-
-<!-- pagebreak -->
-
-## 21. Debugging
-
-### 21.1 Built-In Developer Console and Macros Browser (v2.8.24+)
-Starting with version 2.8.24, FlyWithLua ships with a native **Developer Console** (`Plugins > FlyWithLua > Developer Console`, command `FlyWithLua/dev_console/toggle`) that replaces both the legacy red windscreen crash text and the 2013 "Enter a line of code" overlay:
-
-- **Live Log & Filtering:** View FlyWithLua info, warnings, errors (with full `script:line` details), and `print()` output in real time with severity toggles, live text search, script-reload dividers, and selectable copy-to-clipboard lines.
-- **Interactive `lua>` Prompt:** Execute Lua expressions directly inside the running VM (command `FlyWithLua/dev_console/open_prompt`), inspect DataRefs or globals, use live as-you-type autocomplete (Lua globals, `table.member`, `:commands`, and XP12 DataRefs inside quotes), step through persistent command history (`Up`/`Down` in 1-line mode; clickable arrow buttons or `Alt+Up`/`Alt+Down` in **Multi** mode; or double-click any `> ...` log line to recall it), or run built-in console meta-commands such as `:reload`.
-- **Quarantine Controls:** Toggle Developer Mode (disable auto-quarantine) and return quarantined scripts with one click directly from the console's Quarantine menu.
-
-Version 2.8.24 also adds a native **Searchable Macros Browser** (command `FlyWithLua/macros/browse`), offering live search, sorting, inline switch-macro toggles (with automatic checked-state synchronization in v2.8.25+), and automatic overflow pagination for legacy `Macros` and `ATC` menus when many scripts register items.
-
----
-
-### 21.2 FlyWithLua_debug.txt and Custom Debug Code
-To domesticate the beast is a hard job sometimes. If you are searching an error inside your code, FlyWithLua also gives you a classic diagnostic dump. Just click the menu entry `Write Debug file`. It writes a file `FlyWithLua_debug.txt` into X-Plane's main directory. You may observe the file with a text editor able to recognize changes.
-
-Inside the file you will find the content of Lua's stack, the list of DataRefs handled by the plugin and the content of the internal tables used by the plugin.
-
-The debug info will show all global variables too. They are shown as name plus value. The debug info ends with a list of all global tables and functions. A lot of information to dive deep into FlyWithLua's bowels.
-
-If this is still not enough, and you need to look into a local variable or need a continuous observation of a variable, write a debug code like this (debugging the example one section before):
-<!-- vspace-ui: 8 -->
-```lua
-dataref("carb_heat", "sim/cockpit2/engine/actuators/carb_heat_ratio", "writable", 0)
-dataref("icing", "sim/flightmodel/engine/ENGN_crbice", "readonly")
-
-function automatic_carb_heat()
-   -- debug the variable
-   my_debug_string = string.format("before: icing = %f, carb_heat = %f", icing, carb_heat)
-
-   -- if carb is icing then switch heat on
-   if(icing == 1) then
-      carb_heat = 1
-   else
-      carb_heat = 0
-   end
-   my_debug_string = my_debug_string .. string.format(" ==> after: icing = %f, carb_heat = %f", icing, carb_heat)
-end
-
-do_often("automatic_carb_heat()")
-
-do_every_draw("if my_debug_string then draw_string(20, 20, my_debug_string) end")
-```
-<!-- vspace-ui: 8 -->
-This example is pretty overobserved, but it shows how to observe more than one variable more than one time.
-
-Please recognize the code in line 19. If you do not use the `if` statement, FlyWithLua will crash, when the first drawing frame has nothing to draw. If you don't like the `if` statement in the last line, start the script with:
-
-`my_debug_string = "No values at the moment."`
-
-After you solved the problem, simply remove the debug code.
-
-<!-- pagebreak -->
-
-## 22. Integrate foreign libraries
-FlyWithLua provides a lot of features and functions, but there may be some function missing, and you want to integrate a foreign library filling the hole.
-
-Some libraries are easy to integrate. All you have to do is, to place the related files into the `Modules` folder. If you choose a binary file, it must be compiled with MinGW on Windows or GnuCC on Linux or Macintosh. Windows binaries end with `.dll`, Linux and Macintosh binaries end with `.so` (it is important on Linux, that you copy the files into the `Modules` folder, FlyWithLua will not search in your Linux library path).
-
-We will look at two libraries made by Gerald Franz, [LuaXML](http://viremo.eludi.net/LuaXML/index.html) and [proteaAudio](http://viremo.eludi.net/proteaAudio/proteaaudiolua.html), to show the integration on an example.
-
-For the LuaXML library, we only need to download it and copy the files `LuaXML.lua` and `LuaXML_lib.dll` (or `LuaXML_lib.dll`) from the downloaded ZIP archive into the `Modules` folder.
-
-To integrate the proteaAudio library, we do the same for the binary file (`proAudioRt.dll` or `proAudioRt.so`), but we have to do something more.
-
-Using the library in a script file will force you not only to load the module (with a code line containing `require("proAudioRt")`). You will also have to initialize and close the sound device. This can be done in a script for sure, but if multiple scripts use the same sound module and each script opens and closes the sound device independent from the other scripts, your set of scripts will fail.
-
-To avoid a fail like this, FlyWithLua gives you two files in it's main folder you can edit, `user.ini` and `user.exit`.
-
-During startup, the script `user.ini` will be executed. So fill this script with code like this:
-<!-- vspace-ui: 8 -->
-```lua
--- load the sound library and init it
-require("proAudioRt")
-if proAudio.create() then
-  logMsg("FlyWithLua Info: Sound engine is running.")
-else
-  logMsg("FlyWithLua Error: Can't init the sound library!")
-end
-```
-<!-- vspace-ui: 8 -->
-And shut down the sound device inside the file `user.exit`:
-<!-- vspace-ui: 8 -->
-```lua
--- shot down sound engine
-proAudio.destroy()
-logMsg("FlyWithLua Info: Sound engine is down.")
-```
-<!-- vspace-ui: 8 -->
-Now every script behaves like the sound library was "battery included" in FlyWithLua.
-
-The LuaXML library is included into FlyWithLua. If you want to use proteaAudio, you will have to integrate it as described. Two example files for proteaAudio are included into FlyWithLua, to help you making the first steps with this library.
-
----
-
-## 23. Statically linking lib's into FlyWithLua plugin binary.
-This is from the commit from Alexander Zhirov explaining the benifit of statically linking lib's.
-
-This is the safest way to ensure that the binary module is both compiled
-and linked against exactly the same version of LuaJIT as used by
-FlyWithLua.
-
-The conventional method [1] of building and linking binary Lua modules
-does not work well in case of FlyWithLua. Normally the host executable
-would provide a Lua implementation and any binary Lua module is supposed
-to link against symbols exported from the host at runtime. This is
-impossible in case of X-Plane and FlyWithLua because FWL is a
-dynamically loaded binary itself. Moreover, it is most likely to be not
-the only plugin with Lua code (e.g. aircrafts using XLua or SASL), so we
-must not export Lua symbols into public space to avoid messy conflicts.
-
-All and all, it is the safest for us to link whatever binary Lua modules
-we want to support and resort onto dynamically loaded binaries only in a
-worst case (e.g. users adding their own modules).
-
-All those considerations, however, don't impact normal, non-binary Lua
-modules, since linking is no concern for them.
-
-[lua-users.org/wiki/BuildingModules](http://lua-users.org/wiki/BuildingModules)
-
----
-
-## 24. LuaXML
-There is a example script "test xml library LuaXML.lua" and its helper "test.xml" found in the "Resources/plugins/FlyWithLua/Scripts (disabled)" folder.
-
-[LuaXML - LuaRocks](https://luarocks.org/modules/djerius/luaxml)
-
----
-
-## 25. Luasocket
-There is a example script "test_luasocket.lua"  found in the "Resources/plugins/FlyWithLua/Scripts (disabled)" folder.
-
-[LuaSocket](https://github.com/diegonehab/luasocket)
-
----
-
-## 26. Sol2
-There is two example scripts "floating_wnd_reference_test.lua" and "imgui_hello_world.lua" found in the "Resources/plugins/FlyWithLua/Scripts (disabled)" folder.
-
-[Sol2 GitHub](https://github.com/ThePhD/sol2)
-
-<!-- pagebreak -->
-
-## 27. Scripts (Quarantine) folder
-To try to reduce the number of the red "Lua Stopped" posts we are using a new method to find and quarantine bad scripts. When FlyWithLua starts it looks at each script to see if any syntax or dataref issues and if it finds them it will move the script to the "Scripts (Quarantine)" folder.
-
-If it finds at least one it will say "bad fly with lua scripts have been quarantined look in Log dot text file for more information" and put an information line on the top of the screen. It also adds information to the Log.txt file in as much detail as FlyWithLua can find.
-
-This is our first attempt at trying to find errors and we know that there are errors that will be missed but in future versions will try to find more. We now have a common place that if we can find them they will be put preventing FlyWithLua from stopping.
-
-After FlyWithLua has been running for 20 seconds if it finds scripts in the "Scripts (Quarantine)" folder it will say and display "Please check your quarantined scripts folder" to let you know that some of your scripts have been quarantined and you need to find out why.
-
-To help with this a new menu item called "Return all quarantined Lua scripts" moves the scripts found  in "Scripts (Quarantine)" folder to the "Scripts" folder after you have found the issues. I would next turn on the "Show Dev Console" so you can see new entries in the Log.txt file. Then click on the "Reload all Lua script files" and look to see if all the errors are gone.
-
-A second menu item has been added for developers called "Disable moving bad scripts to Quarantine" allowing them to turn off this feature while developing scripts.
-
-If you are having trouble with a script being put into the "Scripts (Quarantine)" folder and you can't find the reason follow this procedure to help.
-
-From the X-Plane menu click on Developer > Show Dev Console
-
-From the X-Plane menu click on Plugins > FlyWithLua > Return all quarantined Lua scripts.
-
-From the X-Plane menu click on Plugins > FlyWithLua > Reload all Lua script files.
-
-Look in the Dev Console for any line that starts with "FlyWithLua Error:" If it is not obvious as to what is wrong follow the next steps.
-
-From the X-Plane menu click on Plugins > FlyWithLua > Disable moving bad scripts to Quarantine.
-
-From the X-Plane menu click on Plugins > FlyWithLua > Reload all Lua script files.
-
-Lua will stop and also create a FlyWithLua_Debug.txt file that hopefully you can now see your issue in the Dev Console.
-
----
-
-## 28. fwl_prefs.ini file
-FlyWithLua reads `Resources/plugins/FlyWithLua/fwl_prefs.ini` at startup so users and developers can customize default plugin behavior without editing scripts. Any line starting with a semicolon (`;`) is treated as a comment.
-<!-- vspace-ui: 8 -->
-```ini
-;DeveloperMode = 0 Disabled  = 1 Enabled (disable auto-quarantine)
-DeveloperMode = 0
-
-;VerboseMode = 0 Disabled  = 1 Enabled
-VerboseMode = 0
-
-;ImguiDebugPopup = 0 Disabled  = 1 Enabled
-ImguiDebugPopup = 0
-
-;ImguiMouseCursors = 0 Disabled  = 1 Enabled (dynamic ImGui mouse cursors)
-ImguiMouseCursors = 1
-
-;EnableScriptSubfolders = 0 Disabled (Scripts/ root only)  = 1 Enabled (1-level subfolders)
-EnableScriptSubfolders = 1
-
-;SubfolderSetsScriptDirectory = 0 SCRIPT_DIRECTORY = Scripts/ root
-;SubfolderSetsScriptDirectory = 1 SCRIPT_DIRECTORY = script's subfolder (default)
-SubfolderSetsScriptDirectory = 1
-
-;CheckForUpdates = 0 Disabled  = 1 Enabled (startup SkunkCrafts update check)
-CheckForUpdates = 1
-
-;Default baked sizes for bundled/custom ImGui fonts (pixels)
-ImguiFontSize1 = 13
-ImguiFontSize2 = 16
-ImguiFontSize3 = 20
-
-;ProggyCleanDefault = 0 ProggyForever (scalable)  = 1 ProggyClean (classic bitmap)
-ProggyCleanDefault = 0
-
-;UseCustomFonts = 0 Disabled  = 1 Enabled (legacy slots 1..9)
-UseCustomFonts = 0
-ImguiCustomFont1 = Roboto-Light.ttf
-ImguiCustomFont2 = Roboto-Regular.ttf
-ImguiCustomFont3 = Roboto-Medium.ttf
-
-;Optional Named Font Aliases (loaded from Custom_Fonts/):
-; Font.<AliasName> = <FontFileName.ttf>, <SizeInPixels>
-; Font.Heading = Roboto-Medium.ttf, 24
-```
-<!-- vspace-ui: 8 -->
-Setting `DeveloperMode = 1` disables automatic movement of failing scripts into `Scripts (Quarantine)`. Setting `ImguiDebugPopup = 0` hides the ImGui debug popup for non-developers. See [Documentation/Guides/FlyWithLua_Dear_ImGui_Font_Guide.pdf](../Guides/FlyWithLua_Dear_ImGui_Font_Guide.pdf) and [Documentation/Guides/FlyWithLua_Script_Subfolders_and_Skunkcrafts_Guide.pdf](../Guides/FlyWithLua_Script_Subfolders_and_Skunkcrafts_Guide.pdf) for additional details on font aliases, script subfolders, and SkunkCrafts update checking.
-
----
-
-## 29. 64-bit Architecture
-FlyWithLua NG+ runs exclusively on 64-bit X-Plane 11 and X-Plane 12 (across macOS Universal 2 Apple Silicon/Intel, Linux x86_64, and Windows x64).
-
-- **Standard Script Extension:** Use `.lua` for all new scripts (`.lua64` is still recognized for backwards compatibility with legacy scripts).
-- **`SYSTEM_ARCHITECTURE`:** Always returns `64` (retained for backwards compatibility with older scripts).
-- **Native 64-bit C/C++ Libraries (`package.cpath`):** When loading an external native module via `require("MyLib")`, FlyWithLua searches `Modules/` for `MyLib_64.dll` (Windows) or `MyLib_64.so` (macOS/Linux) as well as standard `.dll`/`.so` names. *(Built-in libraries such as `LuaXML` and `LuaSocket` are already statically linked into the FlyWithLua binary.)*
-
-<!-- pagebreak -->
-
-## 30. Q&A
-At the end of this little manual, I will answer to some popular questions.
-
-### 30.1 My script doesn't work. What can I do?
-
-#### 30.1.1 Check the debug info file and Log.txt
-Take a look into the file Log.txt provided by X-Plane. The easy way is clicking on X-Plane's menu item "special -- >show dev console", the more complex way is to use a text editor or a command line tool like tail. Search the end of the file `Log.txt` for error reports generated by FlyWithLua.
-
-If FlyWithLua provides error or warning messages while loading or executing your script, pass the messages through your brain, take your conclusions and edit your script file to eliminate the problem.
-
-If Lua stops working, it will automatically write a debug file in X-Plane's main directory called `FlyWithLua_debug.txt`. This file will also help to understand what's going wrong. If it wasn't generated automatically, force a generation by clicking on "Plugins -- >FlyWithLua -- >Write Debug file".
-
-#### 30.1.2 Check for conflicts to other scripts
-If the analysis made above didn't solve your problem, move all other scripts to the disabled folder and restart Lua. If the problem disappears, you might have a conflict to other scripts. Move the other scripts back to the active scripts folder one by one and restart Lua after each file movement.
-
-By this way, you will find out the scripts, who causes the conflict. Compare the code of all scripts causing the error. In most cases you will use a variable with a global scope in more than one script. Rename the variable in one of the scripts or make them local.
-
-Do this only for "normal" variables, not for variables connected to DataRefs. If a DataRef is connected to more than one variable, rename all variables of this DataRef to be unique. FlyWithLua prints a warning message into the `Log.txt` file, if a DataRef is connected to multiple variables.
-
-#### 30.1.3 I really can't solve it!
-Then ask for assistance. Most X-Plane related forums in the Internet will provide a developer corner.
-
----
-
-### 30.2 How to ask the developer of FlyWithLua for help?
-If nobody can solve your problem, you may ask me for some help. Write a mail to:
-
-carsten.lynker@gmail.com
-
-Your mail should use the word "FlyWithLua" in it's subject line and must have a meaningful subject, otherwise it will be deleted without reading.
-
-The body of your mail must describe your problem in detail. As I have no time for an endless Q&A ping-pong, a mail without a detailed report of your problem will move directly into dev/null.
-
-Attached to the mail, you must send the `FlyWithLua_debug.txt` file and all lines of your `Log.txt` file starting with "FlyWithLua" (make a tail | grep on Mac or Linux or use mTail on Windows). And of course attach your script.
-
-If you are using foreign binary libraries  --  forget it. I will not execute foreign binaries on my development system. If you use plain Lua modules in your script, not included to FlyWithLua, attach them as well.
-
-A reaction to a mail can take several days (or weeks if I am busy). Keep in mind that this is my hobby, not my job.
-
----
-
-### 30.3 Is the debug file privacy safe?
-`FlyWithLua_Debug.txt` dumps all simple global Lua variables, your joystick/HID configuration, and relevant lines from `Log.txt`. If any script stores personal credentials, API tokens, or private account details in global Lua variables, remove them manually from `FlyWithLua_Debug.txt` before sharing the file on a forum or with another developer.
-
----
-
-### 30.4 Where are the Splines?
-Splines are a nice feature of Button2DataRef, but FlyWithLua does not provide spline functions. Button2DataRef isn't able to calculate math expressions. So you must use splines. In most cases splines are slower than direct formulas.
-
-If you want to script a relationship defined by data points, take a look on this website:
-
-[http://arachnoid.com/polysolve/index.html#The_Program](http://arachnoid.com/polysolve/index.html#The_Program)
-
-It will help you to find a low-order polynomial expression to calculate your relationship.
-
-If you want to make a mixture spline, where half way of your input device divides the mixture by 1/4 to 3/4, enter these data points into the website:
-
-`0 0`
-`0.5 0.75`
-`1 1`
-
-Click on the "Output Form" button to get a result like this:
-<!-- vspace-ui: 8 -->
-```lua
-Mode: normal x,y analysis
-Polynomial degree 2, 3 x,y data pairs.
-Correlation coefficient (r^2) = 1.0000000000000004
-Standard error = 4.742874840267547e-16
-Coefficient output form: mathematical function:
-
-f(x) = -1.6653345369377348e-016 * x^0
-     +  2.0000000000000027e+000 * x^1
-     + -1.0000000000000027e+000 * x^2
-
-Copyright (c) 2012, P. Lutus -- http://arachnoid.com. All Rights Reserved.
-```
-<!-- vspace-ui: 8 -->
-The value -1.6653345369377348e-016 represents nearly nothing, so your script can use a calculation like this:
-
-`y = 0*x^0 + 2*x^1 + (-1)*x^2`
-`y = 2*x - x^2`
-
----
-
-### 30.5 Feature requests
-If you need a feature FlyWithLua doesn't provide, you can start your own trunk of development, as this is allowed by the license we use *(See section "License" for detailed info.)*. But please first try to ask, if we implement your wish into the official FlyWithLua project. This can help to protect users getting confused by thousands of different flavors of Lua Scripting plugins.
-
----
-
-### 30.6 Can I store Lua files inside the aircraft's folder?
-Not by default. You should leave an aircraft as it is, to avoid surprising behavior when you (or X-Plane) update the plane. But if you want to store all your joystick configuration inside the aircraft's folder, write a "loader" script into the script folder and fill it like this:
-<!-- vspace-ui: 8 -->
-```lua
-dofile(AIRCRAFT_PATH .. "my_joystick_configuration.lua")
-```
-<!-- vspace-ui: 8 -->
-Then this script will load the other script, but make sure that every plane you load has a file that can be read. It can be empty, if you have no Lua code for that plane.
-
----
-
-### 30.7 I want full access to X-Plane's plugin SDK!
-The plugin SDK is a complete interface to X-Plane from Delphi, C or C++, but not from Lua. FlyWithLua offers native Lua wrappers for the most common plugin SDK APIs -- including (since v2.8.26) reload-safe `XPLMMenus`, hardened `XPLMDataAccess` byte arrays and `XPLM 400` DataRef inspection, `XPLMPlugin` queries, `XPLMWeather`, and `XPLM 410` multi-device FMS flight plans. For anything beyond the built-in wrappers, you may want direct C access.
-
-The nice side effect of choosing LuaJIT (unified on modern LuaJIT 2.1 across macOS, Linux, and Windows as of v2.8.26) as the Lua engine of FlyWithLua is that you can take advantage of the FFI library. It allows access to every C-function from Lua, and you can declare C-types to be used in Lua code. For documentation of FFI see:
-
-[http://luajit.org/ext_ffi.html](http://luajit.org/ext_ffi.html)
-
-Let's make an example. Reloading the scenery is possible, even if there is no XPLMReloadScenery() function provided by FlyWithLua. We will create a macro doing the reload:
-<!-- vspace-ui: 8 -->
-```lua
--- load the XPLM library
-local ffi = require( "ffi" )
-local XPLM = ffi.load( "XPLM" )
-
--- define the XPLMReloadScenery() C-function to be used from Lua
-ffi.cdef( "void XPLMReloadScenery(void)" )
-
--- define a global function (macros can only access global functions)
-function reload_scenery()
-    XPLMSpeakString("Please wait, X-Plane is reloading the scenery. Don't panic! The simulator will freeze for a moment.")
-    XPLM.XPLMReloadScenery()
-end
-
--- create the macro
-add_macro( "Reload the scenery", "reload_scenery()" )
-```
-<!-- vspace-ui: 8 -->
-Other example files can be found in the `Scripts (disabled)` folder.
-
-If you want to use the FFI access to the plugin SDK in more than one script, you can collect all definitions of the C-functions in a Lua module and start your script with:
-
-`require "name of your module"`
-
----
-
-### 30.8 Using Lua For Windows
-If you don't like the extreme fast LuaJIT engine, and you are using [Lua For Windows](http://code.google.com/p/luaforwindows/) on a Windows system, then you can replace the Lua engine of FlyWithLua. When you change the engine, you will loose the libraries included by LuaJIT (FFI and Bit).
-
-**Doing the following steps changes the Lua engine of FlyWithLua. Every change on basic binary files is not supported by the FlyWithLua developer team! If you get problems after an engine change, solve it on your own or come back to the official FlyWithLua.**
-
-This has to be done:
-
-1. Download [Lua For Windows](http://code.google.com/p/luaforwindows/) and run the Installer.
-2. Delete the file `FlyWithLua\lua51.dll` in X-Plane's plugin folder.
-3. Go into the subfolder `Lua\5.1\`, of your just installed Lua For Windows.
-4. Copy the files `lua51.dll` and `lua5.1.dll` into `FlyWithLua`, replacing the old `lua51.dll`.
-5. Copy all files you find inside the Lua For Windows folder `Lua\5.1\clibs` into the FlyWithLua subfolder `Modules`.
-
-That's all. Now you are using the Lua interpreter provided by Lua For Windows, not the Just-In-Time compiler LuaJIT. If you don't have thousands of lines with Lua code, you will not "feel" the difference in execution speed. But you now access an enormous pool of usable libraries like [Lua Socket](http://w3.impa.br/ diego/software/luasocket/).
-
-<!-- pagebreak -->
-
-## 31. Credits
-This plugin was made by Carsten Lynker (main developer, Windows code), [Snagar](http://www.snagar.org/) (early Macintosh and Linux code), William B. Good (Macintosh and Linux code) and Ingo Alm (lector and bughunter).
-
-Starting with Carsten's great plugin the following developers helped create and improve FlyWithLua NG and NG+: Folke Will (initial implementation of floating windows and imgui), Alexander Zhirov (adding Luaxml and Luasocket to binary and adding the use of sol2), IanQ (added more floating windows methods), William R. Good (NG/NG+ maintenance, FMOD support, custom fonts, manual updates, and release management), and Steven L. Goldberg (X-Plane 12 Panel Graphics rendering, `ImgWindow v2`, `ImGee`/`LuiGee`, `DynaXPLM`, native Developer Console and Macros Browser, script subfolders, SkunkCrafts Updater integration, and v2.8.17-v2.8.26 modernization).
-
-FlyWithLua uses source code
-
-from [HIDAPI](http://www.signal11.us/oss/hidapi/), created by Alan Ott, Signal 11 Software,
-from [The LuaJIT Project](http://luajit.org/), created by Mike Pall
-and code snippets from Kein-Hong Man's [luahidapi](https://sites.google.com/site/rubblepiles/hardware-stuff).
-
-FlyWithLua uses two library packages made by Gerald Franz, [LuaXML](http://viremo.eludi.net/LuaXML/index.html) and [proteaAudio](http://viremo.eludi.net/proteaAudio/proteaaudiolua.html).
-
-Graphic design of the logo by Alexandre Nakonechnyj, Copyright © 1998 Lua.org *(For more information about license and design of Lua see [www.lua.org](https://www.lua.org).)*.
-
-If you find a bug produced by the plugin, please email:
-
-carsten.lynker@gmail.com
-
-Happy landings!
-
----
-
-## 32. License
-Copyright (c) 2012 Carsten Lynker
-
-Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
