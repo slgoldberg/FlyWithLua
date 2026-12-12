@@ -5,12 +5,12 @@
 
 # FlyWithLua LuiGee Modern UI & Flight-Deck UX Guide
 
-**FlyWithLua 2.8.25+ -- ImGee v1.6.0 Suite -- ImgWindow v2.6.0 -- Dear ImGui 1.92.8**  
+**FlyWithLua 2.8.26+ -- ImGee v1.7.0 Suite -- ImgWindow v2.7.0 -- Dear ImGui 1.92.8**  
 *Illustrated Developer & User Manual for Managed LuiGee Windows, Markdown, TimedTooltip, Tactile Widgets, Menu Strips, Typography, VR Ergonomics, and In-Sim Document Viewers*
 
 > **December 2026**  
 > **Author:** Steven L. Goldberg (`@slgoldberg`) and the Rogers  
-> **Target Release:** FlyWithLua 2.8.25+ (Built against [Dear ImGui](https://github.com/ocornut/imgui) 1.92.8 & ImGee Suite v1.6.0 / ImgWindow v2.6.0)  
+> **Target Release:** FlyWithLua 2.8.26+ (Built against [Dear ImGui](https://github.com/ocornut/imgui) 1.92.8 & ImGee Suite v1.7.0 / ImgWindow v2.7.0)  
 > **Visual Gallery & Live Browser Playground:** [slgoldberg.github.io/ImGee](https://slgoldberg.github.io/ImGee/) | [Live WASM Playground](https://slgoldberg.github.io/ImGee/playground/)
 
 ![LuiGee in Action: Turnkey DocumentViewer with 1.0x header toolbars, section-jump pulldown, opacity and theme controls, floated schematics, and GFM callouts](<../images/imgee/fig_doc_viewer.png =540 center>)
@@ -19,15 +19,15 @@
 
 ## 1. Overview & Architecture
 
-FlyWithLua integrates **LuiGee** (*"The Lua Companion to ImGee"*), bringing modern immediate-mode UI ergonomics directly into Lua scripts across X-Plane 11.20+ and X-Plane 12+. Instead of flat debug panels, missing Unicode `<?>` boxes, and jittery cursor-chasing tooltips, script authors get physical toggle switches, 270-degree rotary dimmer dials, 1-click Reset-with-Undo sliders and combos, stationary Markdown tooltips, 2x-sharp procedural vector icons, and turnkey in-cockpit manual windows with zero C++ boilerplate.
+FlyWithLua integrates **LuiGee** (*"The Lua Companion to ImGee"*). Think of **LuiGee** as FlyWithLua's ImGui **"window manager"**: ImGui itself gives you a huge catalog of basic UI widgets, while LuiGee builds managed windows and high-level flight-deck features on top of it so you can create polished, VR-ready interfaces with a fraction of the code and complexity. Instead of flat debug panels, missing Unicode `<?>` boxes, and jittery cursor-chasing tooltips, script authors get physical toggle switches, 270-degree rotary dimmer dials, 1-click Reset-with-Undo sliders and combos, stationary Markdown tooltips, 2x-sharp procedural vector icons, and turnkey in-cockpit manual windows with zero C++ boilerplate.
 
-All bindings live natively in `src/FloatingWindows/FWLImGeeBindings.cpp`, `FWLLuiGeeWindow.cpp`, `FWLDocWindow.h`, and `FWLWindowChrome.h`, bridging Lua scripts directly to `ImgWindow` and `ImGee`.
+All bindings live natively in `src/FloatingWindows/FWLImGeeBindings.cpp`, `FWLLuiGeeWindow.cpp`, `FWLDocWindow.h`, and `FWLWindowChrome.h`, bridging Lua scripts directly to `ImgWindow` (`ImgWindowChrome.h`, `ImgDocWindow.h`) and `ImGee` (`WindowChrome`, `DocumentViewer`).
 
 > [!TIP]
-> **Read This Manual Live Inside X-Plane:** Open `Plugins > FlyWithLua > FlyWithLua Macros > ImGui LuiGee Demo (Modern UI)` and click **User Guide** (or trigger command `FlyWithLua/LuiGee/toggle_guide`) to browse this exact `.md` document in a live `ImgDocWindow` -- complete with instant Table-of-Contents jumping, glass HUD opacity, 5 color themes, and click-to-enlarge zoom/pan image lightboxes!
+> **Read This Manual Live Inside X-Plane:** Open `Plugins > FlyWithLua > LuiGee UX Guide` (or trigger command `FlyWithLua/LuiGee/toggle_guide`) to browse this exact `.md` document in a live `ImgDocWindow` -- complete with instant Table-of-Contents jumping, `Glass` HUD opacity, 5 color themes, and click-to-enlarge zoom/pan image lightboxes!
 
 ### Key Capabilities
-- **Managed LuiGee Windows (`create_luigee_window`):** One-call cockpit windows in `"panel"` or compact `"widget"` chrome with built-in monospace drag bar, Zoom, 5 color themes, live Glass/Opacity, automatic `Output/preferences/FlyWithLua/<id>_prefs.ini` persistence, custom script prefs (`wnd:get_pref` / `set_pref`), and automatic command + macro registration.
+- **Managed LuiGee Windows (`create_luigee_window`):** One-call cockpit windows powered by unified `ImGee::WindowChrome` in `"panel"` or compact `"widget"` chrome with built-in monospace drag bar, Zoom (`325 ms` wheel debounce + instant Reset), 5 color themes, live `Glass` with split `Opacity` / `Saturation` (`Tint` in `[gear]` popover), `[Fit]` with 1-click Undo, Pop-Out <-> Pop-In zoom continuity, automatic `Output/preferences/FlyWithLua/<id>_prefs.ini` persistence, custom script prefs (`wnd:get_pref` / `set_pref`), and automatic command + macro registration.
 - **Rich CommonMark & GFM Markdown (`imgui.MD`):** Headings, tristate sortable/resizable GFM tables, all five GFM callout cards (`> [!NOTE]` .. `[!CAUTION]`), fenced code blocks with 1-click `[Copy]`, and 3-tier images (memory, disk, async HTTP/HTTPS) with text-wrapping floats and zoom/pan lightboxes.
 - **Turnkey In-Sim Manual Viewers (`imgui.DocWindow` & `imgui.DocumentViewer`):** Point a prefab `ImgDocWindow` at any `.md` manual in 3 lines of Lua to get an instant glass X-Plane help window with TOC section jump, 1-click scroll return, proportional zoom, Pop-Out/VR support, and disk `mtime` hot-reload.
 - **Stationary Adaptive Tooltips (`imgui.TimedTooltip`):** Hover-delayed sticky-note tooltips with viewport clamping, damped zoom scaling, click-to-toggle support on links, passive indicators, wheel chasers, and slider/combo labels, and embedded Markdown.
@@ -998,8 +998,8 @@ Also aliased as `luigee_wnd_create`, `imgui.CreateWindow`, and `imgui.create_win
 - `wnd = create_luigee_window()` *(auto-derives title and prefs ID slug from the calling `.lua` script filename)*
 
 #### Two Chrome Styles (`chrome = "panel"` vs `"widget"`)
-- **`"panel"` (default, 560x420):** Full Row-1 monospace drag bar (`[Title]`, Pop-Out/Dock, `[X]`) plus a fixed-`1.0x` Row-2 control strip (`Zoom`, `Theme`, `Glass` / `Opacity`, `[Fit]`, and dynamic cursor toggle). Automatically collapses appearance controls into a compact `[gear]` popover whenever the user narrows the window.
-- **`"widget"` (compact, 320x260):** Tight floating-instrument chrome with a Row-1 monospace drag bar and a top-left `[gear]` appearance popover (`Zoom`, `Theme`, `Glass`, `Opacity`, cursors), leaving zero Row-2 toolbar overhead. Ideal for rotary audio mixers, checklist strips, and mini HUDs.
+- **`"panel"` (default, 560x420):** Full Row-1 monospace drag bar (`[X]`, Title, `[Pop-Out/Pop-In]`) plus a fixed-`1.0x` Row-2 control strip (`Zoom`, `[Fit]`, `Theme`, `Glass` with split `Opacity` / `Saturation`, and dynamic cursor toggle). Automatically collapses appearance controls into a compact `[gear]` popover (with ~16 px hysteresis) whenever the user narrows the window.
+- **`"widget"` (compact, 320x260):** Tight floating-instrument chrome with a Row-1 monospace drag bar and a top-left `[gear]` appearance popover (`Zoom`, `Theme`, `Glass`, `Opacity` / `Tint`, cursors), leaving zero Row-2 toolbar overhead. Ideal for rotary audio mixers, checklist strips, and mini HUDs.
 
 #### Options Table Reference
 

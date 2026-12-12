@@ -315,7 +315,7 @@ Starting with FlyWithLua v2.8.26, all **XPLM 400-440+** APIs are resolved dynami
 A string telling you on witch computer system FlyWithLua (the simulator) is running. It's value is `"IBM"` on Windows systems, `"APL"` on Apple Macintosh systems and `"LIN"` on Linux systems.
 
 #### 2.1.19 `SYSTEM_ARCHITECTURE`
-A number either 32 or 64, depending on the architecture. 64 means X-Plane is running in 64-bit, 32 means the simulator and all plugins are running in 32-bit.
+Always `64` on FlyWithLua NG+ (both X-Plane 11 and X-Plane 12 are 64-bit only). Retained for backwards compatibility with older scripts that checked for 32-bit vs. 64-bit X-Plane 10.
 
 #### 2.1.20 `XPLANE_LANGUAGE`
 A string value showing the language of X-Plane's menus. The value can be `"English"`, `"French"`, `"German"`, `"Italian"`, `"Spanish"`, `"Korean"`, `"Russian"`, `"Greek"`, `"Japanese"`, `"Chinese"` or `"Unknown"`.
@@ -904,14 +904,14 @@ load_aircraft("Aircraft/General Aviation/Cessna 172SP/Cessna_172SP.acf")
 
 Lua will be stopped for a moment and the situation file will be loaded. This can take some time, so please be patient. Please remember that all Lua scripts will be reloaded after this action!
 
-This does the same as the menu item "File" -> "Load Situation".
+This does the same as the menu item `File > Load Situation`.
 
 #### 2.2.67 `save_situation( "path and full filename" )`
 1. *path and full filename* = A string with the path of your file. The path can be written in Unix stile, independent from the OS FlyWithLua is running on. You will need the full filename including the ending.
 
 The current situation is written into a file. You will have to use the ending ".sit" for situation files, to make sure that you can load them with X-Plane's menu.
 
-This does the same as the menu item "File" -> "Save Situation".
+This does the same as the menu item `File > Save Situation`.
 
 #### 2.2.68 `reload_scenery()`
 This will reload the scenery silently. But keep in mind that reloading the scenery will freeze the simulation for a couple of time, depending on the complexity of your scenery and the power of your CPU.
@@ -928,9 +928,11 @@ You can write a module file to create new functions, predefined DataRefs, global
 
 `"/path/to/X-Plane 12/Resources/plugins/FlyWithLua/Modules/"`
 
-For the more advanced Lua coders, the Lua engine will look for modules inside the folder named above with the search pattern:
+For the more advanced Lua coders, the Lua engine searches `Internals/` (`?.lua`) first and then `Modules/` using the search pattern:
 
-`"?.lua;?/init.lua"`
+`"?.lua;?/init.lua;?/?.lua"`
+
+That third pattern (`?/?.lua`) lets third-party libraries live cleanly inside their own `Modules/<LibraryName>/<LibraryName>.lua` subfolder (alongside helper files or updater manifests) and still be loaded with `require("LibraryName")`.
 
 If you do not understand it, don't matter. This will be a quick and ugly info:
 
@@ -977,6 +979,13 @@ The Bit module is included as a part of the LuaJIT system. A documentation to bi
 To use the Bit module, simply start your script with:
 
 `require("bit")`
+
+---
+
+### 3.3 Bundled Modules vs. `Internals/`
+FlyWithLua ships Lua libraries across two folders:
+- **`Internals/`:** Core plugin bootstrap scripts (`FlyWithLua.ini`, `FlyWithLua.exit`, `EnterLineOfCode.lua`, `bubbles.lua`, etc.) plus opt-in built-in libraries (`radio.lua`, `graphics.lua`, `arcaze.lua`, `md5.lua`).
+- **`Modules/`:** General-purpose libraries (`socket`, `mime`, `ltn12`, `LuaXml`, `lfs_ffi`, `SMA_smoother`) plus three **legacy 2D OpenGL drawing modules** retained for backwards compatibility with older scripts: `HUD.lua`, `instrument.lua`, and third-party `jjjLib1.lua` (by `3j`, used by classic scripts such as `3jFPS-wizard`). None of those three use ImGui -- for new interactive windows and panels, see Chapter 19 (`ImGui` & `LuiGee`).
 
 <!-- pagebreak -->
 
@@ -1210,60 +1219,49 @@ This the dataref that FlyWithLua creates to mute the FlyWithLua Master channel g
 
 <!-- pagebreak -->
 
-## 6. OpenGL graphics
-If you want to draw more than text, you can get directly access to a few OpenGL functions.
+## 6. Choosing a UI or Graphics API (and Legacy OpenGL)
 
-**All OpenGL functions provided by FlyWithLua will not check the arguments!**
+> [!TIP]
+> **Building a new window or cockpit tool? Start in Chapter 19, not here!**
+>
+> Think of **LuiGee** as FlyWithLua's ImGui **"window manager"**: ImGui itself gives you a huge set of basic UI widgets, while LuiGee builds on top of it with managed windows and high-level cockpit features so you can build clean, VR-ready interfaces with a fraction of the code. Choosing how to draw starts with picking which tier fits your script:
+>
+> | Tier | API / Entry Point | Best For |
+> | :--- | :--- | :--- |
+> | **1. Managed LuiGee Window (Recommended)** | `create_luigee_window()` / `imgui.DocWindow` | Turnkey ImGui windows with built-in Zoom, 5 Themes, Glass/Saturation, VR support, `[Fit]`, saved prefs, Markdown, and cockpit widgets (see Section 19.12 & the [LuiGee UX Guide](../Guides/FlyWithLua_LuiGee_UX_Guide.pdf)). |
+> | **2. Native ImGui Window (DIY)** | `float_wnd_create(..., true)` + `imgui.*` | Custom ImGui windows when you want to configure and manage window chrome, layout, and state yourself (see Chapter 19). |
+> | **3. Plain Floating Window / Legacy 2D OpenGL** | `float_wnd_create(..., false)`, `do_every_draw()`, `glBegin_*`, `graphics.lua`, `HUD.lua`, `jjjLib1.lua` | Maintaining classic 2D screen overlays and older scripts (Chapters 6-8 and Chapter 18). Retained for backwards compatibility -- not recommended for new interactive UIs. |
 
-This is a performance issue. OpenGL is for advanced coders only. If you make a mistake and send a `nil` argument direct into your graphic card, it's your blame seeing the hellfire of a black hole eating up your computer hardware. ;)
+---
 
-### 6.1 Functions of OpenGL
-FlyWithLua provides these OpenGL stuff:
+### 6.1 Legacy OpenGL Graphics Functions
+*(Legacy 2D OpenGL -- retained for backwards compatibility with existing `do_every_draw()` scripts.)*
 
-#### 6.1.1 `glBegin_POINTS()`
+**All OpenGL functions provided by FlyWithLua do not check their arguments!** This is a performance trade-off: passing `nil` or a non-number directly into OpenGL can crash or corrupt rendering.
 
-#### 6.1.2 `glBegin_LINES()`
+| Function | Arguments | Purpose |
+| :--- | :--- | :--- |
+| `glBegin_POINTS()` | *(none)* | Begin drawing individual points |
+| `glBegin_LINES()` | *(none)* | Begin drawing independent line segments (pairs of vertices) |
+| `glBegin_LINE_STRIP()` | *(none)* | Begin drawing a connected polyline |
+| `glBegin_LINE_LOOP()` | *(none)* | Begin drawing a closed polyline loop |
+| `glBegin_POLYGON()` | *(none)* | Begin drawing a convex filled polygon |
+| `glBegin_TRIANGLES()` | *(none)* | Begin drawing independent triangles (triples of vertices) |
+| `glBegin_TRIANGLE_STRIP()` | *(none)* | Begin drawing a connected strip of triangles |
+| `glBegin_TRIANGLE_FAN()` | *(none)* | Begin drawing a fan of triangles sharing the first vertex |
+| `glBegin_QUADS()` | *(none)* | Begin drawing independent 4-vertex quads |
+| `glBegin_QUAD_STRIP()` | *(none)* | Begin drawing a connected strip of quads |
+| `glEnd()` | *(none)* | End the current `glBegin_*()` primitive block |
+| `glVertex2f(x, y)` | `x, y` (numbers) | Emit a 2D vertex in bottom-left screen pixel coordinates |
+| `glVertex3f(x, y, z)` | `x, y, z` (numbers) | Emit a 3D vertex (`z` must be `0` in 2D window draw state) |
+| `glLineWidth(width)` | `width` (number) | Set line stroke width in pixels |
+| `glColor3f(r, g, b)` | `r, g, b` (`0.0`..`1.0`) | Set active RGB draw color (opaque) |
+| `glColor4f(r, g, b, a)` | `r, g, b, a` (`0.0`..`1.0`) | Set active RGBA draw color with alpha |
+| `glRectf(x1, y1, x2, y2)` | `x1, y1, x2, y2` (numbers) | Draw a filled axis-aligned 2D rectangle |
 
-#### 6.1.3 `glBegin_LINE_STRIP()`
+**Important:** FlyWithLua draws during X-Plane's 2D window draw phase using bottom-left screen coordinates (`x` increases right, `y` increases up, `z = 0`). Do not mutate raw OpenGL states directly -- call [XPLMSetGraphicsState()](https://developer.x-plane.com/sdk/XPLMGraphics/) instead.
 
-#### 6.1.4 `glBegin_LINE_LOOP()`
-
-#### 6.1.5 `glBegin_POLYGON()`
-
-#### 6.1.6 `glBegin_TRIANGLES()`
-
-#### 6.1.7 `glBegin_TRIANGLE_STRIP()`
-
-#### 6.1.8 `glBegin_TRIANGLE_FAN()`
-
-#### 6.1.9 `glBegin_QUADS()`
-
-#### 6.1.10 `glBegin_QUAD_STRIP()`
-
-#### 6.1.11 `glEnd()`
-
-#### 6.1.12 `glVertex2f(x, y)`
-
-#### 6.1.13 `glVertex3f(x, y, z)`
-
-#### 6.1.14 `glLineWidth(width)`
-
-#### 6.1.15 `glColor3f(red, green, blue)`
-
-#### 6.1.16 `glColor4f(red, green, blue, alpha)`
-
-#### 6.1.17 `glRectf(x1, y1, x2, y2)`
-All arguments are float numbers, but as Lua don't know the difference between int, float and double, you can fire into your graphic card any type of number, as long as it's not a string or table.
-
-**Important:** FlyWithLua draws when X-Plane is in "window draw state". Everything you can do is drawing 2D with screen pixel coordinates starting from left bottom. The `x` argument is "pixels to the right", the `y` arguments is "pixels up". The `z` coordinate must be 0 (zero), or you will not see what you want to draw.
-
-So `glVertex3f()` is pretty useless at the moment. It is included for further versions of FlyWithLua. The same for `glColor4f`, as the window draw state ignores the alpha values. *(This is no longer true in FlyWithLua 2.0, but you have to use XPLMSetGraphicsState() when a draw_string() function is used.)*
-
-If you want more graphic features, than you might better use other tools like [SASL](http://code.google.com/p/sasl/).
-
-You should not change OpenGL states directly. Use the [XPLMSetGraphicsState()](https://developer.x-plane.com/sdk/XPLMGraphics/) function instead. This function can be accessed directly through FlyWithLua (without any error checking!).
-
-#### 6.1.18 `XPLMSetGraphicsState(EnableFog, NumberTexUnits, EnableLighting, EnableAlphaTesting, EnableAlphaBlending, EnableDepthTesting, EnableDepthWriting)`
+#### 6.1.1 `XPLMSetGraphicsState(EnableFog, NumberTexUnits, EnableLighting, EnableAlphaTesting, EnableAlphaBlending, EnableDepthTesting, EnableDepthWriting)`
 Sets the OpenGL graphics state. All arguments are integers, 1 is on, 0 is off.
 
 FlyWithLua starts every drawing with
@@ -1275,6 +1273,9 @@ The line above is executed before everything from `do_every_draw()` is done. But
 <!-- pagebreak -->
 
 ## 7. The graphics module
+> [!NOTE]
+> **Legacy 2D OpenGL Helper:** `require("graphics")` draws 2D lines, shapes, and gauges via OpenGL inside `do_every_draw()`. It remains supported for existing scripts; for new interactive windows and panels, see Chapter 19 (`ImGui` & `LuiGee`).
+
 If you start a script with a line like `require("graphics")`, you will be able to use all functions delivered by the graphics module.
 
 ### 7.1 Functions of graphics module
@@ -1362,6 +1363,8 @@ The same as before, but the little triangle will be placed inside the circle.
 <!-- pagebreak -->
 
 ## 8. HUD module
+> [!NOTE]
+> **Legacy 2D OpenGL Overlay Helper:** `require("HUD")` is a 2013 helper built on `graphics.lua` and `do_every_draw()` (it does **not** use ImGui or VR floating windows). It remains bundled for backwards compatibility; for new clickable cockpit overlays and panels, use **LuiGee** or **ImGui** windows in Chapter 19.
 
 ### 8.1 An Interactive HUD
 Normally X-Plane has a forward view with HUD but all HUD elements are unchangeable given by X-Plane, and they are not interactive. Since FlyWithLua 2.2 you can react on mouse clicks and mouse wheel movement. So we made a little demo how to use it by creating the HUD module.
@@ -2799,7 +2802,10 @@ a change.
 <!-- pagebreak -->
 
 ## 18. Floating Windows
-Starting with version 2.7.0 NG we have floating windows that can be in 2d, popped out or in VR. They are X-Plane 11 Window API style windows that can be created with Lua. There are examples of these kind of windows in the "Scripts (disabled)" folder anf are prefaced with "floating_wnd_".
+> [!NOTE]
+> **Plain Floating Windows (No ImGui):** This chapter covers raw X-Plane floating windows (`float_wnd_create(..., false)`) where you draw manually with OpenGL or `graphics.lua`. For modern interactive UI windows, skip ahead to **Chapter 19** (`float_wnd_create(..., true)` for native DIY ImGui, or `create_luigee_window()` for turnkey managed LuiGee windows).
+
+Starting with version 2.7.0 NG we have floating windows that can be in 2d, popped out or in VR. They are X-Plane 11 Window API style windows that can be created with Lua. There are examples of these kind of windows in the "Scripts (disabled)" folder and are prefaced with "floating_wnd_".
 
 ### 18.1 demo_floating_wnd = float_wnd_create(800,450,1,false)
 This is how you create a floating windows in lua.
@@ -3124,8 +3130,10 @@ Example for monitor 1: tOS[1].inLeft; tOS[1].inBottom; monitor 2: tOS[2].inLeft;
 
 <!-- pagebreak -->
 
-## 19. Imgui Windows
-Starting with version 2.7.0 NG we have imgui windows that can be in 2d, popped out or in VR. They are X-Plane 11 Window API style windows that use imgui widgets and can be created with Lua. There are examples of these kind of windows in the "Scripts (disabled)" folder and are prefaced with "imgui_".
+## 19. ImGui & LuiGee Windows
+FlyWithLua gives you two ways to build modern 2D, popped-out, and VR user interfaces powered by [Dear ImGui](https://github.com/ocornut/imgui) (`1.92.8`):
+- **Managed LuiGee Windows (`create_luigee_window()` -- Recommended for most scripts):** Think of **LuiGee** as FlyWithLua's ImGui *"window manager"* -- it wraps ImGui in turnkey managed windows with built-in Zoom, 5 color themes, Glass/Saturation backdrops, VR ergonomics, `[Fit]`/Undo, automatic per-window `<id>_prefs.ini` persistence, Markdown rendering, and rich cockpit widgets at a fraction of the code. See **Section 19.12** and the [FlyWithLua LuiGee UX Guide](../Guides/FlyWithLua_LuiGee_UX_Guide.pdf) (`Plugins > FlyWithLua > LuiGee UX Guide`).
+- **Native ImGui Windows (`float_wnd_create(..., true)` -- DIY):** Direct low-level ImGui floating windows when you want full manual control over window setup, chrome, and rendering (documented in Sections 19.1-19.11 below, with examples prefixed `imgui_` in `Scripts (disabled)/`).
 
 Starting with version 2.8.17 NG+, all ImGui windows automatically render via X-Plane's modern **Panel Graphics** backend on X-Plane 12.4.4+ while retaining seamless automatic OpenGL fallback on X-Plane 11 and earlier X-Plane 12 builds. Starting with version 2.8.18 NG+ (Dear ImGui 1.92.8), FlyWithLua ships with bundled scalable TrueType fonts (`Roboto-Light`, `Roboto-Regular`, `Roboto-Medium`, `Roboto-Italic`, and `RobotoMono-Regular`), a modern **Named Font Registry** with dynamic runtime point-size scaling (`imgui.PushFont(name [, size])`), drop-in `.ttf`/`.otf` fonts in `Resources/plugins/FlyWithLua/Custom_Fonts/`, and live mid-flight font reloading. See [Documentation/Guides/FlyWithLua_Dear_ImGui_Font_Guide.pdf](../Guides/FlyWithLua_Dear_ImGui_Font_Guide.pdf) for the complete font reference.
 
@@ -3230,7 +3238,9 @@ text = ""
 ```
 <!-- vspace-ui: 8 -->
 ### 19.12 LuiGee Managed Windows and Extended Widgets
-Starting with versions 2.8.21-2.8.25, FlyWithLua also includes the optional **LuiGee** managed window API (`create_luigee_window()`) and extended cockpit widget suite (rotary knobs, toggle switches, icon buttons, timed tooltips, Markdown rendering, and turnkey document viewers). All LuiGee windowing and widget features are documented separately in [Documentation/Guides/FlyWithLua_LuiGee_UX_Guide.pdf](../Guides/FlyWithLua_LuiGee_UX_Guide.pdf) and can also be browsed live inside X-Plane via `Plugins > FlyWithLua > LuiGee UX Guide`.
+Think of **LuiGee** as FlyWithLua's ImGui **"window manager"**: while `float_wnd_create(..., true)` gives you a bare native ImGui window to build from scratch, `create_luigee_window()` gives you a fully managed, turnkey cockpit window (in full `"panel"` or compact `"widget"` chrome) with built-in Zoom, 5 color themes, Glass/Saturation backdrops, VR support, `[Fit]`/Undo, automatic `<id>_prefs.ini` persistence, custom script prefs, Markdown rendering, rotary knobs, toggle switches, timed tooltips, and turnkey in-sim document viewers (`imgui.DocWindow`).
+
+All LuiGee windowing and widget APIs are documented in [Documentation/Guides/FlyWithLua_LuiGee_UX_Guide.pdf](../Guides/FlyWithLua_LuiGee_UX_Guide.pdf) and can be browsed live inside X-Plane via `Plugins > FlyWithLua > LuiGee UX Guide`.
 
 <!-- pagebreak -->
 
@@ -3539,28 +3549,11 @@ Setting `DeveloperMode = 1` disables automatic movement of failing scripts into 
 ---
 
 ## 29. 64-bit Architecture
-X-Plane 11 and X-Plane 12 are 64-bit only (so `SYSTEM_ARCHITECTURE` is always `64`). The legacy 32-bit/64-bit extension conventions below are retained for reference with older scripts and binary modules.
+FlyWithLua NG+ runs exclusively on 64-bit X-Plane 11 and X-Plane 12 (across macOS Universal 2 Apple Silicon/Intel, Linux x86_64, and Windows x64).
 
-### 29.1 Architecture exclusive script loading
-If you rename a script, and change its extension from `.lua` to `.lua64`, FlyWithLua will only load this file, if it is running in 64-bit mode. If you rename its extension to `.lua32`, the script file will only be loaded when running in 32-bit. Else the file will be ignored.
-
-You can also use `.Lua64`, `.LUA64`, `Lua32` or `LUA32`.
-
-If you use the ending `.lua`, `.Lua` or `.LUA`, it will be loaded in 32-bit and 64-bit architecture. As a script is usually architecture independent, the ending without the number should be the normal case.
-
-### 29.2 Checking architecture inside a script
-You can read out the global variable `SYSTEM_ARCHITECTURE`. It contains a number, either 64 or 32. If you need different code, use this system variable together with an `if` statement.
-
-### 29.3 64-bit DLLs
-If you want to use a dynamic library, you can call the library with the `require` command. The DLL's name must end as "`_64.dll`" on Windows, "`_64.so`" on Mac or Linux, if it has to be loaded in 64-bit.
-
-If your script starts with a line like this:
-<!-- vspace-ui: 8 -->
-```lua
-require("LuaXML_lib")
-```
-<!-- vspace-ui: 8 -->
-there must be two DLLs to make it running under 32-bit and 64-bit, "`LuaXML_lib.dll`" and "`LuaXML_lib_64.dll`". This is for Windows system, for Mac and Linux, you will have to provide "`LuaXML_lib.so`" and "`LuaXML_lib_64.so`".
+- **Standard Script Extension:** Use `.lua` for all new scripts (`.lua64` is still recognized for backwards compatibility with legacy scripts).
+- **`SYSTEM_ARCHITECTURE`:** Always returns `64` (retained for backwards compatibility with older scripts).
+- **Native 64-bit C/C++ Libraries (`package.cpath`):** When loading an external native module via `require("MyLib")`, FlyWithLua searches `Modules/` for `MyLib_64.dll` (Windows) or `MyLib_64.so` (macOS/Linux) as well as standard `.dll`/`.so` names. *(Built-in libraries such as `LuaXML` and `LuaSocket` are already statically linked into the FlyWithLua binary.)*
 
 <!-- pagebreak -->
 

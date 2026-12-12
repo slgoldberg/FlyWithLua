@@ -25,8 +25,8 @@ This guide explains both the **Modern Named Font Registry** (recommended for new
 | Feature | Legacy Slot System | Modern Named Font Registry |
 | :--- | :--- | :--- |
 | **Syntax** | <nobr>`imgui_push_font(1..9)`</nobr> | <nobr>`imgui.PushFont("Roboto-Regular-16")`</nobr> |
-| **Font Identification** | Arbitrary integer slot (1–9) | Human-readable string or alias |
-| **Adding New Fonts** | Replaces slots 1–9 via INI | Drop into folder or add `Font.<Alias>` in INI |
+| **Font Identification** | Arbitrary integer slot (1-9) | Human-readable string or alias |
+| **Adding New Fonts** | Replaces slots 1-9 via INI | Drop into folder or add `Font.<Alias>` in INI |
 | **Dynamic Sizing** | Fixed to 3 predefined INI sizes | Any size at runtime: <nobr>`imgui.PushFont("Roboto-Regular", 24)`</nobr> |
 | **Missing Font Handling** | Silently ignored (crashes on `PopFont`) | Warns & falls back to rescaled default font |
 | **Reloading Fonts** | Requires full sim or plugin reload | **Live mid-flight reload** via FlyWithLua menu |
@@ -184,7 +184,7 @@ By default, the 9 integer slots are pre-configured as follows:
 | **9** | `Roboto-Medium.ttf` | 20px | Font 3, Size 3 |
 
 ### 3.3 Legacy INI Configuration (`fwl_prefs.ini`)
-To alter the sizes or files assigned to slots 1–9, configure these keys in `fwl_prefs.ini`:
+To alter the sizes or files assigned to slots 1-9, configure these keys in `fwl_prefs.ini`:
 
 ```ini
 ; Font sizes for slots (1, 4, 7), (2, 5, 8), and (3, 6, 9)
@@ -201,7 +201,7 @@ ImguiCustomFont3 = Roboto-Medium.ttf  ; Used for slots 7, 8, 9
 ```
 
 > [!TIP]
-> Even if `UseCustomFonts = 1` is enabled to customize slots 1–9, FlyWithLua automatically keeps the standard bundled Roboto fonts loaded and accessible by name (`"Roboto-Regular-16"`, etc.) so that other community scripts never break!
+> Even if `UseCustomFonts = 1` is enabled to customize slots 1-9, FlyWithLua automatically keeps the standard bundled Roboto fonts loaded and accessible by name (`"Roboto-Regular-16"`, etc.) so that other community scripts never break!
 
 ---
 
@@ -235,7 +235,7 @@ Dear ImGui renders text using a single, unified GPU texture known as the **Font 
 
 ```mermaid
 flowchart TD
-    A["Drop .ttf/.otf into Custom_Fonts/ or edit fwl_prefs.ini"] --> B["Select Plugins -> FlyWithLua -> 'Reload all Lua script files'"]
+    A["Drop .ttf/.otf into Custom_Fonts/ or edit fwl_prefs.ini"] --> B["Select Plugins > FlyWithLua > 'Reload all Lua script files'"]
     B --> C["FlyWithLua re-scans fonts & rebuilds the shared Font Atlas"]
     C --> D["Scripts restart & floating windows re-open with new fonts active!"]
 ```
