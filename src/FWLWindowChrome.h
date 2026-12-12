@@ -182,7 +182,8 @@ inline bool DrawFilterInputWithHint(
     ImGuiInputTextFlags flags = 0,
     ImGuiInputTextCallback callback = nullptr,
     void* userData = nullptr,
-    ImFont* hintFont = nullptr)
+    ImFont* hintFont = nullptr,
+    float hintFontSize = 0.0f)
 {
     ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.62f, 0.68f, 0.78f, 0.85f));
     ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0.15f, 0.18f, 0.23f, 0.92f));
@@ -197,7 +198,9 @@ inline bool DrawFilterInputWithHint(
         const float activeFontSz = ImGui::GetFontSize();
         ImFont* hf = hintFont;
         if (hf) ImGui::PushFont(hf);
-        const float hfSize = (activeFontSz > 0.0f) ? activeFontSz : ImGui::GetFontSize();
+        const float hfSize = (hintFontSize > 0.0f)
+            ? hintFontSize
+            : ((activeFontSz > 0.0f) ? activeFontSz : ImGui::GetFontSize());
         const ImGuiStyle& st = ImGui::GetStyle();
         const ImVec2 clipMin(rMin.x + st.FramePadding.x, rMin.y + 1.0f);
         const ImVec2 clipMax(rMax.x - st.FramePadding.x, rMax.y - 1.0f);

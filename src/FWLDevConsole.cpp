@@ -1852,7 +1852,12 @@ protected:
                 "Type to filter log below...",
                 mSearchBuf,
                 sizeof(mSearchBuf),
-                filterW);
+                filterW,
+                0,
+                nullptr,
+                nullptr,
+                nullptr,
+                std::max(10.0f, ImGui::GetFontSize() - 2.0f));
             mSearchItemId = ImGui::GetItemID();
             mLastSearchRectMin = ImGui::GetItemRectMin();
             mLastSearchRectMax = ImGui::GetItemRectMax();
