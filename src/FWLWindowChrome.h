@@ -643,15 +643,15 @@ inline bool BeginWindowChromeBody(
                     state.hasPriorZoom = true;
                 }
                 state.contentZoom = newZoom;
-                // Debounce wheel and [-]/[+] window-resize commits by 0.30s in both 2D and VR so rapid
+                // Debounce wheel and [-]/[+] window-resize commits by 0.325s in both 2D and VR so rapid
                 // ticks trigger a single snappy resize on pause; slider release and Reset commit immediately.
-                state.zoomDebounceUntil = (zoomSliderActive || resetClicked) ? -1.0 : (ImGui::GetTime() + 0.30);
+                state.zoomDebounceUntil = (zoomSliderActive || resetClicked) ? -1.0 : (ImGui::GetTime() + 0.325);
                 flywithlua::scu::UpdatePrefInIniFile(
                     std::string(cfg.idPrefix) + "Zoom", std::to_string(newZoomPct));
             }
 
             // Defer proportional window resize until slider drag releases / Reset (0ms) or
-            // 0.30s after the last wheel / stepper tick.
+            // 0.325s after the last wheel / stepper tick.
             const bool zoomDebouncing =
                 (state.zoomDebounceUntil > 0.0) && (ImGui::GetTime() < state.zoomDebounceUntil);
             if (!zoomSliderActive && !zoomDebouncing && cfg.scaleWindowOnZoom &&

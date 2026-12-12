@@ -1751,13 +1751,13 @@ protected:
         // --------------------------------------------------------------------
         if (smallFont) ImGui::PushFont(smallFont);
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(4.0f, 3.5f));
-        const float row2TopY = ImGui::GetCursorPosY();
+        const float row2BaseY = ImGui::GetCursorPosY() + 2.0f;
         const float row2Height = ImGui::GetFrameHeight();
 
         // Compact proportionate checkboxes (~14x14 matching 13px text) vertically centered on Row 2
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(2.0f, 0.5f));
         const float cbOffsetY = std::floor(std::max(0.0f, (row2Height - ImGui::GetFrameHeight()) * 0.5f));
-        ImGui::SetCursorPosY(row2TopY + cbOffsetY);
+        ImGui::SetCursorPosY(row2BaseY + cbOffsetY);
 
         char errLabel[48];
         std::snprintf(errLabel, sizeof(errLabel), "Errors (%zu)##flt_err", errCount);
@@ -1767,7 +1767,7 @@ protected:
         ImGui::TimedTooltip::TextMD("Show or hide error lines (`FlyWithLua Error`, stack traces, prompt errors).");
 
         ImGui::SameLine(0.0f, 8.0f);
-        ImGui::SetCursorPosY(row2TopY + cbOffsetY);
+        ImGui::SetCursorPosY(row2BaseY + cbOffsetY);
         char warnLabel[48];
         std::snprintf(warnLabel, sizeof(warnLabel), "Warnings (%zu)##flt_warn", warnCount);
         if (ImGui::CheckboxLink(warnLabel, &mShowWarnings)) {
@@ -1776,14 +1776,14 @@ protected:
         ImGui::TimedTooltip::TextMD("Show or hide warning & quarantine notices.");
 
         ImGui::SameLine(0.0f, 8.0f);
-        ImGui::SetCursorPosY(row2TopY + cbOffsetY);
+        ImGui::SetCursorPosY(row2BaseY + cbOffsetY);
         if (ImGui::CheckboxLink("Info##flt_info", &mShowInfo)) {
             flywithlua::scu::UpdatePrefInIniFile("DevConShowInfo", mShowInfo ? "1" : "0");
         }
         ImGui::TimedTooltip::TextMD("Show or hide informational log lines.");
 
         ImGui::SameLine(0.0f, 8.0f);
-        ImGui::SetCursorPosY(row2TopY + cbOffsetY);
+        ImGui::SetCursorPosY(row2BaseY + cbOffsetY);
         char replLabel[48];
         std::snprintf(replLabel, sizeof(replLabel), "Console I/O (%zu)##flt_repl", replCount);
         if (ImGui::CheckboxLink(replLabel, &mShowRepl)) {
@@ -1838,19 +1838,18 @@ protected:
             const float filterLblGap = 5.0f;
             const float filterLblW = ImGui::CalcTextSize("Filter:").x;
             const float availMidW = rightStartX - (leftEndX + 10.0f) - 10.0f;
-            const float filterW = std::clamp(availMidW - filterLblW - filterLblGap - clearTxtW - clearTxtGap, 100.0f, 200.0f);
+            const float filterW = std::clamp(availMidW - filterLblW - filterLblGap - clearTxtW - clearTxtGap, 100.0f, 220.0f);
 
             ImGui::SameLine(0.0f, 10.0f);
-            ImGui::SetCursorPosY(row2TopY);
-            ImGui::AlignTextToFramePadding();
+            ImGui::SetCursorPosY(row2BaseY + std::floor(std::max(0.0f, (row2Height - ImGui::GetTextLineHeight()) * 0.5f)));
             ImGui::TextUnformatted("Filter:");
             ImGui::SameLine(0.0f, filterLblGap);
-            ImGui::SetCursorPosY(row2TopY);
+            ImGui::SetCursorPosY(row2BaseY);
             if (smallFont) ImGui::PopFont(); // Render filter input at crisp 16px bodyFont!
             ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6.0f, 2.0f));
             flywithlua::DrawFilterInputWithHint(
                 "##DevConSearch",
-                "Type to filter...",
+                "Type to filter log below...",
                 mSearchBuf,
                 sizeof(mSearchBuf),
                 filterW);
@@ -1860,6 +1859,7 @@ protected:
             ImGui::TimedTooltip::TextMD("**Filter Log Entries**\n\nType any substring to filter the visible log lines below (case-insensitive).");
 
             ImGui::SameLine(0.0f, clearTxtGap);
+            ImGui::SetCursorPosY(row2BaseY);
             const bool hasSearchText = (mSearchBuf[0] != '\0');
             const float filterRowH = ImGui::GetFrameHeight();
             if (flywithlua::DrawClearFilterButton(
@@ -1876,6 +1876,7 @@ protected:
 
             const float afterFilterX = ImGui::GetItemRectMax().x - ImGui::GetWindowPos().x;
             ImGui::SameLine(std::max(afterFilterX + 8.0f, rightStartX));
+            ImGui::SetCursorPosY(row2BaseY);
 
             // Native ImGee v1.5.4 CopyButton with explicit custom idle tooltip + built-in "Copied!" flash
             char copyFullLabel[64];
@@ -1967,6 +1968,7 @@ protected:
             }
 
             ImGui::SameLine(0.0f, actionGap);
+            ImGui::SetCursorPosY(row2BaseY);
             if (ImGui::ButtonLink("Clear")) {
                 ClearEntriesInternal();
                 mSelStart = mSelEnd = mSelAnchor = -1;
@@ -3385,7 +3387,12 @@ private:
                     }
 
                     if (rowHov && (isClipped || isMultilineEntry)) {
+                        const ImGui::MarkdownConfig* prevDefMd = ImGui::GetDefaultMarkdownConfig();
+                        ImGui::MarkdownConfig noCopyCfg = prevDefMd ? *prevDefMd : ImGui::MarkdownConfig();
+                        noCopyCfg.showCodeCopyButton = false;
+                        ImGui::SetDefaultMarkdownConfig(&noCopyCfg);
                         ImGui::TimedTooltip::TextMD("**History #%zu**\n\n```lua\n%s\n```", i + 1, raw.c_str());
+                        ImGui::SetDefaultMarkdownConfig(prevDefMd);
                     }
 
                     if (dblClicked) {
