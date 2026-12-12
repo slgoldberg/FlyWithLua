@@ -151,6 +151,7 @@ inline void LoadWindowChromePrefs(const char* idPrefix, FWLWindowChromeState& st
         }
     }
     state.committedWindowZoom = state.contentZoom;
+    wnd.SetCurrentZoomScale(state.contentZoom);
     wnd.GetWindowGeometry(state.lastPersistedL, state.lastPersistedT,
                           state.lastPersistedR, state.lastPersistedB);
 }
@@ -643,6 +644,7 @@ inline bool BeginWindowChromeBody(
                     state.hasPriorZoom = true;
                 }
                 state.contentZoom = newZoom;
+                wnd.SetCurrentZoomScale(newZoom);
                 // Debounce wheel and [-]/[+] window-resize commits by 0.325s in both 2D and VR so rapid
                 // ticks trigger a single snappy resize on pause; slider release and Reset commit immediately.
                 state.zoomDebounceUntil = (zoomSliderActive || resetClicked) ? -1.0 : (ImGui::GetTime() + 0.325);
