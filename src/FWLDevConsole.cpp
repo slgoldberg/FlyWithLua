@@ -2238,6 +2238,16 @@ protected:
                 }
             }
 
+            const bool pureReplSelection = [&]() {
+                if (mSelStart < 0 || mSelEnd < mSelStart || mCopyTimestamps) return false;
+                for (int idx = mSelStart; idx <= mSelEnd && idx < filteredCount; ++idx) {
+                    if (filtered[static_cast<size_t>(idx)].severity != LogSeverity::ReplInput) {
+                        return false;
+                    }
+                }
+                return true;
+            }();
+
             if (filtered.empty()) {
                 ImGui::TextDisabled("(No matching log entries -- type :help in the Lua prompt below to get started)");
             } else if (mWrapLines) {
@@ -2290,17 +2300,43 @@ protected:
 
                         ImGui::TableSetColumnIndex(1);
                         ImGui::PushID(row);
-                        ImGui::PushStyleColor(ImGuiCol_Text, colorForSeverity(e.severity));
-                        ImGui::TextWrapped("%s", e.text.c_str());
-                        ImGui::PopStyleColor();
+                        const bool stripPromptVisual =
+                            isSelected && pureReplSelection &&
+                            e.severity == LogSeverity::ReplInput &&
+                            e.text.rfind("> ", 0) == 0;
+                        if (stripPromptVisual) {
+                            ImGui::PushStyleColor(ImGuiCol_Text, colorForSeverity(e.severity));
+                            ImGui::TextUnformatted("> ");
+                            ImGui::SameLine(0.0f, 0.0f);
+                            const ImVec2 codePos = ImGui::GetCursorScreenPos();
+                            const float wrapW = std::max(20.0f, ImGui::GetContentRegionAvail().x);
+                            const char* codeStr = e.text.c_str() + 2;
+                            const ImVec2 codeSz = ImGui::CalcTextSize(codeStr, nullptr, false, wrapW);
+                            dl->AddRectFilled(
+                                ImVec2(codePos.x - 1.0f, codePos.y),
+                                ImVec2(winRight, codePos.y + std::max(lineH, codeSz.y)),
+                                IM_COL32(55, 110, 185, 115));
+                            ImGui::BeginGroup();
+                            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + wrapW);
+                            ImGui::TextUnformatted(codeStr);
+                            ImGui::PopTextWrapPos();
+                            ImGui::EndGroup();
+                            ImGui::PopStyleColor();
+                        } else {
+                            ImGui::PushStyleColor(ImGuiCol_Text, colorForSeverity(e.severity));
+                            ImGui::TextWrapped("%s", e.text.c_str());
+                            ImGui::PopStyleColor();
+                        }
                         const float rowY1 = ImGui::GetItemRectMax().y;
                         const bool rowHovered = logHovered &&
                                                 ImGui::IsMouseHoveringRect(ImVec2(winLeft, rowY0), ImVec2(winRight, rowY1));
                         if (isSelected) {
-                            // Visually match what gets copied: full row when Copy Timestamps is ON, message column only when OFF
-                            ImGui::TableSetBgColor(
-                                mCopyTimestamps ? ImGuiTableBgTarget_RowBg1 : ImGuiTableBgTarget_CellBg,
-                                IM_COL32(55, 110, 185, 115));
+                            if (!stripPromptVisual) {
+                                // Visually match what gets copied: full row when Copy Timestamps is ON, message column only when OFF
+                                ImGui::TableSetBgColor(
+                                    mCopyTimestamps ? ImGuiTableBgTarget_RowBg1 : ImGuiTableBgTarget_CellBg,
+                                    IM_COL32(55, 110, 185, 115));
+                            }
                         } else if (rowHovered) {
                             ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg1, IM_COL32(255, 255, 255, 22));
                         }
@@ -2366,11 +2402,31 @@ protected:
                         }
                         ImGui::TextDisabled("%s", tsBuf);
                         ImGui::SameLine(0.0f, 6.0f);
+                        const bool stripPromptVisual =
+                            isSelected && pureReplSelection &&
+                            e.severity == LogSeverity::ReplInput &&
+                            e.text.rfind("> ", 0) == 0;
+                        const char* selLabel = e.text.c_str();
+                        if (stripPromptVisual) {
+                            ImGui::PushStyleColor(ImGuiCol_Text, colorForSeverity(e.severity));
+                            ImGui::TextUnformatted("> ");
+                            ImGui::PopStyleColor();
+                            if (ImGui::IsItemHovered()) {
+                                ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                                if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
+                                    handleRowSelection(row, e, true);
+                                } else if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+                                    handleRowSelection(row, e, false);
+                                }
+                            }
+                            ImGui::SameLine(0.0f, 0.0f);
+                            selLabel = e.text.c_str() + 2;
+                        }
                         ImGui::PushStyleColor(
                             ImGuiCol_HeaderHovered,
                             isSelected ? ImVec4(0.26f, 0.49f, 0.80f, 0.58f) : ImVec4(1.0f, 1.0f, 1.0f, 0.09f));
                         ImGui::PushStyleColor(ImGuiCol_Text, colorForSeverity(e.severity));
-                        if (ImGui::Selectable(e.text.c_str(), isSelected, ImGuiSelectableFlags_AllowDoubleClick)) {
+                        if (ImGui::Selectable(selLabel, isSelected, ImGuiSelectableFlags_AllowDoubleClick)) {
                             handleRowSelection(row, e, ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left));
                         }
                         ImGui::PopStyleColor(2);
