@@ -405,10 +405,12 @@ inline bool BeginWindowChromeBody(
 
     const float winW = ImGui::GetWindowWidth();
     const float winH = ImGui::GetWindowHeight();
-    const float padX = inSimSelfResizable ? 12.0f : 8.0f;
-    // Account for outer WindowPadding.y so bodyStartY + innerSize.y + WindowPadding.y <= winH (0px overflow!)
+    const float padX = inSimSelfResizable ? 16.0f : 8.0f;
+    // Account for X-Plane's ~15-boxel self-resize hit zone along left/right/bottom edges
+    // so bottom footer buttons (e.g. Macros Browser "Dev Console" / "Reload Scripts" and
+    // Dev Console "Run") are never stolen by X-Plane's drag-resize handler.
     const float outerPadY = ImGui::GetStyle().WindowPadding.y;
-    const float padBot = std::max(inSimSelfResizable ? 10.0f : 6.0f, outerPadY + 2.0f);
+    const float padBot = std::max(inSimSelfResizable ? 18.0f : 6.0f, outerPadY + 2.0f);
     const float topBarY = inSimSelfResizable ? 6.0f : 4.0f;
     const float barItemH = 18.0f;
 
