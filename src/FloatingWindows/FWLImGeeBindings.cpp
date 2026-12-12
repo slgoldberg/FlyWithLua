@@ -3924,7 +3924,6 @@ static int LuaDocumentViewer(lua_State* L) {
 
     ImGui::DocumentViewerConfig cfg;
     cfg.baseDir = s_FWLMarkdownConfig.baseDir;
-    cfg.zoomCommitDelaySec = 0.325f;
     std::string s_title, s_med_title, s_cmp_title, s_base_dir, s_pdf_path, s_footer_hint;
 
     if (cfg_idx > 0 && lua_istable(L, cfg_idx)) {

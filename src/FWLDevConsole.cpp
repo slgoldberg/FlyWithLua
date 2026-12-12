@@ -3387,12 +3387,7 @@ private:
                     }
 
                     if (rowHov && (isClipped || isMultilineEntry)) {
-                        const ImGui::MarkdownConfig* prevDefMd = ImGui::GetDefaultMarkdownConfig();
-                        ImGui::MarkdownConfig noCopyCfg = prevDefMd ? *prevDefMd : ImGui::MarkdownConfig();
-                        noCopyCfg.showCodeCopyButton = false;
-                        ImGui::SetDefaultMarkdownConfig(&noCopyCfg);
                         ImGui::TimedTooltip::TextMD("**History #%zu**\n\n```lua\n%s\n```", i + 1, raw.c_str());
-                        ImGui::SetDefaultMarkdownConfig(prevDefMd);
                     }
 
                     if (dblClicked) {
