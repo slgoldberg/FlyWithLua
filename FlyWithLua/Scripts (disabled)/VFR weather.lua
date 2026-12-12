@@ -71,8 +71,8 @@ end
 
 -- manual single shot
 add_macro("set Visual Meteorological Conditions", "set_VFR()")
--- register function to new metar callback
-do_on_new_metar("if force_online_VFR then set_VFR() end")
+-- periodically re-apply VFR limits when "force online VFR" is active
+do_sometimes("if force_online_VFR then set_VFR() end")
 
 -- airplanes D-Axxx, D-Bxx and D-Cxxx will fly IFR
 if XPLMGetDataf(XPLMFindDataRef("sim/aircraft/weight/acf_m_max")) < 5701 then

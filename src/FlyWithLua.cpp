@@ -302,7 +302,6 @@
 #include <filesystem>
 #include <thread>
 #include <sol.hpp>
-#include "XSBComDefs.h"
 #include "FloatingWindows/FWLIntegration.h"
 #include "FlyWithLuaImGui.h"
 #include "FWLSkunkCrafts.h"
@@ -1167,23 +1166,11 @@ float MySlowLoopCallback(
         void* inRefcon);
 
 
-// let's give the last Metar to Lua
-XPLMDataRef gXSBMetarStringXDataRef = nullptr;
-
-// we need to examine a text message from XSB
-XPLMDataRef gXSBTextMessageXDataRef = nullptr;
-XPLMDataRef gXSBTextFromXDataRef    = nullptr;
-XPLMDataRef gXSBTextFreqsXDataRef   = nullptr;
-XPLMDataRef gXSBTextUseXDataRef     = nullptr;
-
-
 // Some variables used global in this plugin
 static std::string EveryFrameCallbackCommand;
 static std::string CallbackCommand;
 static std::string LongTimeCallbackCommand;
 static std::string KeyEventCommand;
-static std::string NewMetarCommand;
-static std::string NewXSBTextCommand;
 
 float TimeBetweenCallbacks     = 1.0;                // processed every second
 float LongTimeBetweenCallbacks = 10.0;           // not so often processed
@@ -1203,19 +1190,6 @@ XPLMDataRef gPlaneICAO;
 XPLMDataRef gPlaneTailNumber;
 XPLMDataRef gPlaneDescrip;
 XPLMDataRef gPlaneAuthor;
-
-
-// We interact with XSquawkBox
-XPLMPluginID XSBPluginId;
-XPLMDataRef  XSBInputUsrMsgXDataRef;
-XPLMDataRef  XSBInputStringXDataRef;
-XPLMDataRef  XSBDestinationXDataRef;
-XPLMDataRef  XSBAlternativeXDataRef;
-XPLMDataRef  XSBStartAirportXDataRef;
-XPLMDataRef  XSBATCFreqXDataRef;
-XPLMDataRef  XSBATCCallsignXDataRef;
-static bool  WeHaveXSB         = false;
-static int   NewMetarCountdown = 0;
 
 // DataRefs used by set_pilots_head()
 static XPLMDataRef FWLPilotsHeadX       = XPLMFindDataRef("sim/graphics/view/pilots_head_x");
@@ -1622,26 +1596,6 @@ int FWLKeySniffer(
         return 1;
     }
 }
-
-void XSBSpeakString(const std::string& StringToSpeak)
-{
-    std::size_t ptr = StringToSpeak.find('\n');
-    if (WeHaveXSB)
-    {
-        if (ptr != std::string::npos)
-        {
-            XSBSpeakString(StringToSpeak.substr(0, ptr));
-            XSBSpeakString(StringToSpeak.substr(ptr + 1));
-            return;
-        } else
-        {
-            XPLMSetDatab(XSBInputUsrMsgXDataRef, (void*) StringToSpeak.c_str(),
-                         0, static_cast<int>(StringToSpeak.length()));
-            XPLMSendMessageToPlugin(XSBPluginId, XSB_CMD_USER_MSG, nullptr);
-        }
-    }
-}
-
 
 //#ifndef APL
 /***************************************************************
@@ -2280,13 +2234,13 @@ static int LuaPlaceUserAtAirport(lua_State* L)
 {
     if (!lua_isstring(L, 1))
     {
-        logMsg(logToSqkBox, "FlyWithLua Error: No airport ICAO code to replace the plane."); //fallback to DevCon
+        logMsg(logToDevCon, "FlyWithLua Error: No airport ICAO code to replace the plane.");
         LuaIsRunning = false;
         return 0;
     }
     strncpy(UserWantedFilename, lua_tostring(L, 1), sizeof(UserWantedFilename));
-    logMsg(logToSqkBox,
-           std::string("FlyWithLua Info: Placing user's aircraft at ").append(UserWantedFilename)); //fallback to DevCon
+    logMsg(logToDevCon,
+           std::string("FlyWithLua Info: Placing user's aircraft at ").append(UserWantedFilename));
     UserWantsANewPlane         = false;
     UserWantsToLoadASituation  = false;
     UserWantsToReplaceAircraft = true;
@@ -2322,13 +2276,13 @@ static int LuaLoadAircraft(lua_State* L)
 {
     if (!lua_isstring(L, 1))
     {
-        logMsg(logToSqkBox, "FlyWithLua Error: No aircraft filename to load."); //fallback to DevCon
+        logMsg(logToDevCon, "FlyWithLua Error: No aircraft filename to load.");
         LuaIsRunning = false;
         return 0;
     }
     strncpy(UserWantedFilename, lua_tostring(L, 1), sizeof(UserWantedFilename));
-    logMsg(logToSqkBox,
-           std::string("FlyWithLua Info: Loading aircraft ").append(UserWantedFilename)); //fallback to DevCon
+    logMsg(logToDevCon,
+           std::string("FlyWithLua Info: Loading aircraft ").append(UserWantedFilename));
     UserWantsANewPlane         = true;
     UserWantsToLoadASituation  = false;
     UserWantsToReplaceAircraft = false;
@@ -2341,13 +2295,13 @@ static int LuaLoadSituation(lua_State* L)
 {
     if (!lua_isstring(L, 1))
     {
-        logMsg(logToSqkBox, "FlyWithLua Error: No situation filename to load."); //fallback to DevCon
+        logMsg(logToDevCon, "FlyWithLua Error: No situation filename to load.");
         LuaIsRunning = false;
         return 0;
     }
     strncpy(UserWantedFilename, lua_tostring(L, 1), sizeof(UserWantedFilename));
-    logMsg(logToSqkBox,
-           std::string("FlyWithLua Info: Loading situation ").append(UserWantedFilename)); //fallback to DevCon
+    logMsg(logToDevCon,
+           std::string("FlyWithLua Info: Loading situation ").append(UserWantedFilename));
     UserWantsANewPlane         = false;
     UserWantsToLoadASituation  = true;
     UserWantsToReplaceAircraft = false;
@@ -2360,78 +2314,15 @@ static int LuaSaveSituation(lua_State* L)
 {
     if (!lua_isstring(L, 1))
     {
-        logMsg(logToSqkBox, "FlyWithLua Error: No situation filename to save to."); //fallback to DevCon
+        logMsg(logToDevCon, "FlyWithLua Error: No situation filename to save to.");
         LuaIsRunning = false;
         return 0;
     }
     strncpy(UserWantedFilename, lua_tostring(L, 1), sizeof(UserWantedFilename));
-    logMsg(logToSqkBox,
-           std::string("FlyWithLua Info: Saving situation ").append(UserWantedFilename)); //fallback to DevCon
+    logMsg(logToDevCon,
+           std::string("FlyWithLua Info: Saving situation ").append(UserWantedFilename));
     XPLMSaveDataFile(xplm_DataFile_Situation, UserWantedFilename);
     return 0;
-}
-
-static int LuaXSBSpeakString(lua_State* L)
-{
-    if (!lua_isstring(L, 1))
-    {
-        logMsg(logToSqkBox, "FlyWithLua Error: nothing to say."); //fallback to DevCon
-        return 0;
-    }
-    std::string LuaWantsToSpeak = lua_tostring(L, 1);
-    logMsg(logToSqkBox, LuaWantsToSpeak); //fallback to DevCon
-    return 0;
-}
-
-static int LuaXSBShowFlightplan(lua_State* L)
-{
-    CopyDataRefsToXPlane();
-    XPLMSendMessageToPlugin(XSBPluginId, XSB_CMD_SHOW_FP, nullptr);
-    return 0;
-}
-
-static int LuaXSBSendFlightplan(lua_State* L)
-{
-    CopyDataRefsToXPlane();
-    XPLMSendMessageToPlugin(XSBPluginId, XSB_CMD_SEND_FP, nullptr);
-    return 0;
-}
-
-static int LuaXSBUserLogin(lua_State* L)
-{
-    CopyDataRefsToXPlane();
-    XPLMSendMessageToPlugin(XSBPluginId, XSB_CMD_USER_LOGIN, nullptr);
-    return 0;
-}
-
-static int LuaXSBConnect(lua_State* L)
-{
-    CopyDataRefsToXPlane();
-    XPLMSendMessageToPlugin(XSBPluginId, XSB_CMD_CONNECT, nullptr);
-    return 0;
-}
-
-static int LuaXSBDisconnect(lua_State* L)
-{
-    CopyDataRefsToXPlane();
-    XPLMSendMessageToPlugin(XSBPluginId, XSB_CMD_DISCONNECT, nullptr);
-    return 0;
-}
-
-static int LuaXSBLookupATC(lua_State* L)
-{
-    char ATC_wanted[NORMALSTRING];
-
-    if (!lua_isstring(L, 1))
-    {
-        logMsg(logToDevCon, "FlyWithLua Error: Wrong argument to XSBLookupATC, we need a string to search for.");
-        return 0;
-    }
-    strncpy(ATC_wanted, lua_tostring(L, 1), sizeof(ATC_wanted));
-    XPLMSetDatab(XSBATCCallsignXDataRef, ATC_wanted, 0, static_cast<int>(strlen(ATC_wanted)));
-    XPLMSendMessageToPlugin(XSBPluginId, XSB_CMD_LOOKUP_ATC, nullptr);
-    lua_pushnumber(L, XPLMGetDatai(XSBATCFreqXDataRef) / 10);
-    return 1;
 }
 
 static int LualogMsg(lua_State* L)
@@ -3743,32 +3634,6 @@ static int LuaDoEveryDrawCallback(lua_State* L)
     std::string LuaShouldDoCommand = lua_tostring(L, 1);
     LuaDrawCommand.append(LuaShouldDoCommand).append("\n");
     StoreLuaChunk(LuaDrawCommand, "DO_EVERY_DRAW_CHUNK");
-    return 0;
-}
-
-static int LuaDoEveryMETARCallback(lua_State* L)
-{
-    if (!lua_isstring(L, 1))
-    {
-        logMsg(logToDevCon, "FlyWithLua Error: wrong thing to do? Your DoEveryMETARCallback command is not a string.");
-        return 0;
-    }
-    std::string LuaShouldDoCommand = lua_tostring(L, 1);
-    NewMetarCommand.append(LuaShouldDoCommand).append("\n");
-    StoreLuaChunk(NewMetarCommand, "DO_ON_NEW_METAR_CHUNK");
-    return 0;
-}
-
-static int LuaDoOnNewXSBTextCallback(lua_State* L)
-{
-    if (!lua_isstring(L, 1))
-    {
-        logMsg(logToDevCon, "FlyWithLua Error: wrong thing to do? Your DoOnNewXSBTextCallback command is not a string.");
-        return 0;
-    }
-    std::string LuaShouldDoCommand = lua_tostring(L, 1);
-    NewXSBTextCommand.append(LuaShouldDoCommand).append("\n");
-    StoreLuaChunk(NewXSBTextCommand, "DO_ON_NEW_XSB_TEXT_CHUNK");
     return 0;
 }
 
@@ -7698,13 +7563,6 @@ void RegisterCoreCFunctionsToLua(lua_State* L)
     }
 
     lua_register(L, "_fwl_legacy_enter_code_notice", LuaDevConLegacyEnterCodeNotice);
-    lua_register(L, "XSBSpeakString", LuaXSBSpeakString);
-    lua_register(L, "XSBShowFlightplan", LuaXSBShowFlightplan);
-    lua_register(L, "XSBSendFlightplan", LuaXSBSendFlightplan);
-    lua_register(L, "XSBUserLogin", LuaXSBUserLogin);
-    lua_register(L, "XSBConnect", LuaXSBConnect);
-    lua_register(L, "XSBDisconnect", LuaXSBDisconnect);
-    lua_register(L, "XSBLookupATC", LuaXSBLookupATC);
     lua_register(L, "logMsg", LualogMsg);
     lua_register(L, "XPLMSpeakString", LuaSpeakString);
     lua_register(L, "DataRef", LuaDataRef);
@@ -7723,8 +7581,6 @@ void RegisterCoreCFunctionsToLua(lua_State* L)
     lua_register(L, "create_negative_edge_decrement", LuaCreateNegativeEdgeDecrement);
     lua_register(L, "create_positive_edge_flip", LuaCreatePositiveEdgeFlip);
     lua_register(L, "create_negative_edge_flip", LuaCreateNegativeEdgeFlip);
-    lua_register(L, "do_on_new_metar", LuaDoEveryMETARCallback);
-    lua_register(L, "do_on_new_XSB_text", LuaDoOnNewXSBTextCallback);
     lua_register(L, "do_on_keystroke", LuaDoEveryKeystroke);
     lua_register(L, "do_on_mouse_click", LuaDoEveryMouseClick);
     lua_register(L, "do_on_mouse_wheel", LuaDoEveryMouseWheel);
@@ -7940,10 +7796,6 @@ void DebugLua()
     DebugFile << LuaMouseClickCommand;
     DebugFile << "\n\n*** Mouse wheel callback ***\n";
     DebugFile << LuaMouseWheelCommand;
-    DebugFile << "\n\n*** New METAR callback ***\n";
-    DebugFile << NewMetarCommand;
-    DebugFile << "\n\n*** New XSB Text callback ***\n";
-    DebugFile << NewXSBTextCommand;
     DebugFile << "\n\n*** command callbacks ***\n";
     if (CommandTableLastElement >= 0)
     {
@@ -8247,14 +8099,6 @@ void ResetLuaEngine()
         devcon::AppendReloadDivider(LuaResetCount + 1);
     }
 
-    // define some DataRefs
-    gXSBMetarStringXDataRef = XPLMFindDataRef(XSB_WEATHER_METAR);
-    gXSBTextMessageXDataRef = XPLMFindDataRef(XSB_TEXT_MESSAGE);
-    gXSBTextFromXDataRef    = XPLMFindDataRef(XSB_TEXT_FROM);
-    gXSBTextFreqsXDataRef   = XPLMFindDataRef(XSB_TEXT_FREQS);
-    gXSBTextUseXDataRef     = XPLMFindDataRef(XSB_TEXT_USE);
-
-
     // Run the exit script only when tearing down a previously initialized Lua state
     // (skip on cold start and right after XPluginDisable() -> XPluginEnable(), where
     // XPluginDisable() already ran FlyWithLua.exit and FWLLua is an empty state).
@@ -8324,8 +8168,6 @@ void ResetLuaEngine()
 	do_every_frame_after_code.clear();	
     CallbackCommand.clear();
     LongTimeCallbackCommand.clear();
-    NewMetarCommand.clear();
-    NewXSBTextCommand.clear();
     KeyEventCommand.clear();
     LuaMouseClickCommand.clear();
     LuaMouseWheelCommand.clear();
@@ -8335,8 +8177,6 @@ void ResetLuaEngine()
     StoreLuaChunk(EveryFrameCallbackCommand, "DO_EVERY_FRAME_CHUNK");
     StoreLuaChunk(CallbackCommand, "DO_OFTEN_CHUNK");
     StoreLuaChunk(LongTimeCallbackCommand, "DO_SOMETIMES_CHUNK");
-    StoreLuaChunk(NewMetarCommand, "DO_ON_NEW_METAR_CHUNK");
-    StoreLuaChunk(NewXSBTextCommand, "DO_ON_NEW_XSB_TEXT_CHUNK");
     StoreLuaChunk(KeyEventCommand, "DO_ON_KEYSTROKE_CHUNK");
     StoreLuaChunk(LuaMouseClickCommand, "DO_ON_MOUSE_CLICK_CHUNK");
     StoreLuaChunk(LuaMouseWheelCommand, "DO_ON_MOUSE_WHEEL_CHUNK");
@@ -8344,27 +8184,6 @@ void ResetLuaEngine()
     // clean up HID connections
     CloseAllOpenHIDDevices();
     hid_exit();
-
-    // init the XSB connection
-    XSBPluginId             = XPLMFindPluginBySignature("vatsim.protodev.clients.xsquawkbox");
-    XSBInputUsrMsgXDataRef  = XPLMFindDataRef(XSB_INPUT_USER_MSG);
-    XSBInputStringXDataRef  = XPLMFindDataRef(XSB_INPUT_STRING);
-    XSBDestinationXDataRef  = XPLMFindDataRef(XSB_FP_ARRIVAL_AIRPORT);
-    XSBAlternativeXDataRef  = XPLMFindDataRef(XSB_FP_ALTERNATE_AIRPORT);
-    XSBStartAirportXDataRef = XPLMFindDataRef(XSB_FP_DEPARTURE_AIRPORT);
-    XSBATCFreqXDataRef      = XPLMFindDataRef(XSB_ATC_FREQ);
-    XSBATCCallsignXDataRef  = XPLMFindDataRef(XSB_ATC_CALLSIGN);
-    if (XSBPluginId != XPLM_NO_PLUGIN_ID)
-    {
-        WeHaveXSB = true;
-        XPLMSendMessageToPlugin(XSBPluginId, XSB_CMD_SUBSCRIBE, (void*) XSB_TEXT);
-        XPLMSendMessageToPlugin(XSBPluginId, XSB_CMD_SUBSCRIBE, (void*) XSB_WEATHER);
-        logMsg(logToAll, PLUGIN_NAME " V" PLUGIN_VERSION " successfully connected to XSquawkBox.");
-        logMsg(logToSqkBox, "Type in \">helpme\" to learn about using Lua code in XSB.");
-    } else
-    {
-        WeHaveXSB = false;
-    }
 
     UserWantsANewPlane         = false;
     UserWantsToLoadASituation  = false;
@@ -8866,13 +8685,6 @@ bool ReadAllScriptFiles()
     // reset DataRefTable (and MacroTable and SwitchTable)
     EraseDataRefTable();
 
-    // init the metar callback
-    if (luaL_dostring(FWLLua, "XSB_METAR = \"Sorry, no METAR\"\nfunction XSB_METAR_CALLBACK()\nreturn\nend\n"))
-    {
-        logMsg(logToDevCon, "FlyWithLua Error: Can't init the METAR callback.");
-        LuaIsRunning = false;
-    }
-
     // init some pre defined variables
     XPLMGetDatab(gPlaneICAO, PlaneICAO, 0, SHORTSRTING);
     lua_pushstring(FWLLua, PlaneICAO);
@@ -9267,11 +9079,6 @@ PLUGIN_API int XPluginStart(
 //#endif
 
     // DataRefs we want to use
-    gXSBMetarStringXDataRef    = XPLMFindDataRef(XSB_WEATHER_METAR);
-    gXSBTextMessageXDataRef    = XPLMFindDataRef(XSB_TEXT_MESSAGE);
-    gXSBTextFromXDataRef       = XPLMFindDataRef(XSB_TEXT_FROM);
-    gXSBTextFreqsXDataRef      = XPLMFindDataRef(XSB_TEXT_FREQS);
-    gXSBTextUseXDataRef        = XPLMFindDataRef(XSB_TEXT_USE);
     gJoystickAxisAssignments   = XPLMFindDataRef("sim/joystick/joystick_axis_assignments");
     gJoystickButtonAssignments = XPLMFindDataRef("sim/joystick/joystick_button_assignments");
     gJoystickAxisReverse       = XPLMFindDataRef("sim/joystick/joystick_axis_reverse");
@@ -9374,7 +9181,6 @@ PLUGIN_API void XPluginDisable(void)
     EveryFrameCallbackCommand.clear();
     CallbackCommand.clear();
     LongTimeCallbackCommand.clear();
-    NewMetarCommand.clear();
     KeyEventCommand.clear();
     LuaMouseClickCommand.clear();
     LuaMouseWheelCommand.clear();
@@ -9386,10 +9192,6 @@ PLUGIN_API void XPluginDisable(void)
     // release memory for Fmod buffers
     fmodint::deinitFmodSupport();
     fmodint::fmod_uninitialize();
-
-    // unsubscribe messages from/to XSquawkBox
-    XPLMSendMessageToPlugin(XSBPluginId, XSB_CMD_UNSUBSCRIBE, (void*) XSB_TEXT);
-    XPLMSendMessageToPlugin(XSBPluginId, XSB_CMD_UNSUBSCRIBE, (void*) XSB_WEATHER);
 
     // destroy the mouse event window
     XPLMDestroyWindow(FWLMouseEventWindowID);
@@ -9566,27 +9368,6 @@ PLUGIN_API int XPluginEnable(void)
                                             FlyWithLuaMenuHandler,
                                             nullptr);
 
-    // init the XSB connection
-    XSBPluginId             = XPLMFindPluginBySignature("vatsim.protodev.clients.xsquawkbox");
-    XSBInputUsrMsgXDataRef  = XPLMFindDataRef(XSB_INPUT_USER_MSG);
-    XSBInputStringXDataRef  = XPLMFindDataRef(XSB_INPUT_STRING);
-    XSBDestinationXDataRef  = XPLMFindDataRef(XSB_FP_ARRIVAL_AIRPORT);
-    XSBAlternativeXDataRef  = XPLMFindDataRef(XSB_FP_ALTERNATE_AIRPORT);
-    XSBStartAirportXDataRef = XPLMFindDataRef(XSB_FP_DEPARTURE_AIRPORT);
-    XSBATCFreqXDataRef      = XPLMFindDataRef(XSB_ATC_FREQ);
-    XSBATCCallsignXDataRef  = XPLMFindDataRef(XSB_ATC_CALLSIGN);
-    if (XSBPluginId != XPLM_NO_PLUGIN_ID)
-    {
-        WeHaveXSB = true;
-        XPLMSendMessageToPlugin(XSBPluginId, XSB_CMD_SUBSCRIBE, (void*) XSB_TEXT);
-        XPLMSendMessageToPlugin(XSBPluginId, XSB_CMD_SUBSCRIBE, (void*) XSB_WEATHER);
-        logMsg(logToAll, PLUGIN_NAME " V" PLUGIN_VERSION " successfully connected to XSquawkBox.");
-        logMsg(logToSqkBox, "Type in \">helpme\" to learn about using Lua code in XSB.");
-    } else
-    {
-        WeHaveXSB = false;
-    }
-
     // Initialize OpenAL sound
     init_openal_sound();
 
@@ -9673,96 +9454,12 @@ PLUGIN_API void XPluginReceiveMessage(
         }
     }
 
-    char        XSBString[500];
-    //char    ReadText[NORMALSTRING];
-    //char    ReadText2[NORMALSTRING];
-    //int     ReadInt;
-    //float   ReadFloat;
-    std::string StringToChange;
-    //bool    CanNotFindTheCommand;
-    //int     i;
-
-    /* switching the plane will force switching the airport too, we do not need to restart Lua twice
-     if ((inMessage == XPLM_MSG_PLANE_LOADED) and ((int) inParam == 0))
-     {
-     logMsg(logToDevCon, "FlyWithLua: User switched to a new plane. Script files have to be reloaded.");
-     ReadAllScriptFiles();
-     }
-     */
     if (inMessage == XPLM_MSG_AIRPORT_LOADED)
     {
         logMsg(logToDevCon,
                "FlyWithLua: User switched to a new airport (or changed the plane). Script files have to be reloaded.");
         ReadPrefFile();
         ReadAllScriptFiles();
-    }
-    if (inMessage == XSB_MSG_TEXT)
-    {
-        char ReadXSBString[LONGSTRING];
-        int  ReadXSBInteger;
-        if (LuaIsRunning)
-        {
-            XPLMGetDatab(gXSBTextMessageXDataRef, &ReadXSBString, 0, LONGSTRING);
-            lua_pushstring(FWLLua, ReadXSBString);
-            lua_setglobal(FWLLua, "XSB_TEXT_MESSAGE");
-
-            XPLMGetDatab(gXSBTextFromXDataRef, &ReadXSBString, 0, LONGSTRING);
-            lua_pushstring(FWLLua, ReadXSBString);
-            lua_setglobal(FWLLua, "XSB_TEXT_FROM");
-
-            XPLMGetDatavi(gXSBTextFreqsXDataRef, &ReadXSBInteger, 0, 1);
-            lua_pushnumber(FWLLua, ReadXSBInteger);
-            lua_setglobal(FWLLua, "XSB_TEXT_FREQ");
-
-            ReadXSBInteger = XPLMGetDatai(gXSBTextUseXDataRef);
-            lua_pushnumber(FWLLua, ReadXSBInteger);
-            lua_setglobal(FWLLua, "XSB_TEXT_USE");
-
-            RunLuaChunk("DO_ON_NEW_XSB_TEXT_CHUNK");
-
-            lua_getglobal(FWLLua, "XSB_TEXT_USE");
-            XPLMSetDatai(gXSBTextUseXDataRef, (int) lua_tonumber(FWLLua, -1));
-            lua_pop(FWLLua, 1);
-        }
-    }
-    if (inMessage == XSB_MSG_METAR)
-    {
-        char ReadMetar[LONGSTRING];
-        XPLMGetDatab(gXSBMetarStringXDataRef, ReadMetar, 0, LONGSTRING);
-        if (LuaIsRunning)
-        {
-            lua_pushstring(FWLLua, ReadMetar);
-            lua_setglobal(FWLLua, "XSB_METAR");
-        }
-        NewMetarCountdown = 0;
-    }
-    if (inMessage == XSB_MSG_USER_COMMAND)
-    {
-        XSBString[XPLMGetDatab(XSBInputStringXDataRef, XSBString, 0, sizeof(XSBString) - 1)] = 0;
-        std::string StringToChange(XSBString);
-        if (StringToChange == ">helpme")
-        {
-            logMsg(logToSqkBox,
-                   "---------8<------------------------------------------------------------------------------");
-            logMsg(logToSqkBox, "You can directly enter a Lua line of code, just by starting with \">\"");
-            logMsg(logToSqkBox, "(a greater than char followed by the Lua code).");
-            logMsg(logToSqkBox, "Example:");
-            logMsg(logToSqkBox, R"(>DataRef( "Strobe", "sim/cockpit/electrical/strobe_lights_on", "writable" ))");
-            logMsg(logToSqkBox, ">Strobe = 1");
-            logMsg(logToSqkBox,
-                   "-------------------------------------------------------------------->8-------------------");
-            XPLMSetDatab(XSBInputStringXDataRef, (void*) "", 0, 0);
-            return;
-        }
-        if (XSBString[0] == '>')
-        {
-            if (!StringToChange.empty())
-            {
-                RunLuaString(StringToChange.substr(1));
-                XPLMSetDatab(XSBInputStringXDataRef, (void*) "", 0, 0);
-            }
-            return;
-        }
     }
 }
 
@@ -10283,12 +9980,6 @@ float MyEveryFrameLoopCallback(
         gReloadNeedsNextFlightLoop = false;
     }
 
-    // do the new metar command string?
-    if ((NewMetarCountdown++ == 2) && LuaIsRunning)
-    {
-        RunLuaChunk("DO_ON_NEW_METAR_CHUNK");
-    }
-
     // store the joystick buttons for state analysis
     for (auto i = 0; i < MAXJOYSTICKBUTTONS; i++)
     {
@@ -10515,25 +10206,13 @@ void logMsg(ELogType logType, std::string message)
 
     std::string out = message + "\n";
 
-    //if XSquawkBox not connected / not installed fall back to DevCon
-    if (!WeHaveXSB && (logType & logToSqkBox) != 0)
-    {
-        logType = logToDevCon;
-    }
-
     // Mirror into the native C++ Developer Console ring buffer
     devcon::AppendLog(message);
 
-    //push message to DevCon
+    // Push message to Log.txt / X-Plane DevCon
     if (logType == logToAll || (logType & logToDevCon) != 0)
     {
         XPLMDebugString(const_cast<char*> (out.c_str()));
-    }
-
-    //push message to Speech
-    if (logType == logToAll || (logType & logToSqkBox) != 0)
-    {
-        XSBSpeakString(message);
     }
 }
 

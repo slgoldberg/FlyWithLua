@@ -288,21 +288,16 @@ Horizontally position of the mouse pointer. Coordinates start on the left side w
 #### 2.1.13 `MOUSE_Y`
 Vertically position of the mouse pointer. Coordinates start on the bottom side with 0 (zero).
 
-#### 2.1.14 `XSB_METAR`
-A string containing the last metar received by XSquawkBox. If you are not connected to VATSIM, the variable will be useless. It is readonly.
-
-Readonly means, you can't modify the online weather by changing the `XSB_METAR` variable!
-
-#### 2.1.15 `LUA_RUN`
+#### 2.1.14 `LUA_RUN`
 An integer value showing how often Lua was (re)started. During the very first run of Lua, its value is 1. You can use it to do things only once after X-Plane was started, and do not repeat when a new plane was loaded or the airport was changed. (Both will force a Lua restart.)
 
-#### 2.1.16 `XPLANE_VERSION`
+#### 2.1.15 `XPLANE_VERSION`
 An integer value showing the version number of the running X-Plane simulator. For example, X-Plane 11.55 reports `11550`, and X-Plane 12.4.0 reports `12400`. To check whether your script is running on X-Plane 12 or newer, write: `if XPLANE_VERSION >= 12000 then ... end`.
 
-#### 2.1.17 `XPLANE_HOSTID`
+#### 2.1.16 `XPLANE_HOSTID`
 An integer value showing the HostID of X-Plane, an internal host identifier (usually `1` for X-Plane).
 
-#### 2.1.18 `SDK_VERSION`
+#### 2.1.17 `SDK_VERSION`
 An integer value showing the X-Plane Plugin SDK (**XPSDK** / **XPLM**) version supported by the running simulator. Laminar Research maps each major/minor XPSDK release to a 3-digit XPLM version number (roughly in steps of 10 from v3.0 onward):
 
 | **SDK_VERSION** | **XPSDK Release** | **X-Plane Era / Key Additions** |
@@ -316,13 +311,13 @@ An integer value showing the X-Plane Plugin SDK (**XPSDK** / **XPLM**) version s
 
 Starting with FlyWithLua v2.8.26, all **XPLM 400-440+** APIs are resolved dynamically at runtime via `DynaXPLM` (`XPLMFindSymbol()`), so a single FlyWithLua binary runs safely on both X-Plane 11 (`SDK_VERSION = 303`) and X-Plane 12 (`SDK_VERSION >= 400`). Scripts can guard X-Plane 12-only calls using `if SDK_VERSION >= 410 then ... end` or `if XPLMHasSymbol("XPLMGetWeatherAtLocation") then ... end`.
 
-#### 2.1.19 SYSTEM
+#### 2.1.18 SYSTEM
 A string telling you on witch computer system FlyWithLua (the simulator) is running. It's value is `"IBM"` on Windows systems, `"APL"` on Apple Macintosh systems and `"LIN"` on Linux systems.
 
-#### 2.1.20 `SYSTEM_ARCHITECTURE`
+#### 2.1.19 `SYSTEM_ARCHITECTURE`
 A number either 32 or 64, depending on the architecture. 64 means X-Plane is running in 64-bit, 32 means the simulator and all plugins are running in 32-bit.
 
-#### 2.1.21 `XPLANE_LANGUAGE`
+#### 2.1.20 `XPLANE_LANGUAGE`
 A string value showing the language of X-Plane's menus. The value can be `"English"`, `"French"`, `"German"`, `"Italian"`, `"Spanish"`, `"Korean"`, `"Russian"`, `"Greek"`, `"Japanese"`, `"Chinese"` or `"Unknown"`.
 
 Since FlyWithLua version 2.0 all menu entries are no longer forced to English. To create a multiple language support for your plugin, write code like this *(All text other than English or German was translated using [Google Translator](http://translate.google.com/).)*:
@@ -348,13 +343,13 @@ end
 
 ```
 <!-- vspace-ui: 8 -->
-#### 2.1.22 `DIRECTORY_SEPARATOR`
+#### 2.1.21 `DIRECTORY_SEPARATOR`
 A string containing the directory separator of the current OS.
 
-#### 2.1.23 `SYSTEM_DIRECTORY`
+#### 2.1.22 `SYSTEM_DIRECTORY`
 The complete OS-specific path to the X-Plane root directory with trailing slash.
 
-#### 2.1.24 `SCRIPT_DIRECTORY, ROOT_SCRIPT_DIRECTORY, CURRENT_SCRIPT_DIRECTORY, and SCRIPT_SUBDIRECTORY`
+#### 2.1.23 `SCRIPT_DIRECTORY, ROOT_SCRIPT_DIRECTORY, CURRENT_SCRIPT_DIRECTORY, and SCRIPT_SUBDIRECTORY`
 `SCRIPT_DIRECTORY` holds the complete OS-specific path to the script's directory, ending with a directory separator. For example, to write a file named `my_info.txt` into the script's folder (instead of X-Plane's main directory), use:
 
 `infofile = io.open(SCRIPT_DIRECTORY .. "my_info.txt", "w")`
@@ -367,39 +362,39 @@ Starting with version 2.8.20 (1-level script subfolders inside `Scripts/`), thre
 
 When `SubfolderSetsScriptDirectory = 1` in `fwl_prefs.ini` (the default), `SCRIPT_DIRECTORY` is automatically scoped to `CURRENT_SCRIPT_DIRECTORY` while each subfolder script executes, so existing scripts that load local assets via `SCRIPT_DIRECTORY .. "asset.png"` work seamlessly inside subfolders. Helper sub-scripts loaded via `dofile()` from inside a script subfolder (such as `dofile(SCRIPT_DIRECTORY .. "sub_scripts/helper.lua")`) automatically inherit and lexically capture the same `SCRIPT_DIRECTORY`, `CURRENT_SCRIPT_DIRECTORY`, and `SCRIPT_SUBDIRECTORY` values, even inside callbacks executed after startup. When `SubfolderSetsScriptDirectory = 0`, `SCRIPT_DIRECTORY` always stays equal to `ROOT_SCRIPT_DIRECTORY`. See [Documentation/Guides/FlyWithLua_Script_Subfolders_and_Skunkcrafts_Guide.pdf](../Guides/FlyWithLua_Script_Subfolders_and_Skunkcrafts_Guide.pdf) for details.
 
-#### 2.1.25 `INTERNALS_DIRECTORY`
+#### 2.1.24 `INTERNALS_DIRECTORY`
 The complete OS-specific path to the FlyWithLua Internals directory with trailing slash.
 
-#### 2.1.26 `MODULES_DIRECTORY`
+#### 2.1.25 `MODULES_DIRECTORY`
 The complete OS-specific path to the FlyWithLua Modules directory with trailing slash.
 
-#### 2.1.27 `AIRCRAFT_PATH`
+#### 2.1.26 `AIRCRAFT_PATH`
 The full path to your aircraft file, ending with a directory separator.
 
-#### 2.1.28 `AIRCRAFT_FILENAME`
+#### 2.1.27 `AIRCRAFT_FILENAME`
 The name of the ACF aircraft file, including the extension "`.acf`".
 
-#### 2.1.29 `DO_EVERY_FRAME_TIME_SEC`
+#### 2.1.28 `DO_EVERY_FRAME_TIME_SEC`
 The duration time in seconds of the every frame loop.
 
-#### 2.1.30 `DO_EVERY_DRAW_TIME_SEC`
+#### 2.1.29 `DO_EVERY_DRAW_TIME_SEC`
 The duration time in seconds of the drawing loop.
 
-#### 2.1.31 `DO_SOMETIMES_TIME_SEC`
+#### 2.1.30 `DO_SOMETIMES_TIME_SEC`
 The duration time in seconds of the loop to be executed sometimes.
 
-#### 2.1.32 `DO_OFTEN_TIME_SEC`
+#### 2.1.31 `DO_OFTEN_TIME_SEC`
 The duration time in seconds of the often executed loop.
 
-#### 2.1.33 `SCRIPTS_LOADING_TIME_SEC`
+#### 2.1.32 `SCRIPTS_LOADING_TIME_SEC`
 The time it takes to load all scripts.
 
-#### 2.1.34 `CLOCKS_PER_SEC`
+#### 2.1.33 `CLOCKS_PER_SEC`
 The number of clock ticks in one second, a C value depending on your system.
 
 `1 / CLOCKS_PER_SEC` is the minimal time that can be measured.
 
-#### 2.1.35 `LUA_MEMORY_USAGE_KB`
+#### 2.1.34 `LUA_MEMORY_USAGE_KB`
 The memory usage of the Lua environment in kB. This is not the complete memory consumption of your scripts, as some objects like wave files are not stored into Lua, but are allocated in C by the plugin FlyWithLua.
 
 <!-- pagebreak -->
@@ -597,16 +592,16 @@ What the hell could this does? ;)
 
 Calculates a median value of the last five values from an axis and puts it into a Lua variable. This is an example how to store the median value of axis no. 3 (the fourth axis shown in X-Plane, as we start counting with zero) into the variable *median_throttle*:
 
-`>create_axis_median(3, "median_throttle")`
+`create_axis_median(3, "median_throttle")`
 
 #### 2.2.20 `get( "DataRef name" )`
 1. *DataRef name* = Name of the DataRef. Look at the local `Resources/plugins/DataRefs.txt` or [X-Plane DataRefs](https://developer.x-plane.com/datarefs/).
 
 Pulling a DataRef to Lua. This function returns one value pulled from the DataRef. Slower than the automatic pull, but does not need a variable. Good for initial scripts or macros. Highly not recommended in callbacks. This is the version used for non array DataRefs. If you try to pull an array DataRef with this function, you will get the first element of the array.
 
-An easy way of reading out a DataRef with the XSquawkBox's input line. Check DataRefs like this:
+An easy way of reading out a DataRef interactively in the Developer Console (`Plugins > FlyWithLua > Developer Console`):
 
-`>print(get("sim/aircraft/weight/acf_m_fuel_tot"))`
+`print(get("sim/aircraft/weight/acf_m_fuel_tot"))`
 
 #### 2.2.21 `get( "DataRef name", index )`
 1. *DataRef name* = Name of the DataRef. Look at the local `Resources/plugins/DataRefs.txt` or [X-Plane DataRefs](https://developer.x-plane.com/datarefs/).
@@ -689,56 +684,51 @@ This will execute the "*end*" part of a command. X-Plane's commands have three p
 #### 2.2.33 `logMsg( "string" )`
 1. *string* = What you want to say.
 
-Write a string into the `Log.txt` file in X-Plane's main directory. You can take a look into the log file by assigning a button to the simulator function `"sim/operation/dev_console"`. Or you choose the viewing toggle from the specials menu.
+Write a string into the `Log.txt` file in X-Plane's main directory and the FlyWithLua Developer Console.
 
-#### 2.2.34 `XSBSpeakString( "string" )`
-1. *string* = What you want to say.
-
-Write a string into the XSquawkBox. The string will not be send to other pilots or controllers when connected to VATSIM. Only to give you an easy way to print notes on the screen.
-
-#### 2.2.35 `XPLMSpeakString( "string" )`
+#### 2.2.34 `XPLMSpeakString( "string" )`
 1. *string* = What you want to say.
 
 Speaks the string if text-to-speak is enabled. This function will return immediately, the string will be spoken asynchronously. If you fire up multiple strings at once, you will get a confusing mix. So take care of timing. The text will be in the dev console, Log.txt file and it the ATC window if it is open.
 
-#### 2.2.36 `print( "string" )`
+#### 2.2.35 `print( "string" )`
 1. *string* = What you want to print.
 
 Prints the string in the dev console and the Log.txt file.
 
-#### 2.2.37 `do_sometimes( "Lua code string" )`
+#### 2.2.36 `do_sometimes( "Lua code string" )`
 1. *Lua code string* = A string containing Lua code you want to be calculated every 10 sec.
 
 Calculates a string of Lua code from time to time.
 
-#### 2.2.38 `do_often( "Lua code string" )`
+#### 2.2.37 `do_often( "Lua code string" )`
 1. *Lua code string* = A string containing Lua code you want to be calculated every sec.
 
 Calculates a string of Lua code very often.
 
-#### 2.2.39 `do_every_frame( "Lua code string" )`
+#### 2.2.38 `do_every_frame( "Lua code string" )`
 1. *Lua code string* = A string containing Lua code you want to be calculated every single frame.
 
 Calculates a string of Lua code every single frame. Can slow down the simulator at a glance. Use this function carefully!
 
-#### 2.2.40 `do_every_frame_before( "Lua code string" )`
+#### 2.2.39 `do_every_frame_before( "Lua code string" )`
 1. *Lua code string* = A string containing Lua code you want to be calculated every single frame before flight loop.
 
 Calculates a string of Lua code every single frame before flight loop. Can slow down the simulator at a glance. Use this function carefully!
 
-#### 2.2.41 `do_every_frame_after( "Lua code string" )`
+#### 2.2.40 `do_every_frame_after( "Lua code string" )`
 1. *Lua code string* = A string containing Lua code you want to be calculated every single frame after flight loop.
 
 Calculates a string of Lua code every single frame after flight loop. Can slow down the simulator at a glance. Use this function carefully!
 
-#### 2.2.42 `do_every_draw( "Lua code string" )`
+#### 2.2.41 `do_every_draw( "Lua code string" )`
 1. *Lua code string* = A string containing Lua code you want to be calculated every single draw.
 
 Calculates a string of Lua code every single draw. Seems to be the same as `do_every_frame()`, but it is different. Only in this drawing callback you are able to draw things like colored text. To save CPU time, the automatic DataRefs to variables transfer is disabled during a draw callback. So do not read or write DataRefs, use it only to draw your messages.
 
 Can slow down the simulator at a glance. Use this function carefully!
 
-#### 2.2.43 `do_on_keystroke( "Lua code string" )`
+#### 2.2.42 `do_on_keystroke( "Lua code string" )`
 1. *Lua code string* = A string containing Lua code you want to be calculated every time when the user presses or releases a key.
 
 When the user (pilot) presses or releases a key, a keystroke event starts your Lua code given by this function. Lua provides these special variables, the last one is writable:
@@ -751,7 +741,7 @@ When the user (pilot) presses or releases a key, a keystroke event starts your L
 6. *KEY_ACTION* = A string either resulting in `"pressed"` or `"released"`, depending on the user action.
 7. *RESUME_KEY* = A boolean value. If it is set to `true` your script will resume the keystroke and X-Plane will not recognize it. Default value is `false`, to not disturb X-Plane or other plugins.
 
-#### 2.2.44 `do_on_mouse_wheel( "Lua code string" )`
+#### 2.2.43 `do_on_mouse_wheel( "Lua code string" )`
 1. *Lua code string* = A string containing Lua code you want to be calculated every time when the user presses, holds down or releases the primary mouse button.
 
 When the user (pilot) moves a mouse wheel, an event handler starts your Lua code given by this function. Lua provides these special variables, the last one is writable:
@@ -760,7 +750,7 @@ When the user (pilot) moves a mouse wheel, an event handler starts your Lua code
 2. *MOUSE_WHEEL_CLICKS* = An integer value indicating the number of steps the user moved the wheel. Can be positive or negative depending on the moving direction.
 3. *RESUME_MOUSE_WHEEL* = A boolean value. If it is set to `true` your script will resume the mouse wheel movement and X-Plane will not recognize it. Default value is `false`, to not disturb X-Plane or other plugins.
 
-#### 2.2.45 `do_on_mouse_click( "Lua code string" )`
+#### 2.2.44 `do_on_mouse_click( "Lua code string" )`
 1. *Lua code string* = A string containing Lua code you want to be calculated every time when the user presses, holds down or releases the primary mouse button.
 
 When the user (pilot) presses, holds or releases the primary mouse button, an event handler starts your Lua code given by this function. Lua provides these special variables, the last one is writable:
@@ -768,28 +758,12 @@ When the user (pilot) presses, holds or releases the primary mouse button, an ev
 1. *MOUSE_STATUS* = A string either `"down"`, `"drag"` or `"up"`. `"down"` says, the user just starts pressing the button, `"drag"` means, he holds down the mouse button and if he releases the button, you get `"up"`.
 2. *RESUME_MOUSE_CLICK* = A boolean value. If it is set to `true` your script will resume the mouse click and X-Plane will not recognize it. Default value is `false`, to not disturb X-Plane or other plugins.
 
-#### 2.2.46 `do_on_new_metar( "Lua code string" )`
-1. *Lua code string* = A string containing Lua code you want to be calculated every time when the plugin receives a new METAR from XSquawkBox.
-
-This is called by a XSquawkBox event. You can read out the predefined variable `XSB_METAR`, or do whatever you like when XSquawkBox sends a new METAR (changes the weather).
-
-#### 2.2.47 `do_on_new_XSB_text( "Lua code string" )`
-1. *Lua code string* = A string containing Lua code you want to be calculated every time when the plugin receives a new text message from XSquawkBox.
-
-This is called by a XSquawkBox event. You can read out the predefined variable `XSB_TEXT_MESSAGE`, `XSB_TEXT_FROM`, `XSB_TEXT_FREQ`, `XSB_TEXT_USE`, or do whatever you like when XSquawkBox receives a new text message.
-
-The variable `XSB_TEXT_USE` can be 0 or 1. If `XSB_TEXT_USE` is 0 (zero), XSquawkBox will not display or evaluate the message. Only this variable is pushed back to the XSquawkBox. The other three variables are read only (pulled from the XSquawkBox before executing the Lua code string, but not pushed back when finished).
-
-Please keep in mind that the code is executed during the event call (inter plugin communication). So you can not write into a variable defined by the `DataRef()` function. But the `dataref_table()` function works (you can use the variables created this way to write to X-Plane).
-
-There is an example script delivered with FlyWithLua. As you can see, the `XSB_TEXT_FREQ` contains an integer value representing the frequency in 10 Hz multiplied by the value.
-
-#### 2.2.48 `do_on_exit( "Lua code string" )`
+#### 2.2.45 `do_on_exit( "Lua code string" )`
 1. *Lua code string* = A string containing Lua code you want to be executed when Lua stops. The will be executed only on normal stops, like changing the airport or aircraft or shutting down X-Plane. The code can/will not be execuded on errors.
 
 Use this function to collect code that is executed when Lua stops working because of a script reload. This is not for error handling, but can be useful if you want to store values to disk for the next time you start Lua.
 
-#### 2.2.49 `draw_string( x, y, "string" )`
+#### 2.2.46 `draw_string( x, y, "string" )`
 1. *x* = Horizontally position where you want to draw. Starts on the left side from 0 (Zero).
 2. *y* = Vertically position where you want to draw. Starts from the bottom with value 0 (Zero).
 3. *string* = The string you want to see on top of the screen.
@@ -798,7 +772,7 @@ Prints a string onto the screen. Will only work during draw callbacks. The color
 
 The drawing system is for advanced users only!
 
-#### 2.2.50 `draw_string( x, y, "string", "color" )`
+#### 2.2.47 `draw_string( x, y, "string", "color" )`
 1. *x* = Horizontally position where you want to draw. Starts on the left side from 0 (Zero).
 2. *y* = Vertically position where you want to draw. Starts from the bottom with value 0 (Zero).
 3. *string* = The string you want to see on top of the screen.
@@ -808,7 +782,7 @@ Prints a string onto the screen. Will only work during draw callbacks. The color
 
 The drawing system is for advanced users only!
 
-#### 2.2.51 `draw_string( x, y, "string", red, green, blue )`
+#### 2.2.48 `draw_string( x, y, "string", red, green, blue )`
 1. *x* = Horizontally position where you want to draw. Starts on the left side from 0 (Zero).
 2. *y* = Vertically position where you want to draw. Starts from the bottom with value 0 (Zero).
 3. *string* = The string you want to see on top of the screen.
@@ -820,7 +794,7 @@ If the predefined color don't fit your needs, choose a custom RGB value.
 
 The drawing system is for advanced users only!
 
-#### 2.2.52 `draw_string_Helvetica_10( x, y, "string" )`
+#### 2.2.49 `draw_string_Helvetica_10( x, y, "string" )`
 1. *x* = Horizontally position where you want to draw. Starts on the left side from 0 (Zero).
 2. *y* = Vertically position where you want to draw. Starts from the bottom with value 0 (Zero).
 3. *string* = The string you want to see on top of the screen.
@@ -829,30 +803,30 @@ Prints a string onto the screen. Will only work during draw callbacks.
 
 This will print the text to screen using the GLUT library instead of the X-Plane SDK. So you will have to set the color first by `glColor4f(red, green, blue, alpha)`. It will print the text using the bitmap font `GLUT_BITMAP_HELVETICA_10`.
 
-#### 2.2.53 `draw_string_Helvetica_12( x, y, "string" )`
+#### 2.2.50 `draw_string_Helvetica_12( x, y, "string" )`
 The same as above, but using the bitmap font `GLUT_BITMAP_HELVETICA_12`.
 
-#### 2.2.54 `draw_string_Helvetica_18( x, y, "string" )`
+#### 2.2.51 `draw_string_Helvetica_18( x, y, "string" )`
 The same as above, but using the bitmap font `GLUT_BITMAP_HELVETICA_18`.
 
-#### 2.2.55 `draw_string_Times_Roman_10( x, y, "string" )`
+#### 2.2.52 `draw_string_Times_Roman_10( x, y, "string" )`
 The same as above, but using the bitmap font `GLUT_BITMAP_TIMES_ROMAN_10`.
 
-#### 2.2.56 `draw_string_Times_Roman_24( x, y, "string" )`
+#### 2.2.53 `draw_string_Times_Roman_24( x, y, "string" )`
 The same as above, but using the bitmap font `GLUT_BITMAP_TIMES_ROMAN_24`.
 
-#### 2.2.57 `measure_string( "string" )`
+#### 2.2.54 `measure_string( "string" )`
 1. *string* = The string you want to measure.
 
 Returns the length of a given string in screen pixel as a float number. Calculation is based on the standard proportional font used by `draw_string()`.
 
-#### 2.2.58 `measure_string( "string", "font name" )`
+#### 2.2.55 `measure_string( "string", "font name" )`
 1. *string* = The string you want to measure.
 2. *font name* = The name of the font for use with GLUT.
 
 Returns the length of a given string in screen pixel as an integer number. Calculation is based on the font given by the second argument. It can be `Helvetica_10`, `Helvetica_12`, `Helvetica_18`, `Times_Roman_10` or `Times_Roman_24`.
 
-#### 2.2.59 `hight, width = bubble( x, y, "title", ... )`
+#### 2.2.56 `hight, width = bubble( x, y, "title", ... )`
 1. *x* = Horizontally position where you want to draw the bubble. Starts on the left side from 0 (Zero).
 2. *y* = Vertically position where you want to draw the bubble. Starts from the bottom with value 0 (Zero).
 3. *title* = The string you want to see on top of the bubble in a slightly bigger font size.
@@ -862,25 +836,25 @@ The function `bubble()` is only allowed inside the drawing loop callback. So onl
 
 The scripts `QNH_helper.lua` and `bubble copilot.lua` will show you some examples how to use bubbles.
 
-#### 2.2.60 `hight, width = big_bubble( x, y, "title", ... )`
+#### 2.2.57 `hight, width = big_bubble( x, y, "title", ... )`
 The same as `bubble()`, but with a bigger font size.
 
-#### 2.2.61 `hight, width = huge_bubble( x, y, "title", ... )`
+#### 2.2.58 `hight, width = huge_bubble( x, y, "title", ... )`
 The same as `bubble()`, but with a much bigger font size.
 
-#### 2.2.62 `add_macro( "macro name", "Lua code string" )`
+#### 2.2.59 `add_macro( "macro name", "Lua code string" )`
 1. *macro name* = Name of the macro. This string is used for the menu entry.
 2. *Lua code string* = A string containing Lua code you want to be calculated when the user clicks on the menu entry.
 
 Make a menu entry to calculate a little piece of Lua code on demand.
 
-#### 2.2.63 `add_ATC_macro( "macro name", "Lua code string" )`
+#### 2.2.60 `add_ATC_macro( "macro name", "Lua code string" )`
 1. *macro name* = Name of the macro. This string is used for the menu entry.
 2. *Lua code string* = A string containing Lua code you want to be calculated when the user clicks on the menu entry.
 
 Make a menu entry to calculate a little piece of Lua code on demand. Menu entry will be created inside the ATC menu, instead of the macro menu. Nice to collect some radio settings for recurrent situations like flying home to your base airport. Can save a lot of clicks.
 
-#### 2.2.64 `add_macro( "macro name", "activation code string", "deactivation code string", "default state" )`
+#### 2.2.61 `add_macro( "macro name", "activation code string", "deactivation code string", "default state" )`
 1. *macro name* = Name of the macro. This string is used for the menu entry.
 2. *activation code string* = A string containing Lua code you want to be calculated when the user turns on the menu item.
 3. *deactivation code string* = A string containing Lua code you want to be calculated when the user turns off the menu item.
@@ -888,7 +862,7 @@ Make a menu entry to calculate a little piece of Lua code on demand. Menu entry 
 
 Creating a menu entry with a switch. Only possible for macro menu, not for the ATC menu. See the tutorial above for an example (auto setting the transponder).
 
-#### 2.2.65 `create_command( "command name", "command description", "begin code string", "continue code string", "end code string" )`
+#### 2.2.62 `create_command( "command name", "command description", "begin code string", "continue code string", "end code string" )`
 1. *command name* = Name of the command, as X-Plane wants it to be (slash separated).
 2. *command description* = A string describing your command. Can be found in X-Plane's keyboard and joystick menu.
 3. *begin code string* = A string containing Lua code you want to be calculated when the command begins.
@@ -903,18 +877,18 @@ If you want to script a classic command to provide a nice new feature to the X-P
 
 There is a demo script "`test command.lua`", showing how to use this powerful feature. And the QNH tool "`automatic set qnh.lua`" will also provide a custom command.
 
-#### 2.2.66 `table = directory_to_table( "path" )`
+#### 2.2.63 `table = directory_to_table( "path" )`
 1. *table* = A variable you want to be filled with a Lua table containing all filenames inside the given directory.
 2. *path* = A string with the path of the directory. The path can be written in Unix stile, independent from the OS FlyWithLua is running on.
 
 Will return a simple table containing all filenames in alphabetical order. Only the filenames are returned, without the path.
 
-#### 2.2.67 `place_aircraft_at( "ICAO" )`
+#### 2.2.64 `place_aircraft_at( "ICAO" )`
 1. *ICAO* = A string with the ICAO code of the airport you want to place the user to.
 
 Lua will be stopped for a moment and the plane will be replaced. This can take some time, so please be patient. Please remember that all Lua scripts will be reloaded after this action!
 
-#### 2.2.68 `load_aircraft( "path and full filename" )`
+#### 2.2.65 `load_aircraft( "path and full filename" )`
 1. *path and full filename* = A string with the path of your file. The path can be written in Unix stile, independent from the OS FlyWithLua is running on. You will need the full filename including the ending.
 
 Lua will be stopped for a moment and the plane will be changed. This can take some time, so please be patient. Please remember that all Lua scripts will be reloaded after this action!
@@ -925,26 +899,26 @@ This is an example:
 load_aircraft("Aircraft/General Aviation/Cessna 172SP/Cessna_172SP.acf")
 ```
 <!-- vspace-ui: 8 -->
-#### 2.2.69 `load_situation( "path and full filename" )`
+#### 2.2.66 `load_situation( "path and full filename" )`
 1. *path and full filename* = A string with the path of your file. The path can be written in Unix stile, independent from the OS FlyWithLua is running on. You will need the full filename including the ending.
 
 Lua will be stopped for a moment and the situation file will be loaded. This can take some time, so please be patient. Please remember that all Lua scripts will be reloaded after this action!
 
 This does the same as the menu item "File" -> "Load Situation".
 
-#### 2.2.70 `save_situation( "path and full filename" )`
+#### 2.2.67 `save_situation( "path and full filename" )`
 1. *path and full filename* = A string with the path of your file. The path can be written in Unix stile, independent from the OS FlyWithLua is running on. You will need the full filename including the ending.
 
 The current situation is written into a file. You will have to use the ending ".sit" for situation files, to make sure that you can load them with X-Plane's menu.
 
 This does the same as the menu item "File" -> "Save Situation".
 
-#### 2.2.71 `reload_scenery()`
+#### 2.2.68 `reload_scenery()`
 This will reload the scenery silently. But keep in mind that reloading the scenery will freeze the simulation for a couple of time, depending on the complexity of your scenery and the power of your CPU.
 
 Reloading the scenery with this function call will not reload the scripts.
 
-#### 2.2.72 `crash_the_sim()`
+#### 2.2.69 `crash_the_sim()`
 Believe me, you will never ever want to know what this function does to your simulator.
 
 <!-- pagebreak -->
@@ -967,7 +941,7 @@ module(..., package.seeall);
 
 -- here comes your own code
 function say_hello()
-  XSBSpeakString("Hello World!")
+  print("Hello World!")
 end
 ```
 <!-- vspace-ui: 8 -->
@@ -995,59 +969,7 @@ you will get all major DataRefs writable to access to the radios. They are:
 
 ---
 
-### 3.2 The XSquawkBox Module
-> *Legacy Note: XSquawkBox is an older VATSIM client from the X-Plane 9/10/11 era. This section is kept for backward compatibility with legacy scripts.*
-
-To access all common DataRefs provided by XSquawkBox, you should start your script with:
-
-`require("XSquawkBox")`
-
-The DataRefs are:
-
-`XSB_VERS_NUMBER`,`XSB_VERS_STRING`, `XSB_CON_CALLSIGN`, `XSB_CON_SERVER`, `XSB_CON_PORT`, `XSB_CON_PILOT_ID`, `XSB_CON_PASSWORD`, `XSB_CON_REALNAME`, `XSB_CON_MODEL`, `XSB_CON_STATUS`, `XSB_FP_FLIGHT_TYPE`, `XSB_FP_TCAS_TYPE`, `XSB_FP_NAV_TYPE`, `XSB_FP_SPEED`, `XSB_FP_DEPARTURE_AIRPORT`, `XSB_FP_DEPARTURE_TIME`, `XSB_FP_DEPARTURE_TIME_ACTUAL`, `XSB_FP_CRUISE_ALTITUDE`, `XSB_FP_ARRIVAL_AIRPORT`, `XSB_FP_ENROUTE_HRS`, `XSB_FP_ENROUTE_MINS`, `XSB_FP_FUEL_HRS`, `XSB_FP_FUEL_MINS`, `XSB_FP_ALTERNATE_AIRPORT`, `XSB_FP_REMARKS`, `XSB_FP_ROUTE`, `XSB_MIC_OPEN` and `XSB_MIC_ENABLED`.
-
-The DataRefs `XSB_VERS_NUMBER`, `XSB_VERS_STRING`, `XSB_CON_STATUS` and `XSB_MIC_OPEN` are readonly, all other DataRefs are  writable. Look into the module file `XSquawkBox.lua` and study the XSquawkBox documentation, to find out how they work.
-
-Independent from the module, you get these functions to command the XSquawkBox plugin:
-
-#### 3.2.1 `XSBConnect()`
-Connects the plugin to VATSIM, using the login data from the DataRefs. No login dialog will be shown.
-
-#### 3.2.2 `XSBUserLogin()`
-Nearly the same as `XSBConnect()`, but it will show the login dialog and stop. The user can take a look at the data and click on "connect" or "cancel". If you are unsure what function is the best to connect to VATSIM by a lua script, choose this. (You will not surprise the user.)
-
-#### 3.2.3 `XSBDisconnect()`
-Disconnects from the VATSIM network instantly, without any dialog.
-
-#### 3.2.4 `XSBShowFlightplan()`
-Shows the flightplan dialog of XSquawkBox. The flightplan uses the DataRefs defined by the module, so you can preload them with data before calling XSquawkBox to show the flightplan dialog. The user can click on "send" or "cancel".
-
-If he cancels the dialog, all changes are not put into the DataRefs. If he sends the plan to the VATSIM server, changes to the values are put into the DataRefs (the next time a per-frame call starts, section "Understanding PLCs" explains why).
-
-#### 3.2.5 `XSBSendFlightplan()`
-This function fires the flightplan filled by the DataRefs directly to VATSIM, without any dialog. This behavior can surprise a user, so use it with care!
-
-#### 3.2.6 `frequency = XSBLookupATC( "name string" )`
-This function wants a string as it's argument and returns an integer value showing the frequency of the ATC you ask for, or 0 (zero) if a controller with the given name is not online. This allows a script like this:
-<!-- vspace-ui: 8 -->
-```lua
-local informed_the_user = false
-
-function check_Wooge_service()
-   if XSBLookupATC("EDWG_I_TWR") == 12240 and informed_the_user == false then
-      print("Hurra! Hurra! Wooge ist besetzt!")
-      informed_the_user = true
-   end
-end
-
-do_sometimes("check_wooge_service()")
-```
-<!-- vspace-ui: 8 -->
-The unit of the return value is 10 kHz, to get it compatible to X-Plane's DataRefs (see module `radio`). The original value returned by XSquawkBox uses the unit 1 kHz, FlyWithLua makes the translation for you.
-
----
-
-### 3.3 The Bit Module
+### 3.2 The Bit Module
 The Bit module is included as a part of the LuaJIT system. A documentation to bitwise operations provided by these module can be found here:
 
 [http://bitop.luajit.org/](http://bitop.luajit.org/)
@@ -2029,7 +1951,7 @@ See the example script `little arcaze radio.lua` to see the usage of seven segme
 All scripts are "modern type" scripts, until you use one of the functions `XPLMSetDatai()`,  
  `XPLMSetDataf()`, `XPLMSetDatad()`, `XPLMSetDatavi()` or `XPLMSetDatavf()`. If a script uses one of these functions, in FlyWithLua version 2.1 the use of `dataref()`, `get()`, `set()` and `set_array()` is prohibited. Since version 2.2.1 you can mix them without any error.
 
-The command `XPLMSetDatab()` (along with `XPLMGetDatab()`, `XPLMCanWriteDataRef()`, `XPLMIsDataRefGood()`, and modern XPLM 400+ APIs) is now available directly in FlyWithLua v2.8.26+ -- see [Documentation/Guides/FlyWithLua_Modern_XPLM_API_Guide.pdf](../Guides/FlyWithLua_Modern_XPLM_API_Guide.pdf) for the complete reference. For quick high-level access, you can also use `get()` and `set()`. Remember that the most important strings are in the predefined variables `PLANE_ICAO`, `PLANE_TAILNUMBER` and `XSB_METAR`.
+The command `XPLMSetDatab()` (along with `XPLMGetDatab()`, `XPLMCanWriteDataRef()`, `XPLMIsDataRefGood()`, and modern XPLM 400+ APIs) is now available directly in FlyWithLua v2.8.26+ -- see [Documentation/Guides/FlyWithLua_Modern_XPLM_API_Guide.pdf](../Guides/FlyWithLua_Modern_XPLM_API_Guide.pdf) for the complete reference. For quick high-level access, you can also use `get()` and `set()`. Remember that common aircraft strings are already available in the predefined variables `PLANE_ICAO` and `PLANE_TAILNUMBER`.
 
 All modern script files work like a big PLC. You define the DataRefs you want as input and/or output, and FlyWithLua handles all the value transfer from/to the simulator. No worry about different types, clean code with perfect readability. But all the comfort you get will cost a little bit of performance. If you are a performance fetishist wanting to squeeze out your CPU, but you only have poor skills in C/C++, then you will probably want to write "classic mode" script files.
 
@@ -2198,9 +2120,9 @@ battery.reftype = XPLMGetDataRefTypes( battery.reference )
 setmetatable( battery, DATAREF_META_TABLE )
 ```
 <!-- vspace-ui: 8 -->
-Now we test the code (write through XSquawkBox's input line).
+Now we test the code in the FlyWithLua Developer Console (`Plugins > FlyWithLua > Developer Console`):
 
-`>print( battery[0] )`
+`print( battery[0] )`
 
 Lua takes a look inside the table `battery`, searching for an element indexed with 0. The table itself does not provide an element with this index.
 
@@ -3684,7 +3606,7 @@ A reaction to a mail can take several days (or weeks if I am busy). Keep in mind
 ---
 
 ### 30.3 Is the debug file privacy safe?
-By default, yes. It will hide your VATSIM ID, your real name and (most important) your VATSIM password -- as long as you only use the pre-defined variables to access XSquawkBox. If you are using DataRef access to online plugins (an IVAO client or something alike), delete private info manually before sending the file to friend, a forum or to me.
+`FlyWithLua_Debug.txt` dumps all simple global Lua variables, your joystick/HID configuration, and relevant lines from `Log.txt`. If any script stores personal credentials, API tokens, or private account details in global Lua variables, remove them manually from `FlyWithLua_Debug.txt` before sharing the file on a forum or with another developer.
 
 ---
 

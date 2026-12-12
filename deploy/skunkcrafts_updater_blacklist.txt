@@ -125,3 +125,11 @@ Documentation/images/light/fig_timed_tooltips.png
 Documentation/images/light/fig_toggle_switches.png
 Documentation/images/light/fig_typography_styled_text.png
 Documentation/images/light/fig_vector_icons.png
+
+# Retired XSquawkBox (XSB) integration files (removed in v2.9.0)
+Internals/XSquawkBox.lua
+Documentation/Examples/FlyWithLua_XSB_Einstieg_DE.pdf
+Scripts (disabled)/XSB_helper.lua
+Scripts (disabled)/XSB_text_message_bubbles.lua
+Scripts (disabled)/call ATC on airport.lua
+Scripts (disabled)/show last metar and next airport.lua

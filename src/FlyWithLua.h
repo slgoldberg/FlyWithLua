@@ -25,8 +25,7 @@
 enum ELogType
 {
     logToAll    = 0,
-    logToDevCon = 1,
-    logToSqkBox = 2
+    logToDevCon = 1
 };
 
 namespace flywithlua {
