@@ -1465,7 +1465,7 @@ protected:
                         flywithlua::LuaIsRunning
                             ? "**Lua Engine Active:** Scripts are running normally."
                             : (gStoppedByUser
-                                   ? "**Lua Engine Paused:** Paused by user via **Stop Lua**. Click **Resume Lua** to continue cleanly."
+                                   ? "**Lua Engine Paused:** Paused by user via **Pause Lua**. Click **Resume Lua** to continue cleanly."
                                    : "**Lua Engine Halted:** Fix the error below, then click **Reload Scripts** to restart cleanly."));
                 },
                 []() {
@@ -1549,15 +1549,18 @@ protected:
 
         ImGui::SameLine();
         if (flywithlua::LuaIsRunning) {
-            if (ImGui::ButtonLink("Stop Lua")) {
+            if (ImGui::ButtonLink("Pause Lua")) {
                 gPendingAction = PendingAction::StopLua;
             }
-            ImGui::TimedTooltip::TextMD("**Stop Lua Engine**\n\nPauses Lua script execution without unloading FlyWithLua.");
+            ImGui::TimedTooltip::TextMD("**Pause Lua Engine**\n\nPauses Lua script execution without unloading FlyWithLua. Click **Resume Lua** afterward to continue right where you left off.");
         } else {
-            if (ImGui::ButtonLink("Resume")) {
+            if (ImGui::ButtonLink(gStoppedByUser ? "Resume Lua" : "Resume")) {
                 gPendingAction = PendingAction::ResumeLua;
             }
-            ImGui::TimedTooltip::TextMD("**Try to Resume Lua Engine**\n\nClears the Lua stack and sets `LuaIsRunning = true` without reloading scripts.");
+            ImGui::TimedTooltip::TextMD(
+                gStoppedByUser
+                    ? "**Resume Lua Engine**\n\nResumes running your loaded Lua scripts right where they were paused."
+                    : "**Try to Resume Lua Engine**\n\nClears the Lua stack and sets `LuaIsRunning = true` without reloading scripts.");
         }
 
         ImGui::SameLine();
@@ -1748,6 +1751,13 @@ protected:
         // --------------------------------------------------------------------
         if (smallFont) ImGui::PushFont(smallFont);
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(4.0f, 3.5f));
+        const float row2TopY = ImGui::GetCursorPosY();
+        const float row2Height = ImGui::GetFrameHeight();
+
+        // Compact proportionate checkboxes (~14x14 matching 13px text) vertically centered on Row 2
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(2.0f, 0.5f));
+        const float cbOffsetY = std::floor(std::max(0.0f, (row2Height - ImGui::GetFrameHeight()) * 0.5f));
+        ImGui::SetCursorPosY(row2TopY + cbOffsetY);
 
         char errLabel[48];
         std::snprintf(errLabel, sizeof(errLabel), "Errors (%zu)##flt_err", errCount);
@@ -1757,6 +1767,7 @@ protected:
         ImGui::TimedTooltip::TextMD("Show or hide error lines (`FlyWithLua Error`, stack traces, prompt errors).");
 
         ImGui::SameLine(0.0f, 8.0f);
+        ImGui::SetCursorPosY(row2TopY + cbOffsetY);
         char warnLabel[48];
         std::snprintf(warnLabel, sizeof(warnLabel), "Warnings (%zu)##flt_warn", warnCount);
         if (ImGui::CheckboxLink(warnLabel, &mShowWarnings)) {
@@ -1765,18 +1776,21 @@ protected:
         ImGui::TimedTooltip::TextMD("Show or hide warning & quarantine notices.");
 
         ImGui::SameLine(0.0f, 8.0f);
+        ImGui::SetCursorPosY(row2TopY + cbOffsetY);
         if (ImGui::CheckboxLink("Info##flt_info", &mShowInfo)) {
             flywithlua::scu::UpdatePrefInIniFile("DevConShowInfo", mShowInfo ? "1" : "0");
         }
         ImGui::TimedTooltip::TextMD("Show or hide informational log lines.");
 
         ImGui::SameLine(0.0f, 8.0f);
+        ImGui::SetCursorPosY(row2TopY + cbOffsetY);
         char replLabel[48];
         std::snprintf(replLabel, sizeof(replLabel), "Console I/O (%zu)##flt_repl", replCount);
         if (ImGui::CheckboxLink(replLabel, &mShowRepl)) {
             flywithlua::scu::UpdatePrefInIniFile("DevConShowRepl", mShowRepl ? "1" : "0");
         }
         ImGui::TimedTooltip::TextMD("Show or hide commands entered in the prompt below and their responses (Lua, DataRefs, `:help`, `:qt`).");
+        ImGui::PopStyleVar(); // restore Row 2 FramePadding (4.0, 3.5)
 
         // Clamp active row selection to current filtered size
         const int filteredCount = static_cast<int>(filtered.size());
@@ -1818,23 +1832,25 @@ protected:
             const float rightGroupW = copyW + actionGap + clearLogW;
             const float rightStartX = contentMaxX - rightGroupW;
 
-            // Middle filter label + text box (crisp 16px bodyFont, easy to click) + [x] clear button
+            // Middle filter label (bright white matching checkboxes) + 16px input box + [x] clear button
             const float clearTxtW = 22.0f;
             const float clearTxtGap = 3.0f;
             const float filterLblGap = 5.0f;
             const float filterLblW = ImGui::CalcTextSize("Filter:").x;
             const float availMidW = rightStartX - (leftEndX + 10.0f) - 10.0f;
-            const float filterW = std::clamp(availMidW - filterLblW - filterLblGap - clearTxtW - clearTxtGap, 100.0f, 195.0f);
+            const float filterW = std::clamp(availMidW - filterLblW - filterLblGap - clearTxtW - clearTxtGap, 100.0f, 200.0f);
 
             ImGui::SameLine(0.0f, 10.0f);
+            ImGui::SetCursorPosY(row2TopY);
             ImGui::AlignTextToFramePadding();
-            ImGui::TextDisabled("Filter:");
+            ImGui::TextUnformatted("Filter:");
             ImGui::SameLine(0.0f, filterLblGap);
+            ImGui::SetCursorPosY(row2TopY);
             if (smallFont) ImGui::PopFont(); // Render filter input at crisp 16px bodyFont!
             ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6.0f, 2.0f));
             flywithlua::DrawFilterInputWithHint(
                 "##DevConSearch",
-                "Log entries...",
+                "Type to filter...",
                 mSearchBuf,
                 sizeof(mSearchBuf),
                 filterW);
@@ -2400,11 +2416,11 @@ protected:
         const float promptClusterW = stackPromptCluster
                                          ? (clusterGap + clearReplW)
                                          : (clusterGap + clearReplW + (showHistArrows ? (2.0f * (clusterGap + histBtnW)) : 0.0f));
-        const float actionSlotW = mMultilineRepl ? 44.0f : (showRunBtn ? 68.0f : (promptBtnH - 2.0f));
+        const float actionSlotW = mMultilineRepl ? 0.0f : (showRunBtn ? 68.0f : (promptBtnH - 2.0f));
         // Associate [x] (+ VR [Up]/[Down] or borderless (i)) tightly with the input box and give generous
         // breathing room (16px right gap) before the Multi toggle in 2D 1-line mode.
-        const float gapBeforeAction = showRunBtn ? spacing : 4.0f;
-        const float gapAfterAction = showRunBtn ? spacing : 16.0f;
+        const float gapBeforeAction = mMultilineRepl ? spacing : (showRunBtn ? spacing : 4.0f);
+        const float gapAfterAction = mMultilineRepl ? 0.0f : (showRunBtn ? spacing : 16.0f);
         const float fontSzBody = ImGui::GetFontSize();
         const float togScaleBody = (ImGui::ToggleButtonDetail::GetToggleConfig().scale > 0.0f)
                                        ? ImGui::ToggleButtonDetail::GetToggleConfig().scale
@@ -2413,9 +2429,10 @@ protected:
         const float multiPillW = std::floor(multiPillH * 1.90f + 0.5f);
         const float multiToggleW = multiPillW + ImGui::GetStyle().ItemInnerSpacing.x + ImGui::CalcTextSize("Multi").x;
         const float helpBtnWidth = 54.0f;
+        const float rightStackW = multiToggleW + spacing + helpBtnWidth;
         const float inputWidth = std::max(
             140.0f,
-            ImGui::GetContentRegionAvail().x - promptClusterW - gapBeforeAction - actionSlotW - gapAfterAction - multiToggleW - spacing - helpBtnWidth);
+            ImGui::GetContentRegionAvail().x - promptClusterW - gapBeforeAction - actionSlotW - gapAfterAction - rightStackW);
 
         bool submitted = false;
         bool replActive = false;
@@ -2436,9 +2453,10 @@ protected:
         }
         if (mMultilineRepl) {
             const ImGuiInputTextFlags multiFlags =
+                ImGuiInputTextFlags_EnterReturnsTrue |
                 ImGuiInputTextFlags_CallbackAlways |
                 ImGuiInputTextFlags_CallbackCompletion;
-            ImGui::InputTextMultiline(
+            submitted = ImGui::InputTextMultiline(
                 "##DevConReplMulti",
                 mReplBuf,
                 sizeof(mReplBuf),
@@ -2455,10 +2473,7 @@ protected:
             replHovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
             if (replActive) {
                 const ImGuiIO& io = ImGui::GetIO();
-                if ((io.KeyCtrl || io.KeySuper) &&
-                    (ImGui::IsKeyPressed(ImGuiKey_Enter) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter))) {
-                    submitted = true;
-                } else if (io.KeyAlt && !mHistory.empty()) {
+                if (io.KeyAlt && !mHistory.empty()) {
                     if (ImGui::IsKeyPressed(ImGuiKey_UpArrow)) {
                         mPendingHistoryDelta -= 1;
                         historyNavTriggered = true;
@@ -2542,22 +2557,57 @@ protected:
             }
         }
 
-        // Draw subtle single-line hint inside empty Multi box too (matching 1-line placeholder feel)
+        // Draw crisp 2-line hint with matching mini 3D keycaps inside empty Multi box
         if (mMultilineRepl && mReplBuf[0] == '\0' && replRectMax.x > replRectMin.x) {
             ImFont* hf = replFont ? replFont : monoFont;
             if (hf) ImGui::PushFont(hf);
-            const float hfSize = 14.5f;
+            const float hfSize = 14.0f;
             const ImGuiStyle& st = ImGui::GetStyle();
             const ImVec2 clipMin(replRectMin.x + st.FramePadding.x, replRectMin.y + st.FramePadding.y);
             const ImVec2 clipMax(replRectMax.x - st.FramePadding.x, replRectMax.y - st.FramePadding.y);
             ImDrawList* dl = ImGui::GetWindowDrawList();
+            const ImU32 hintCol = IM_COL32(172, 184, 202, 178);
+            const float capFontSz = 12.0f;
+            const float capH = 16.0f;
+            const float capPadX = 4.0f;
+            const float capBevel = 1.0f;
+
+            auto drawTextRun = [&](float& x, float lineY, const char* txt) {
+                dl->AddText(ImGui::GetFont(), hfSize, ImVec2(x, lineY), hintCol, txt);
+                x += ImGui::GetFont()->CalcTextSizeA(hfSize, FLT_MAX, 0.0f, txt).x;
+            };
+            auto drawKeycap = [&](float& x, float lineY, const char* label) {
+                const ImVec2 lsz = ImGui::GetFont()->CalcTextSizeA(capFontSz, FLT_MAX, 0.0f, label);
+                const float kw = std::floor(lsz.x + capPadX * 2.0f + 0.5f);
+                const float kx = std::floor(x + 2.0f + 0.5f);
+                const float ky = std::floor(lineY + (hfSize - capH) * 0.5f + 0.5f);
+                const ImVec2 kMin(kx, ky);
+                const ImVec2 kMax(kx + kw, ky + capH);
+                dl->AddRectFilled(ImVec2(kMin.x, kMin.y + capBevel), kMax, IM_COL32(16, 18, 24, 170), 3.0f);
+                dl->AddRectFilled(kMin, ImVec2(kMax.x, kMax.y - capBevel), IM_COL32(46, 51, 62, 182), 3.0f);
+                dl->AddRect(kMin, ImVec2(kMax.x, kMax.y - capBevel), IM_COL32(124, 136, 156, 160), 3.0f, 0, 1.0f);
+                const float ty = std::floor(kMin.y + ((capH - capBevel) - capFontSz) * 0.5f + 0.5f);
+                dl->AddText(ImGui::GetFont(), capFontSz, ImVec2(kMin.x + capPadX, ty), hintCol, label);
+                x = kMax.x + 2.0f;
+            };
+
             dl->PushClipRect(clipMin, clipMax, true);
-            dl->AddText(
-                ImGui::GetFont(),
-                hfSize,
-                ImVec2(clipMin.x, clipMin.y + 1.0f),
-                IM_COL32(172, 184, 202, 170),
-                "Run Lua block (Ctrl/Cmd+Enter or Run; Alt+Up/Dn or wheel for history)");
+            const float line1Y = std::floor(clipMin.y + 3.0f);
+            float x1 = clipMin.x;
+            drawTextRun(x1, line1Y, "Enter Lua here (");
+            drawKeycap(x1, line1Y, "Enter");
+            drawTextRun(x1, line1Y, " adds new line; arrows edit text)");
+
+            const float line2Y = std::floor(line1Y + hfSize + 7.0f);
+            float x2 = clipMin.x;
+            drawTextRun(x2, line2Y, "Press ");
+            drawKeycap(x2, line2Y, "Ctrl+Enter");
+            drawTextRun(x2, line2Y, " or ");
+            drawKeycap(x2, line2Y, "Run");
+            drawTextRun(x2, line2Y, " to execute; ");
+            drawKeycap(x2, line2Y, "Alt+Up/Dn");
+            drawTextRun(x2, line2Y, " or wheel for history");
+
             dl->PopClipRect();
             if (hf) ImGui::PopFont();
         }
@@ -2712,12 +2762,8 @@ protected:
             ImGui::EndGroup();
         }
 
-        ImGui::SameLine(0.0f, gapBeforeAction);
-        if (showRunBtn) {
-            // Multiline mode: compact 2-row tall button (44x40) with vector Return-arrow stacked over "Run"
-            // (+24px wider input box!). VR 1-line mode: horizontal [ ↵ Run ] button.
-            const float runBtnH = mMultilineRepl ? (2.0f * stackBtnH + stackGapY) : promptBtnH;
-            if (ImGui::ButtonLink("##DevConRunBtn", ImVec2(actionSlotW, runBtnH))) {
+        auto drawHorizontalRunButton = [&](float btnW, float btnH) {
+            if (ImGui::ButtonLink("##DevConRunBtn", ImVec2(btnW, btnH))) {
                 submitted = true;
             }
             const ImVec2 bMin = ImGui::GetItemRectMin();
@@ -2726,110 +2772,107 @@ protected:
             {
                 ImDrawList* dl = ImGui::GetWindowDrawList();
                 const ImVec2 lblSz = ImGui::CalcTextSize("Run");
+                const float arrowW = 12.0f;
+                const float gap = 6.0f;
+                const float startX = bMin.x + (bMax.x - bMin.x - (arrowW + gap + lblSz.x)) * 0.5f;
+                const float cy = 0.5f * (bMin.y + bMax.y);
                 const ImU32 col = bHov ? IM_COL32(255, 255, 255, 255) : IM_COL32(230, 236, 242, 235);
-                if (mMultilineRepl) {
-                    const float arrowW = 13.0f;
-                    const float cx = 0.5f * (bMin.x + bMax.x);
-                    const float ax = std::floor(cx - arrowW * 0.5f + 0.5f);
-                    const float ay = std::floor(bMin.y + 11.0f);
-                    const ImVec2 shaft[3] = {
-                        ImVec2(ax + arrowW - 1.0f, ay - 4.0f),
-                        ImVec2(ax + arrowW - 1.0f, ay + 2.0f),
-                        ImVec2(ax + 1.5f, ay + 2.0f)
-                    };
-                    dl->AddPolyline(shaft, 3, col, 0, 1.6f);
-                    dl->AddTriangleFilled(
-                        ImVec2(ax, ay + 2.0f),
-                        ImVec2(ax + 4.5f, ay - 1.5f),
-                        ImVec2(ax + 4.5f, ay + 5.5f),
-                        col);
-                    const float tx = std::floor(cx - lblSz.x * 0.5f + 0.5f);
-                    const float ty = std::floor(bMax.y - lblSz.y - 4.0f);
-                    dl->AddText(ImVec2(tx, ty), col, "Run");
-                } else {
-                    const float arrowW = 11.0f;
-                    const float gap = 5.0f;
-                    const float startX = bMin.x + (bMax.x - bMin.x - (arrowW + gap + lblSz.x)) * 0.5f;
-                    const float cy = 0.5f * (bMin.y + bMax.y);
-                    const ImVec2 shaft[3] = {
-                        ImVec2(startX + arrowW - 1.0f, cy - 4.0f),
-                        ImVec2(startX + arrowW - 1.0f, cy + 2.0f),
-                        ImVec2(startX + 1.5f, cy + 2.0f)
-                    };
-                    dl->AddPolyline(shaft, 3, col, 0, 1.5f);
-                    dl->AddTriangleFilled(
-                        ImVec2(startX, cy + 2.0f),
-                        ImVec2(startX + 4.0f, cy - 1.0f),
-                        ImVec2(startX + 4.0f, cy + 5.0f),
-                        col);
-                    dl->AddText(ImVec2(startX + arrowW + gap, bMin.y + (bMax.y - bMin.y - lblSz.y) * 0.5f), col, "Run");
-                }
+                const ImVec2 shaft[3] = {
+                    ImVec2(startX + arrowW - 1.0f, cy - 4.0f),
+                    ImVec2(startX + arrowW - 1.0f, cy + 2.0f),
+                    ImVec2(startX + 1.5f, cy + 2.0f)
+                };
+                dl->AddPolyline(shaft, 3, col, 0, 1.5f);
+                dl->AddTriangleFilled(
+                    ImVec2(startX, cy + 2.0f),
+                    ImVec2(startX + 4.0f, cy - 1.0f),
+                    ImVec2(startX + 4.0f, cy + 5.0f),
+                    col);
+                dl->AddText(ImVec2(startX + arrowW + gap, bMin.y + (bMax.y - bMin.y - lblSz.y) * 0.5f), col, "Run");
             }
             ImGui::TimedTooltip::TextMD(
                 "%s",
                 mMultilineRepl
-                    ? "**Run Multiline Lua Block** (<kbd>Ctrl+Enter</kbd> / <kbd>Cmd+Enter</kbd>)\n\nExecutes safely via `lua_pcall` -- syntax or runtime errors print in red and **never** halt Lua or quarantine scripts."
+                    ? "**Run Multiline Lua Block** (<kbd>Ctrl+Enter</kbd>)\n\nExecutes safely via `lua_pcall` -- syntax or runtime errors print in red and **never** halt Lua or quarantine scripts."
                     : "**Run Lua Prompt** (<kbd>Enter</kbd>)\n\nExecutes the prompt line safely via `lua_pcall` without needing a keyboard -- syntax or runtime errors print in red and **never** halt Lua or quarantine scripts.");
-        } else {
-            // Single-line mode: clean borderless circular (i) icon hugging the input box
-            // (click toggles tooltip ON/OFF immediately!)
-            const ImVec2 pMin = ImGui::GetCursorScreenPos();
-            const ImVec2 pMax(pMin.x + actionSlotW, pMin.y + promptBtnH);
-            ImGui::InvisibleButton("##DevConPromptInfoPill", ImVec2(actionSlotW, promptBtnH));
-            ImGui::Detail::RegisterItemTooltipToggle(true);
-            const bool infoHov = ImGui::IsItemHovered();
-            if (infoHov) {
-                ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-            }
-            {
-                ImDrawList* dl = ImGui::GetWindowDrawList();
-                const float cx = std::floor(0.5f * (pMin.x + pMax.x)) + 0.5f;
-                const float cy = std::floor(0.5f * (pMin.y + pMax.y)) + 0.5f;
-                const float r = std::max(6.5f, std::floor(promptBtnH * 0.34f));
+        };
 
-                if (infoHov) {
-                    dl->AddCircleFilled(ImVec2(cx, cy), r + 2.5f, IM_COL32(130, 175, 240, 55), 24);
+        auto drawMultiAndHelpRow = [&]() {
+            if (ImGui::ToggleButton("Multi##ToggleMulti", &mMultilineRepl)) {
+                flywithlua::scu::UpdatePrefInIniFile("DevConMultiline", mMultilineRepl ? "1" : "0");
+                if (!inVR) {
+                    mRefocusRepl = true;
                 }
-                // Crisp circular (i) badge without outer rectangular frame
-                dl->AddCircleFilled(ImVec2(cx, cy), r, infoHov ? IM_COL32(255, 255, 255, 255) : IM_COL32(216, 224, 236, 225), 24);
-                dl->AddCircleFilled(ImVec2(cx, cy - r * 0.42f), std::max(1.1f, r * 0.16f), IM_COL32(30, 34, 42, 255), 12);
-                dl->AddRectFilled(
-                    ImVec2(cx - r * 0.15f, cy - r * 0.12f),
-                    ImVec2(cx + r * 0.15f, cy + r * 0.52f),
-                    IM_COL32(30, 34, 42, 255),
-                    0.5f);
             }
             ImGui::TimedTooltip::TextMD(
-                "**Protected Lua Prompt** (Press <kbd>Enter</kbd> to Run)\n\n"
-                "Everything typed here executes safely inside `lua_pcall` -- syntax or runtime errors print in red and **never** halt Lua or move scripts to Quarantine.\n\n"
-                "* **Live Autocomplete:** Pops up automatically for Lua globals, `table.member`, `:commands`, and XP12 DataRefs inside quotes -- press <kbd>Tab</kbd> (or click) to accept, <kbd>\xE2\x86\x91</kbd>/<kbd>\xE2\x86\x93</kbd> to pick, <kbd>Esc</kbd> to close\n"
-                "* Press <kbd>Enter</kbd> to run (toggle **Multi** for a 4-line editor)\n"
-                "* Press <kbd>\xE2\x86\x91</kbd> / <kbd>\xE2\x86\x93</kbd> (or scroll wheel over prompt) for persistent command history, or double-click any `> ...` line in the log above to recall it\n"
-                "* Type `=expr` or any `path/to/dataref[i]` to inspect values directly (even when Lua is halted)");
-        }
+                mMultilineRepl
+                    ? "**Multiline Editor Mode**  <badge=success>ON</badge>\n\nAuto-growing Lua editor (<kbd>Enter</kbd> adds newlines; click **Run** or press <kbd>Ctrl+Enter</kbd> to execute; use the **\xE2\x86\x91** / **\xE2\x86\x93** buttons, <kbd>Alt+\xE2\x86\x91</kbd> / <kbd>Alt+\xE2\x86\x93</kbd>, or mouse wheel for history). Toggle OFF to return to 1-line mode."
+                    : "**Multiline Editor Mode**  <pill bg=#555B66 fg=#F0F2F5>OFF</pill>\n\nSingle-line mode (<kbd>Enter</kbd> executes, <kbd>\xE2\x86\x91</kbd>/<kbd>\xE2\x86\x93</kbd> recalls history). Toggle ON to expand into a multiline Lua editor.");
 
-        ImGui::SameLine(0.0f, gapAfterAction);
-        if (ImGui::ToggleButton("Multi##ToggleMulti", &mMultilineRepl)) {
-            flywithlua::scu::UpdatePrefInIniFile("DevConMultiline", mMultilineRepl ? "1" : "0");
-            if (!inVR) {
-                mRefocusRepl = true;
+            ImGui::SameLine();
+            if (replFont) ImGui::PushFont(replFont);
+            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.45f, 0.85f, 1.0f, 1.0f));
+            if (ImGui::ButtonLink(":help##DevConHelpCmd", ImVec2(helpBtnWidth, promptBtnH))) {
+                ExecuteReplCommand(":help");
             }
-        }
-        ImGui::TimedTooltip::TextMD(
-            mMultilineRepl
-                ? "**Multiline Editor Mode**  <badge=success>ON</badge>\n\n4-line Lua editor (<kbd>Enter</kbd> adds newlines; click **Run** or press <kbd>Ctrl+Enter</kbd> / <kbd>Cmd+Enter</kbd> to execute; use the **\xE2\x86\x91** / **\xE2\x86\x93** buttons or <kbd>Alt+\xE2\x86\x91</kbd> / <kbd>Alt+\xE2\x86\x93</kbd> for history). Toggle OFF to return to 1-line mode."
-                : "**Multiline Editor Mode**  <pill bg=#555B66 fg=#F0F2F5>OFF</pill>\n\nSingle-line mode (<kbd>Enter</kbd> executes, <kbd>\xE2\x86\x91</kbd>/<kbd>\xE2\x86\x93</kbd> recalls history). Toggle ON to expand into a 4-line Lua editor.");
+            ImGui::PopStyleColor();
+            if (replFont) ImGui::PopFont();
+            ImGui::TimedTooltip::TextMD(
+                "**Run `:help`**\n\nInjects `:help` into the console above to list prompt shortcuts (`=expr`, `path/to/dr[i]`, `:manual`, `:reload`, `:qt`, `:clear`).");
+        };
 
-        ImGui::SameLine();
-        if (replFont) ImGui::PushFont(replFont);
-        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.45f, 0.85f, 1.0f, 1.0f));
-        if (ImGui::ButtonLink(":help##DevConHelpCmd", ImVec2(helpBtnWidth, promptBtnH))) {
-            ExecuteReplCommand(":help");
+        ImGui::SameLine(0.0f, gapBeforeAction);
+        if (mMultilineRepl) {
+            // Multiline mode: stack [(*) Multi  :help] on Row 1 directly ABOVE a full-width [ ↵ Run ] button
+            // on Rows 2-3 -- maximizes input box width while keeping Multi pinned in the exact same spot!
+            ImGui::BeginGroup();
+            drawMultiAndHelpRow();
+            const float runRowH = std::max(promptBtnH, minMultiStackH - promptBtnH - 5.0f);
+            ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 1.0f);
+            drawHorizontalRunButton(rightStackW, runRowH);
+            ImGui::EndGroup();
+        } else {
+            if (showRunBtn) {
+                drawHorizontalRunButton(actionSlotW, promptBtnH);
+            } else {
+                // Single-line 2D mode: clean borderless circular (i) icon hugging the input box
+                const ImVec2 pMin = ImGui::GetCursorScreenPos();
+                const ImVec2 pMax(pMin.x + actionSlotW, pMin.y + promptBtnH);
+                ImGui::InvisibleButton("##DevConPromptInfoPill", ImVec2(actionSlotW, promptBtnH));
+                ImGui::Detail::RegisterItemTooltipToggle(true);
+                const bool infoHov = ImGui::IsItemHovered();
+                if (infoHov) {
+                    ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                }
+                {
+                    ImDrawList* dl = ImGui::GetWindowDrawList();
+                    const float cx = std::floor(0.5f * (pMin.x + pMax.x)) + 0.5f;
+                    const float cy = std::floor(0.5f * (pMin.y + pMax.y)) + 0.5f;
+                    const float r = std::max(6.5f, std::floor(promptBtnH * 0.34f));
+
+                    if (infoHov) {
+                        dl->AddCircleFilled(ImVec2(cx, cy), r + 2.5f, IM_COL32(130, 175, 240, 55), 24);
+                    }
+                    dl->AddCircleFilled(ImVec2(cx, cy), r, infoHov ? IM_COL32(255, 255, 255, 255) : IM_COL32(216, 224, 236, 225), 24);
+                    dl->AddCircleFilled(ImVec2(cx, cy - r * 0.42f), std::max(1.1f, r * 0.16f), IM_COL32(30, 34, 42, 255), 12);
+                    dl->AddRectFilled(
+                        ImVec2(cx - r * 0.15f, cy - r * 0.12f),
+                        ImVec2(cx + r * 0.15f, cy + r * 0.52f),
+                        IM_COL32(30, 34, 42, 255),
+                        0.5f);
+                }
+                ImGui::TimedTooltip::TextMD(
+                    "**Protected Lua Prompt** (Press <kbd>Enter</kbd> to Run)\n\n"
+                    "Everything typed here executes safely inside `lua_pcall` -- syntax or runtime errors print in red and **never** halt Lua or move scripts to Quarantine.\n\n"
+                    "* **Live Autocomplete:** Pops up automatically for Lua globals, `table.member`, `:commands`, and XP12 DataRefs inside quotes -- press <kbd>Tab</kbd> (or click) to accept, <kbd>\xE2\x86\x91</kbd>/<kbd>\xE2\x86\x93</kbd> to pick, <kbd>Esc</kbd> to close\n"
+                    "* Press <kbd>Enter</kbd> to run (toggle **Multi** for an auto-growing multiline editor)\n"
+                    "* Press <kbd>\xE2\x86\x91</kbd> / <kbd>\xE2\x86\x93</kbd> (or scroll wheel over prompt) for persistent command history, or double-click any `> ...` line in the log above to recall it\n"
+                    "* Type `=expr` or any `path/to/dataref[i]` to inspect values directly (even when Lua is halted)");
+            }
+
+            ImGui::SameLine(0.0f, gapAfterAction);
+            drawMultiAndHelpRow();
         }
-        ImGui::PopStyleColor();
-        if (replFont) ImGui::PopFont();
-        ImGui::TimedTooltip::TextMD(
-            "**Run `:help`**\n\nInjects `:help` into the console above to list prompt shortcuts (`=expr`, `path/to/dr[i]`, `:reload`, `:qt`, `:clear`).");
 
         if (submitted) {
             CloseAutocomplete(false);
@@ -3204,11 +3247,12 @@ private:
         const float desiredW = std::min(maxAvailW, std::max(440.0f, (replRectMax.x - replRectMin.x) + 64.0f));
 
         const float rowH = 21.0f;
+        const float rowGapY = 2.0f;
         const float footerH = 20.0f;
         const int visibleRows = std::min(static_cast<int>(count), 10);
         const float minTopY = std::max(consoleWinPos.y + pad, logTopScreenY + 2.0f);
         const float maxAvailH = std::max(72.0f, (replRectMin.y - minTopY) - 6.0f);
-        const float listH = std::min(static_cast<float>(visibleRows) * rowH + 6.0f, std::max(rowH + 6.0f, maxAvailH - footerH - 12.0f));
+        const float listH = std::min(static_cast<float>(visibleRows) * (rowH + rowGapY) + 4.0f, std::max(rowH + 6.0f, maxAvailH - footerH - 12.0f));
         const float popupH = listH + footerH + 12.0f;
 
         float popupX = replRectMin.x;
@@ -3246,6 +3290,7 @@ private:
             hoveredAny = ImGui::IsWindowHovered(ImGuiHoveredFlags_RootAndChildWindows);
 
             if (ImGui::BeginChild("##DevConHistoryList", ImVec2(0.0f, listH), false)) {
+                ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemSpacing.x, rowGapY));
                 if (ImGui::IsWindowHovered()) {
                     hoveredAny = true;
                 }
@@ -3355,6 +3400,7 @@ private:
                 if (monoFont) {
                     ImGui::PopFont();
                 }
+                ImGui::PopStyleVar();
             }
             ImGui::EndChild();
 

@@ -195,8 +195,6 @@ inline bool DrawFilterInputWithHint(
     if (buf && buf[0] == '\0' && hint && hint[0] != '\0') {
         const float activeFontSz = ImGui::GetFontSize();
         ImFont* hf = hintFont;
-        if (!hf) hf = flywithlua::GetFontByName("Roboto-Italic-16");
-        if (!hf) hf = flywithlua::GetFontByName("Roboto-Italic");
         if (hf) ImGui::PushFont(hf);
         const float hfSize = (activeFontSz > 0.0f) ? activeFontSz : ImGui::GetFontSize();
         const ImGuiStyle& st = ImGui::GetStyle();
@@ -205,7 +203,7 @@ inline bool DrawFilterInputWithHint(
         const float textY = std::floor(0.5f * (rMin.y + rMax.y - hfSize) + 0.5f);
         ImDrawList* dl = ImGui::GetWindowDrawList();
         dl->PushClipRect(clipMin, clipMax, true);
-        dl->AddText(ImGui::GetFont(), hfSize, ImVec2(clipMin.x, textY), IM_COL32(174, 185, 202, 185), hint);
+        dl->AddText(ImGui::GetFont(), hfSize, ImVec2(clipMin.x, textY), IM_COL32(168, 179, 198, 178), hint);
         dl->PopClipRect();
         if (hf) ImGui::PopFont();
     }
