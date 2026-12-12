@@ -2,7 +2,7 @@
 
 <!-- NOTE: This Markdown (.md) file is the source document used by FlyWithLua's built-in in-sim documentation viewer and PDF generator. -->
 <!-- For standalone reading outside X-Plane, please open the formatted PDF version at FlyWithLua/Documentation/FlyWithLua_Manual_en.pdf instead. -->
-<!-- doc-style-pdf: preset=reference -->
+<!-- doc-style-pdf: preset=reference toc=2 -->
 <!-- doc-style-ui: h1-scale=1.28 h2-scale=1.15 h3-scale=1.04 h4-scale=1.00 -->
 
 <img src="../images/manual/FlyWithLua_logo.jpg" align="right" width="270" alt="FlyWithLua Logo" nocaption />
