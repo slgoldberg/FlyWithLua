@@ -5,6 +5,7 @@
  *
  */
 #include <vector>
+#include <unordered_set>
 #include <memory>
 #include <stdexcept>
 #include <algorithm>
@@ -54,7 +55,166 @@ std::vector<ImTextureID> textureIDs;
 #if defined(IMGWINDOW_CONTRIB_IMGOVERLAYWINDOW_H) && defined(IMGUI_OVERLAY_CANVAS_H)
 namespace {
 
-std::unique_ptr<ImgOverlayWindow> sOverlayWindow;
+struct ClickableBubbleEntry {
+    std::string id;
+    float x0 = 0.0f;
+    float y0 = 0.0f;
+    float x1 = 0.0f;
+    float y1 = 0.0f;
+    std::string tooltip;
+    int onClickRef = LUA_NOREF;
+};
+
+void ReleaseClickableRefs(std::vector<ClickableBubbleEntry>& entries) {
+    if (flywithlua::FWLLua != nullptr) {
+        for (auto& e : entries) {
+            if (e.onClickRef != LUA_NOREF) {
+                luaL_unref(flywithlua::FWLLua, LUA_REGISTRYINDEX, e.onClickRef);
+                e.onClickRef = LUA_NOREF;
+            }
+        }
+    }
+    entries.clear();
+}
+
+class FWLOverlayWindow : public ImgOverlayWindow {
+public:
+    explicit FWLOverlayWindow(const std::string& debugTitle)
+        : ImgOverlayWindow(debugTitle) {}
+
+    ~FWLOverlayWindow() override {
+        ReleaseClickableRefs(mStagingClickables);
+        ReleaseClickableRefs(mCommittedClickables);
+        mClickedIds.clear();
+    }
+
+    void BeginFWLImmediateFrame() {
+        ReleaseClickableRefs(mStagingClickables);
+        mAutoIdCounter = 0;
+        BeginImmediateFrame();
+    }
+
+    void CommitFWLImmediateFrame() {
+        ReleaseClickableRefs(mCommittedClickables);
+        mCommittedClickables.swap(mStagingClickables);
+        CommitImmediateFrame();
+        SetInteractiveOverlayEnabled(!mCommittedClickables.empty(), flywithlua::imgui_mouse_cursors != 0);
+    }
+
+    void ClearFWLImmediate() {
+        ReleaseClickableRefs(mStagingClickables);
+        ReleaseClickableRefs(mCommittedClickables);
+        mClickedIds.clear();
+        ClearImmediate();
+        SetInteractiveOverlayEnabled(false);
+    }
+
+    void ClearFWLAll() {
+        ReleaseClickableRefs(mStagingClickables);
+        ReleaseClickableRefs(mCommittedClickables);
+        mClickedIds.clear();
+        ClearAll();
+        SetInteractiveOverlayEnabled(false);
+    }
+
+    bool ConsumeClicked(const std::string& id) {
+        auto it = mClickedIds.find(id);
+        if (it == mClickedIds.end()) {
+            return false;
+        }
+        mClickedIds.erase(it);
+        return true;
+    }
+
+    std::string NextAutoBubbleId() {
+        return "auto_" + std::to_string(++mAutoIdCounter);
+    }
+
+    void RegisterClickableBubbleRect(const std::string& id,
+                                     float x0, float y0, float x1, float y1,
+                                     std::string tooltip, int onClickRef) {
+        ClickableBubbleEntry entry;
+        entry.id         = id;
+        entry.x0         = x0;
+        entry.y0         = y0;
+        entry.x1         = x1;
+        entry.y1         = y1;
+        entry.tooltip    = std::move(tooltip);
+        entry.onClickRef = onClickRef;
+        mStagingClickables.push_back(std::move(entry));
+    }
+
+protected:
+    void buildOverlayExtras(std::vector<OverlayHitRect>& outHitRects) override {
+        if (mCommittedClickables.empty()) {
+            return;
+        }
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        for (size_t i = 0; i < mCommittedClickables.size(); ++i) {
+            const ClickableBubbleEntry& cb = mCommittedClickables[i];
+            const float bw = (std::max)(8.0f, cb.x1 - cb.x0);
+            const float bh = (std::max)(8.0f, cb.y1 - cb.y0);
+            outHitRects.push_back(OverlayHitRect{ cb.x0, cb.y0, cb.x0 + bw, cb.y0 + bh });
+
+            ImGui::SetCursorPos(ImVec2(cb.x0, cb.y0));
+            const std::string wid = "##fwl_bub_" + cb.id + "_" + std::to_string(i);
+            const bool clicked = ImGui::InvisibleButton(wid.c_str(), ImVec2(bw, bh));
+            const bool hovered = ImGui::IsItemHovered();
+            if (hovered) {
+                ImGui::Detail::SetActiveMouseCursor(ImGuiMouseCursor_Hand);
+                if (dl) {
+                    const ImVec2 winPos = ImGui::GetWindowPos();
+#if defined(IMGUI_VERSION_NUM) && (IMGUI_VERSION_NUM >= 19280)
+                    dl->AddRect(
+                        ImVec2(winPos.x + cb.x0 - 1.0f, winPos.y + cb.y0 - 1.0f),
+                        ImVec2(winPos.x + cb.x0 + bw + 1.0f, winPos.y + cb.y0 + bh + 1.0f),
+                        IM_COL32(120, 196, 255, 185),
+                        6.0f,
+                        1.5f,
+                        ImDrawFlags_None);
+#else
+                    dl->AddRect(
+                        ImVec2(winPos.x + cb.x0 - 1.0f, winPos.y + cb.y0 - 1.0f),
+                        ImVec2(winPos.x + cb.x0 + bw + 1.0f, winPos.y + cb.y0 + bh + 1.0f),
+                        IM_COL32(120, 196, 255, 185),
+                        6.0f,
+                        ImDrawFlags_None,
+                        1.5f);
+#endif
+                }
+                if (!cb.tooltip.empty()) {
+                    ImGui::TimedTooltip::TextMD("%s", cb.tooltip.c_str());
+                }
+            }
+            if (clicked) {
+                mClickedIds.insert(cb.id);
+                if (cb.onClickRef != LUA_NOREF && flywithlua::LuaIsRunning && flywithlua::FWLLua != nullptr) {
+                    lua_State* L = flywithlua::FWLLua;
+                    const int savedTop = lua_gettop(L);
+                    lua_rawgeti(L, LUA_REGISTRYINDEX, cb.onClickRef);
+                    if (lua_isfunction(L, -1)) {
+                        lua_pushstring(L, cb.id.c_str());
+                        if (lua_pcall(L, 1, 0, 0) != 0) {
+                            const char* err = lua_tostring(L, -1);
+                            std::string msg = "FlyWithLua Error: clickable bubble on_click callback failed: ";
+                            msg += (err ? err : "(unknown error)");
+                            flywithlua::logMsg(logToDevCon, msg);
+                        }
+                    }
+                    lua_settop(L, savedTop);
+                }
+            }
+        }
+    }
+
+private:
+    std::vector<ClickableBubbleEntry> mStagingClickables;
+    std::vector<ClickableBubbleEntry> mCommittedClickables;
+    std::unordered_set<std::string>   mClickedIds;
+    uint32_t                          mAutoIdCounter = 0;
+};
+
+std::unique_ptr<FWLOverlayWindow> sOverlayWindow;
 bool sInDoEveryDraw = false;
 
 std::string LuaOverlayArgToString(lua_State* L, int idx) {
@@ -101,7 +261,14 @@ int LuaOverlayBubble(lua_State* L) {
     const int nargs = lua_gettop(L);
     int lineEnd = nargs;
 
-    // Optional trailing options table: bubble(x, y, title, ..., { styled=true, accent="#3b82f6", notch=true, alpha=0.86, max_width=500, clamp=true })
+    bool isClickable = false;
+    std::string bubbleId;
+    std::string bubbleTooltip;
+    int onClickRef = LUA_NOREF;
+
+    // Optional trailing options table:
+    //   bubble(x, y, title, ..., { styled=true, accent="#3b82f6", notch=true, alpha=0.86, max_width=500, clamp=true,
+    //                              clickable=true, id="my_id", tooltip="Click me", on_click=fn })
     if (nargs >= 5 && lua_istable(L, nargs)) {
         const int optIdx = nargs;
         auto readOptBool = [&](const char* k1, const char* k2, const char* k3, const char* k4, bool& target) {
@@ -130,12 +297,45 @@ int LuaOverlayBubble(lua_State* L) {
                 lua_pop(L, 1);
             }
         };
+        auto readOptString = [&](const char* k1, const char* k2, std::string& target) {
+            const char* keys[2] = { k1, k2 };
+            for (const char* key : keys) {
+                if (!key) continue;
+                lua_getfield(L, optIdx, key);
+                if (lua_type(L, -1) == LUA_TSTRING) {
+                    size_t len = 0;
+                    const char* s = lua_tolstring(L, -1, &len);
+                    if (s) target.assign(s, len);
+                    lua_pop(L, 1);
+                    return;
+                }
+                lua_pop(L, 1);
+            }
+        };
 
         readOptBool("styled", "use_styled_text", "rich", "markup", item.use_styled_text);
         readOptBool("notch", "pointer", "show_pointer_notch", nullptr, item.show_pointer_notch);
         readOptBool("clamp", "clamp_to_canvas", nullptr, nullptr, item.clamp_to_canvas);
+        readOptBool("clickable", "interactive", nullptr, nullptr, isClickable);
         readOptFloat("alpha", "bg_alpha", item.bg_alpha);
         readOptFloat("max_width", "max_w", item.max_width);
+        readOptString("id", "key", bubbleId);
+        readOptString("tooltip", "tooltip_md", bubbleTooltip);
+
+        lua_getfield(L, optIdx, "on_click");
+        if (lua_isfunction(L, -1)) {
+            onClickRef = luaL_ref(L, LUA_REGISTRYINDEX);
+            isClickable = true;
+        } else {
+            lua_pop(L, 1);
+            lua_getfield(L, optIdx, "onClick");
+            if (lua_isfunction(L, -1)) {
+                onClickRef = luaL_ref(L, LUA_REGISTRYINDEX);
+                isClickable = true;
+            } else {
+                lua_pop(L, 1);
+            }
+        }
 
         // Optional accent color: "#RRGGBB", named token ("blue", "green", "amber", "red", "cyan"), or {r, g, b [, a]}
         const char* accentKeys[2] = { "accent", "accent_color" };
@@ -183,11 +383,43 @@ int LuaOverlayBubble(lua_State* L) {
 
     float topPx   = 0.0f;
     float rightPx = 0.0f;
-    sOverlayWindow->AddBubbleFromScreenPx(xPx, yPx, std::move(item), &topPx, &rightPx);
+    const bool wantClamp = item.clamp_to_canvas;
+    const ImGui::OverlayBubbleMetrics metrics =
+        sOverlayWindow->AddBubbleFromScreenPx(xPx, yPx, std::move(item), &topPx, &rightPx);
+
+    bool wasClicked = false;
+    if (isClickable) {
+        if (bubbleId.empty()) {
+            bubbleId = sOverlayWindow->NextAutoBubbleId();
+        }
+        const ImVec2 canvasBox = sOverlayWindow->GetCanvasSizeBoxels();
+        const ImVec2 boxPos    = sOverlayWindow->ScreenPxToOverlayBoxels(xPx, yPx);
+        float localLeft = boxPos.x;
+        float localTop  = (canvasBox.y - boxPos.y) - metrics.total_height;
+        if (wantClamp) {
+            const float mx    = (std::min)(ImGui::OverlayCanvasDetail::kClampMargin, canvasBox.x * 0.25f);
+            const float topMy = (std::min)(sOverlayWindow->GetCanvas().GetTopClampMargin(), canvasBox.y * 0.25f);
+            const float botMy = (std::min)(ImGui::OverlayCanvasDetail::kClampMargin, canvasBox.y * 0.25f);
+            const float maxLeft = (std::max)(mx, canvasBox.x - mx - metrics.width);
+            const float maxTop  = (std::max)(topMy, canvasBox.y - botMy - metrics.total_height);
+            localLeft = ImGui::OverlayCanvasDetail::ClampFloat(localLeft, mx, maxLeft);
+            localTop  = ImGui::OverlayCanvasDetail::ClampFloat(localTop,  topMy, maxTop);
+        }
+        sOverlayWindow->RegisterClickableBubbleRect(
+            bubbleId,
+            localLeft,
+            localTop,
+            localLeft + metrics.width,
+            localTop + metrics.height,
+            std::move(bubbleTooltip),
+            onClickRef);
+        wasClicked = sOverlayWindow->ConsumeClicked(bubbleId);
+    }
 
     lua_pushnumber(L, static_cast<lua_Number>(topPx));
     lua_pushnumber(L, static_cast<lua_Number>(rightPx));
-    return 2;
+    lua_pushboolean(L, wasClicked ? 1 : 0);
+    return 3;
 }
 
 } // namespace
@@ -197,7 +429,7 @@ void beginOverlayImmediateFrame() {
 #if defined(IMGWINDOW_CONTRIB_IMGOVERLAYWINDOW_H) && defined(IMGUI_OVERLAY_CANVAS_H)
     sInDoEveryDraw = true;
     if (sOverlayWindow) {
-        sOverlayWindow->BeginImmediateFrame();
+        sOverlayWindow->BeginFWLImmediateFrame();
     }
 #endif
 }
@@ -206,7 +438,7 @@ void commitOverlayImmediateFrame() {
 #if defined(IMGWINDOW_CONTRIB_IMGOVERLAYWINDOW_H) && defined(IMGUI_OVERLAY_CANVAS_H)
     sInDoEveryDraw = false;
     if (sOverlayWindow) {
-        sOverlayWindow->CommitImmediateFrame();
+        sOverlayWindow->CommitFWLImmediateFrame();
     }
 #endif
 }
@@ -215,7 +447,7 @@ void clearOverlayImmediate() {
 #if defined(IMGWINDOW_CONTRIB_IMGOVERLAYWINDOW_H) && defined(IMGUI_OVERLAY_CANVAS_H)
     sInDoEveryDraw = false;
     if (sOverlayWindow) {
-        sOverlayWindow->ClearImmediate();
+        sOverlayWindow->ClearFWLImmediate();
     }
 #endif
 }
@@ -2037,7 +2269,7 @@ void initFloatingWindowSupport() {
     // big_bubble() / huge_bubble() overlays (0 draw calls when empty; VR-safe).
     if (ImgWindow::sFontAtlas) {
         ImGuiContext* prevCtx = ImGui::GetCurrentContext();
-        sOverlayWindow = std::make_unique<ImgOverlayWindow>("FlyWithLua Overlay");
+        sOverlayWindow = std::make_unique<FWLOverlayWindow>("FlyWithLua Overlay");
         if (sOverlayWindow) {
             sOverlayWindow->WithOverlayContext([]() {
                 ImGui::ApplyWindowChromeTheme(ImGui::WindowChromeTheme_Charcoal);
@@ -2067,7 +2299,7 @@ void deinitFloatingWindowSupport() {
 #if defined(IMGWINDOW_CONTRIB_IMGOVERLAYWINDOW_H) && defined(IMGUI_OVERLAY_CANVAS_H)
     sInDoEveryDraw = false;
     if (sOverlayWindow) {
-        sOverlayWindow->ClearAll();
+        sOverlayWindow->ClearFWLAll();
         sOverlayWindow.reset();
     }
 #endif

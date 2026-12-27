@@ -17,6 +17,8 @@
 #include "FlyWithLuaImGui.h"
 #include "FWLSkunkCrafts.h"
 #include "FWLDevConsole.h"
+#include "FWLToast.h"
+#include "FWLTicker.h"
 #include "FWLMacroBrowser.h"
 #include "FloatingWindows/FWLIntegration.h"
 #include "FloatingWindows/FWLImGeeBindings.h"
@@ -484,6 +486,8 @@ void TeardownImGui()
     // Step 0: close every floating window first, so none can draw against a dead atlas.
     flywithlua::macrobrowser::CloseWindow();
     flywithlua::devcon::CloseWindow();
+    flywithlua::toast::Shutdown();
+    flywithlua::ticker::Shutdown();
     flywithlua::scu::CloseAlertWindow();
     flwnd::CloseBuiltInDocWindows();
     flywithlua::ClearImGeeMarkdownTextures();

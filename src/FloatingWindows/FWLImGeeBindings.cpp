@@ -3,6 +3,8 @@
 #include "FlyWithLuaWindow.h"
 #include "FWLLuiGeeWindow.h"
 #include "FWLDocWindow.h"
+#include "../FWLToast.h"
+#include "../FWLTicker.h"
 #include "../FlyWithLuaImGui.h"
 #include "../FlyWithLua.h"
 #include "imgui.h"
@@ -13,6 +15,7 @@
 
 #include <string>
 #include <vector>
+#include <deque>
 #include <unordered_map>
 #include <cmath>
 #include <cstdlib>
@@ -430,6 +433,9 @@ void UpdateImGeeMarkdownFonts() {
     if (!regular) regular = flywithlua::GetFontByName("Roboto-Regular");
     if (!regular) regular = flywithlua::GetDefaultFont();
 
+    ImFont* medium = flywithlua::GetFontByName("Roboto-Medium-16");
+    if (!medium) medium = flywithlua::GetFontByName("Roboto-Medium");
+
     ImFont* small_font = flywithlua::GetFontByName("Roboto-Regular-13");
     if (!small_font) small_font = flywithlua::GetFontByName("Roboto-Light-13");
     if (!small_font) small_font = flywithlua::GetFontByIndex(4); // customFont4 = primary font 2, size 1 (respects custom imgui_font_size1)
@@ -498,6 +504,9 @@ void UpdateImGeeMarkdownFonts() {
 
     // Synchronize semantic Font Role registry with active FlyWithLua font atlas
     ImGui::SetFontRole(ImGui::ImFontRole::Regular, regular);
+    if (medium) {
+        ImGui::SetFontRole(ImGui::ImFontRole::Medium, medium);
+    }
     ImGui::SetFontRole(ImGui::ImFontRole::Title, bold_large);
     ImGui::SetFontRole(ImGui::ImFontRole::Small, small_font);
     ImGui::SetFontRole(ImGui::ImFontRole::Bold, bold);
@@ -1546,6 +1555,17 @@ static int LuaSetDefaultCheckboxScale(lua_State* L) {
 
 static int LuaGetDefaultCheckboxScale(lua_State* L) {
     lua_pushnumber(L, ImGui::GetDefaultCheckboxScale());
+    return 1;
+}
+
+static int LuaSetDefaultRadioButtonScale(lua_State* L) {
+    float scale = static_cast<float>(luaL_checknumber(L, 1));
+    ImGui::SetDefaultRadioButtonScale(scale);
+    return 0;
+}
+
+static int LuaGetDefaultRadioButtonScale(lua_State* L) {
+    lua_pushnumber(L, ImGui::GetDefaultRadioButtonScale());
     return 1;
 }
 
@@ -4897,6 +4917,961 @@ static int LuaGetModifierKeys(lua_State* L) {
     return 5;
 }
 
+// ============================================================================
+// ImGee v1.8.0 / ImgWindow v2.8.0 Bindings:
+//   - InfoCard Presets & Interactive InfoBox (BeginInfoBox / EndInfoBox / ShowInfoBoxMD)
+//   - ConfirmDialog & TrackDirtyPopoverClose
+//   - Cockpit Toasts (luigee_toast / imgui.Toast / Toast)
+//   - Mouse-Wheel Inhibition Queries, Chrome Configurator MinSize, & Unified Icons
+// ============================================================================
+
+static std::deque<bool> s_LuaInfoBoxOpenStack;
+
+#if defined(IMGUI_CONFIRM_DIALOG_H)
+static std::unordered_map<std::string, ImGui::ConfirmDialogState>     s_LuaConfirmDialogStates;
+static std::unordered_map<std::string, ImGui::DirtyPopoverGuardState> s_LuaDirtyPopoverGuards;
+#endif
+
+static std::string LuaToLowerAscii(const char* s) {
+    std::string out;
+    if (!s) return out;
+    for (; *s; ++s) {
+        out.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(*s))));
+    }
+    return out;
+}
+
+static bool ReadOptStringField(lua_State* L, int tblIdx, const char* k1, const char* k2, std::string& out) {
+    const char* keys[2] = { k1, k2 };
+    for (const char* k : keys) {
+        if (!k) continue;
+        lua_getfield(L, tblIdx, k);
+        if (lua_type(L, -1) == LUA_TSTRING) {
+            size_t len = 0;
+            const char* s = lua_tolstring(L, -1, &len);
+            if (s) out.assign(s, len);
+            lua_pop(L, 1);
+            return true;
+        }
+        lua_pop(L, 1);
+    }
+    return false;
+}
+
+static bool ReadOptBoolField(lua_State* L, int tblIdx, const char* k1, const char* k2, bool& out) {
+    const char* keys[2] = { k1, k2 };
+    for (const char* k : keys) {
+        if (!k) continue;
+        lua_getfield(L, tblIdx, k);
+        if (!lua_isnil(L, -1)) {
+            out = (lua_toboolean(L, -1) != 0);
+            lua_pop(L, 1);
+            return true;
+        }
+        lua_pop(L, 1);
+    }
+    return false;
+}
+
+static bool ReadOptFloatField(lua_State* L, int tblIdx, const char* k1, const char* k2, float& out) {
+    const char* keys[2] = { k1, k2 };
+    for (const char* k : keys) {
+        if (!k) continue;
+        lua_getfield(L, tblIdx, k);
+        if (lua_isnumber(L, -1)) {
+            out = static_cast<float>(lua_tonumber(L, -1));
+            lua_pop(L, 1);
+            return true;
+        }
+        lua_pop(L, 1);
+    }
+    return false;
+}
+
+static bool ReadOptIntField(lua_State* L, int tblIdx, const char* k1, const char* k2, int& out) {
+    const char* keys[2] = { k1, k2 };
+    for (const char* k : keys) {
+        if (!k) continue;
+        lua_getfield(L, tblIdx, k);
+        if (lua_isnumber(L, -1)) {
+            out = static_cast<int>(lua_tointeger(L, -1));
+            lua_pop(L, 1);
+            return true;
+        }
+        lua_pop(L, 1);
+    }
+    return false;
+}
+
+static bool ReadOptColorField(lua_State* L, int tblIdx, const char* k1, const char* k2, ImVec4& out) {
+    const char* keys[2] = { k1, k2 };
+    for (const char* k : keys) {
+        if (!k) continue;
+        lua_getfield(L, tblIdx, k);
+        if (!lua_isnil(L, -1)) {
+            ImVec4 parsed(0, 0, 0, 0);
+            if (ParseLuaColorVec4(L, lua_gettop(L), parsed)) {
+                out = parsed;
+                lua_pop(L, 1);
+                return true;
+            }
+        }
+        lua_pop(L, 1);
+    }
+    return false;
+}
+
+#if defined(IMGEE_INFOBOX_DEFINED)
+static ImGui::InfoCardPreset ParseInfoCardPresetLua(lua_State* L, int idx) {
+    if (lua_type(L, idx) == LUA_TNUMBER) {
+        int v = static_cast<int>(lua_tointeger(L, idx));
+        if (v >= 0 && v <= 3) return static_cast<ImGui::InfoCardPreset>(v);
+        return ImGui::InfoCardPreset::Custom;
+    }
+    if (lua_type(L, idx) == LUA_TSTRING) {
+        const std::string s = LuaToLowerAscii(lua_tostring(L, idx));
+        if (s == "stickynote" || s == "sticky_note" || s == "sticky" || s == "yellow") {
+            return ImGui::InfoCardPreset::StickyNote;
+        }
+        if (s == "infonote" || s == "info_note" || s == "info" || s == "light") {
+            return ImGui::InfoCardPreset::InfoNote;
+        }
+        if (s == "ideinspector" || s == "ide_inspector" || s == "inspector" || s == "dark") {
+            return ImGui::InfoCardPreset::IdeInspector;
+        }
+    }
+    return ImGui::InfoCardPreset::Custom;
+}
+
+static void ParseInfoBoxConfigFromLuaTable(lua_State* L, int tblIdx, ImGui::InfoBoxConfig& cfg,
+                                           bool& hasCustomAnchor, ImVec2& anchorMin, ImVec2& anchorMax) {
+    if (!lua_istable(L, tblIdx)) return;
+
+    lua_getfield(L, tblIdx, "preset");
+    if (!lua_isnil(L, -1)) {
+        cfg.ApplyPreset(ParseInfoCardPresetLua(L, lua_gettop(L)));
+    }
+    lua_pop(L, 1);
+
+    ReadOptColorField(L, tblIdx, "bg_color", "bg", cfg.bg_color);
+    ReadOptColorField(L, tblIdx, "border_color", "border", cfg.border_color);
+    ReadOptColorField(L, tblIdx, "text_color", "fg", cfg.text_color);
+
+    ReadOptFloatField(L, tblIdx, "wrap_width", "default_wrap_width", cfg.default_wrap_width);
+    ReadOptFloatField(L, tblIdx, "min_wrap_width", "min_width", cfg.min_wrap_width);
+    ReadOptFloatField(L, tblIdx, "max_wrap_width", "max_width", cfg.max_wrap_width);
+    ReadOptFloatField(L, tblIdx, "font_scale", nullptr, cfg.font_scale);
+    ReadOptFloatField(L, tblIdx, "font_scale_multiplier", nullptr, cfg.font_scale_multiplier);
+
+    ReadOptBoolField(L, tblIdx, "show_close_button", "show_close", cfg.show_close_button);
+    ReadOptBoolField(L, tblIdx, "dismiss_on_outside_click", "outside_click", cfg.dismiss_on_outside_click);
+    ReadOptBoolField(L, tblIdx, "dismiss_on_escape", "escape", cfg.dismiss_on_escape);
+    ReadOptBoolField(L, tblIdx, "interactive", nullptr, cfg.interactive);
+
+    // Header fields (either directly on opts table OR nested inside opts.header)
+    auto parseHeaderFields = [&](int hIdx) {
+        ReadOptStringField(L, hIdx, "title", nullptr, cfg.header.title);
+        ReadOptStringField(L, hIdx, "icon", "icon_name", cfg.header.icon_name);
+        ReadOptStringField(L, hIdx, "badge", "badge_text", cfg.header.badge_text);
+        ReadOptColorField(L, hIdx, "badge_bg", nullptr, cfg.header.badge_bg);
+        ReadOptColorField(L, hIdx, "badge_fg", nullptr, cfg.header.badge_fg);
+        ReadOptStringField(L, hIdx, "status", "right_status_badge", cfg.header.right_status_badge);
+        ReadOptColorField(L, hIdx, "status_bg", "right_status_bg", cfg.header.right_status_bg);
+        ReadOptColorField(L, hIdx, "status_fg", "right_status_fg", cfg.header.right_status_fg);
+        ReadOptStringField(L, hIdx, "status_subtext", "right_status_subtext", cfg.header.right_status_subtext);
+        ReadOptColorField(L, hIdx, "tab_bg", "tab_bg_color", cfg.header.tab_bg_color);
+        ReadOptColorField(L, hIdx, "tab_border", "tab_border_color", cfg.header.tab_border_color);
+    };
+    parseHeaderFields(tblIdx);
+    lua_getfield(L, tblIdx, "header");
+    if (lua_istable(L, -1)) {
+        parseHeaderFields(lua_gettop(L));
+    }
+    lua_pop(L, 1);
+
+    // Optional explicit anchor_min / anchor_max ({x, y})
+    lua_getfield(L, tblIdx, "anchor_min");
+    if (lua_istable(L, -1)) {
+        lua_rawgeti(L, -1, 1);
+        lua_rawgeti(L, -2, 2);
+        if (lua_isnumber(L, -2) && lua_isnumber(L, -1)) {
+            anchorMin = ImVec2(static_cast<float>(lua_tonumber(L, -2)),
+                               static_cast<float>(lua_tonumber(L, -1)));
+            anchorMax = anchorMin;
+            hasCustomAnchor = true;
+        }
+        lua_pop(L, 2);
+    }
+    lua_pop(L, 1);
+
+    lua_getfield(L, tblIdx, "anchor_max");
+    if (lua_istable(L, -1)) {
+        lua_rawgeti(L, -1, 1);
+        lua_rawgeti(L, -2, 2);
+        if (lua_isnumber(L, -2) && lua_isnumber(L, -1)) {
+            anchorMax = ImVec2(static_cast<float>(lua_tonumber(L, -2)),
+                               static_cast<float>(lua_tonumber(L, -1)));
+            hasCustomAnchor = true;
+        }
+        lua_pop(L, 2);
+    }
+    lua_pop(L, 1);
+}
+
+// imgui.BeginInfoBox(id, open [, opts]) -> showing, open
+static int LuaBeginInfoBox(lua_State* L) {
+    FWL_REQUIRE_IMGUI_WINDOW(L, "imgui.BeginInfoBox");
+    const char* id = luaL_checkstring(L, 1);
+    bool open = (lua_toboolean(L, 2) != 0);
+    ImGui::InfoBoxConfig cfg;
+    bool hasCustomAnchor = false;
+    ImVec2 anchorMin = ImGui::GetItemRectMin();
+    ImVec2 anchorMax = ImGui::GetItemRectMax();
+    if (lua_gettop(L) >= 3 && lua_istable(L, 3)) {
+        ParseInfoBoxConfigFromLuaTable(L, 3, cfg, hasCustomAnchor, anchorMin, anchorMax);
+    }
+
+    s_LuaInfoBoxOpenStack.push_back(open);
+    bool* pOpen = &s_LuaInfoBoxOpenStack.back();
+    (void)hasCustomAnchor;
+    const bool showing = ImGui::BeginInfoBox(id, pOpen, anchorMin, anchorMax, cfg);
+    if (!showing) {
+        open = *pOpen;
+        s_LuaInfoBoxOpenStack.pop_back();
+    } else {
+        open = *pOpen;
+    }
+    lua_pushboolean(L, showing ? 1 : 0);
+    lua_pushboolean(L, open ? 1 : 0);
+    return 2;
+}
+
+// imgui.EndInfoBox() -> open (updated after [X], Esc, or outside-click dismissal)
+static int LuaEndInfoBox(lua_State* L) {
+    FWL_REQUIRE_IMGUI_WINDOW(L, "imgui.EndInfoBox");
+    ImGui::EndInfoBox();
+    bool stillOpen = false;
+    if (!s_LuaInfoBoxOpenStack.empty()) {
+        stillOpen = s_LuaInfoBoxOpenStack.back();
+        s_LuaInfoBoxOpenStack.pop_back();
+    }
+    lua_pushboolean(L, stillOpen ? 1 : 0);
+    return 1;
+}
+
+// imgui.ShowInfoBoxMD(id, open, markdown_text [, opts]) -> showing, open
+static int LuaShowInfoBoxMD(lua_State* L) {
+    FWL_REQUIRE_IMGUI_WINDOW(L, "imgui.ShowInfoBoxMD");
+    const char* id = luaL_checkstring(L, 1);
+    bool open = (lua_toboolean(L, 2) != 0);
+    const char* md = luaL_optstring(L, 3, "");
+    ImGui::InfoBoxConfig cfg;
+    bool hasCustomAnchor = false;
+    ImVec2 anchorMin = ImGui::GetItemRectMin();
+    ImVec2 anchorMax = ImGui::GetItemRectMax();
+    if (lua_gettop(L) >= 4 && lua_istable(L, 4)) {
+        ParseInfoBoxConfigFromLuaTable(L, 4, cfg, hasCustomAnchor, anchorMin, anchorMax);
+    }
+
+    const bool showing = hasCustomAnchor
+        ? ImGui::ShowInfoBoxMD(id, &open, anchorMin, anchorMax, md, cfg)
+        : ImGui::ShowInfoBoxMD(id, &open, md, cfg);
+    lua_pushboolean(L, showing ? 1 : 0);
+    lua_pushboolean(L, open ? 1 : 0);
+    return 2;
+}
+#endif // IMGEE_INFOBOX_DEFINED
+
+#if defined(IMGUI_CONFIRM_DIALOG_H)
+static std::string MakeConfirmStateKey(const char* id) {
+    char pbuf[32];
+    std::snprintf(pbuf, sizeof(pbuf), "%p:", static_cast<void*>(ImGui::GetCurrentContext()));
+    return std::string(pbuf) + (id ? id : "");
+}
+
+static ImGui::ConfirmDialogTone ParseConfirmToneLua(const std::string& s) {
+    if (s == "info")     return ImGui::ConfirmDialogTone::Info;
+    if (s == "question") return ImGui::ConfirmDialogTone::Question;
+    if (s == "danger" || s == "error" || s == "critical") return ImGui::ConfirmDialogTone::Danger;
+    return ImGui::ConfirmDialogTone::Warning;
+}
+
+static ImGui::ConfirmButtonRole ParseConfirmRoleLua(const std::string& s) {
+    if (s == "primary")   return ImGui::ConfirmButtonRole::Primary;
+    if (s == "secondary") return ImGui::ConfirmButtonRole::Secondary;
+    if (s == "danger" || s == "destructive") return ImGui::ConfirmButtonRole::Danger;
+    if (s == "cancel")    return ImGui::ConfirmButtonRole::Cancel;
+    return ImGui::ConfirmButtonRole::Neutral;
+}
+
+static int LuaOpenConfirmDialog(lua_State* L) {
+    FWL_REQUIRE_IMGUI_WINDOW(L, "imgui.OpenConfirmDialog");
+    const char* id = luaL_checkstring(L, 1);
+    s_LuaConfirmDialogStates[MakeConfirmStateKey(id)].Open();
+    return 0;
+}
+
+static int LuaCloseConfirmDialog(lua_State* L) {
+    FWL_REQUIRE_IMGUI_WINDOW(L, "imgui.CloseConfirmDialog");
+    const char* id = luaL_checkstring(L, 1);
+    s_LuaConfirmDialogStates[MakeConfirmStateKey(id)].Close();
+    return 0;
+}
+
+// imgui.TrackDirtyPopoverClose(id, popup_open, is_dirty, committed) -> opened_confirm
+static int LuaTrackDirtyPopoverClose(lua_State* L) {
+    FWL_REQUIRE_IMGUI_WINDOW(L, "imgui.TrackDirtyPopoverClose");
+    const char* id      = luaL_checkstring(L, 1);
+    const bool popOpen  = (lua_toboolean(L, 2) != 0);
+    const bool isDirty  = (lua_toboolean(L, 3) != 0);
+    const bool committed = (lua_toboolean(L, 4) != 0);
+    const std::string key = MakeConfirmStateKey(id);
+    const bool triggered = ImGui::TrackDirtyPopoverClose(
+        popOpen, isDirty, committed,
+        s_LuaDirtyPopoverGuards[key],
+        s_LuaConfirmDialogStates[key]);
+    lua_pushboolean(L, triggered ? 1 : 0);
+    return 1;
+}
+
+// imgui.DrawConfirmDialog(id, opts) -> choice_1based_or_nil, dont_ask_again, is_open, choice_label_or_nil
+static int LuaDrawConfirmDialog(lua_State* L) {
+    FWL_REQUIRE_IMGUI_WINDOW(L, "imgui.DrawConfirmDialog");
+    const char* id = luaL_checkstring(L, 1);
+    luaL_checktype(L, 2, LUA_TTABLE);
+
+    const std::string key = MakeConfirmStateKey(id);
+    ImGui::ConfirmDialogState& state = s_LuaConfirmDialogStates[key];
+
+    ImGui::ConfirmDialogConfig cfg;
+    ReadOptStringField(L, 2, "title", nullptr, cfg.title);
+    ReadOptStringField(L, 2, "heading", nullptr, cfg.heading);
+    ReadOptStringField(L, 2, "body", "message", cfg.body);
+    ReadOptBoolField(L, 2, "use_markdown", "markdown", cfg.use_markdown);
+    ReadOptStringField(L, 2, "icon", "icon_name", cfg.icon_name);
+    ReadOptFloatField(L, 2, "min_width", nullptr, cfg.min_width);
+    ReadOptFloatField(L, 2, "max_width", nullptr, cfg.max_width);
+    ReadOptBoolField(L, 2, "allow_escape_cancel", "escape_cancel", cfg.allow_escape_cancel);
+    ReadOptStringField(L, 2, "dont_ask_again_label", "dont_ask_label", cfg.dont_ask_again_label);
+
+    std::string toneStr;
+    if (ReadOptStringField(L, 2, "tone", nullptr, toneStr)) {
+        cfg.tone = ParseConfirmToneLua(LuaToLowerAscii(toneStr.c_str()));
+    }
+
+    lua_getfield(L, 2, "dont_ask_again");
+    if (!lua_isnil(L, -1)) {
+        state.dont_ask_again = (lua_toboolean(L, -1) != 0);
+    }
+    lua_pop(L, 1);
+
+    lua_getfield(L, 2, "buttons");
+    if (lua_istable(L, -1)) {
+        const int btnTbl = lua_gettop(L);
+        const int n = static_cast<int>(lua_objlen(L, btnTbl));
+        for (int i = 1; i <= n; ++i) {
+            lua_rawgeti(L, btnTbl, i);
+            ImGui::ConfirmButtonSpec spec;
+            if (lua_type(L, -1) == LUA_TSTRING) {
+                spec.label = lua_tostring(L, -1);
+            } else if (lua_istable(L, -1)) {
+                const int itemIdx = lua_gettop(L);
+                ReadOptStringField(L, itemIdx, "label", "text", spec.label);
+                ReadOptStringField(L, itemIdx, "icon", "icon_name", spec.icon_name);
+                ReadOptStringField(L, itemIdx, "tooltip", "tooltip_md", spec.tooltip_md);
+                std::string roleStr;
+                if (ReadOptStringField(L, itemIdx, "role", nullptr, roleStr)) {
+                    spec.role = ParseConfirmRoleLua(LuaToLowerAscii(roleStr.c_str()));
+                }
+                ReadOptIntField(L, itemIdx, "row", nullptr, spec.row);
+                ReadOptBoolField(L, itemIdx, "is_default", "default", spec.is_default);
+                ReadOptBoolField(L, itemIdx, "is_cancel", "cancel", spec.is_cancel);
+            }
+            lua_pop(L, 1);
+            if (!spec.label.empty()) {
+                cfg.buttons.push_back(std::move(spec));
+            }
+        }
+    }
+    lua_pop(L, 1);
+
+    const int res = ImGui::DrawConfirmDialog(id, cfg, state);
+    if (res >= 0) {
+        lua_pushinteger(L, res + 1); // 1-based Lua button index
+    } else if (res == -2) {
+        lua_pushinteger(L, 0); // Escape-dismissed with no cancel button
+    } else {
+        lua_pushnil(L);
+    }
+    lua_pushboolean(L, state.dont_ask_again ? 1 : 0);
+    lua_pushboolean(L, state.is_open ? 1 : 0);
+    if (res >= 0 && static_cast<size_t>(res) < cfg.buttons.size()) {
+        lua_pushstring(L, cfg.buttons[static_cast<size_t>(res)].label.c_str());
+    } else {
+        lua_pushnil(L);
+    }
+    return 4;
+}
+#endif // IMGUI_CONFIRM_DIALOG_H
+
+// Cockpit Toast ("Growl") Bindings:
+//   luigee_toast(title, body [, opts])  OR  luigee_toast({ title=..., body=..., severity="warning", ... })
+static ImGui::ToastSeverity ParseToastSeverityLua(const std::string& s) {
+    if (s == "success" || s == "ok")             return ImGui::ToastSeverity::Success;
+    if (s == "warning" || s == "warn")           return ImGui::ToastSeverity::Warning;
+    if (s == "error" || s == "danger" || s == "critical") return ImGui::ToastSeverity::Error;
+    return ImGui::ToastSeverity::Info;
+}
+
+static int LuaToastPost(lua_State* L) {
+    ImGui::ToastRequest req;
+    req.use_markdown = true; // Rich Markdown/icon bodies enabled by default for Lua convenience
+    int optsIdx = 0;
+    const int nargs = lua_gettop(L);
+
+    if (nargs >= 1 && lua_istable(L, 1)) {
+        optsIdx = 1;
+    } else {
+        if (nargs >= 1 && lua_type(L, 1) == LUA_TSTRING) {
+            req.title = lua_tostring(L, 1);
+        }
+        if (nargs >= 2 && lua_type(L, 2) == LUA_TSTRING) {
+            req.body = lua_tostring(L, 2);
+        } else if (nargs >= 2 && lua_istable(L, 2)) {
+            optsIdx = 2;
+        }
+        if (nargs >= 3 && lua_istable(L, 3)) {
+            optsIdx = 3;
+        } else if (nargs >= 3 && lua_type(L, 3) == LUA_TSTRING) {
+            req.severity = ParseToastSeverityLua(LuaToLowerAscii(lua_tostring(L, 3)));
+            if (nargs >= 4 && lua_isnumber(L, 4)) {
+                req.duration_sec = static_cast<float>(lua_tonumber(L, 4));
+            }
+        }
+    }
+
+    int luaCbRef = LUA_NOREF;
+    if (optsIdx > 0) {
+        ReadOptStringField(L, optsIdx, "title", nullptr, req.title);
+        ReadOptStringField(L, optsIdx, "body", "message", req.body);
+        std::string sevStr;
+        if (ReadOptStringField(L, optsIdx, "severity", "level", sevStr)) {
+            req.severity = ParseToastSeverityLua(LuaToLowerAscii(sevStr.c_str()));
+        }
+        ReadOptIntField(L, optsIdx, "priority", nullptr, req.priority);
+        ReadOptFloatField(L, optsIdx, "duration", "duration_sec", req.duration_sec);
+        ReadOptBoolField(L, optsIdx, "pause_on_hover", nullptr, req.pause_on_hover);
+        ReadOptBoolField(L, optsIdx, "markdown", "use_markdown", req.use_markdown);
+        ReadOptStringField(L, optsIdx, "action_hint", "hint", req.action_hint);
+        ReadOptStringField(L, optsIdx, "dedupe_key", "key", req.dedupe_key);
+
+        lua_getfield(L, optsIdx, "on_click");
+        if (lua_isfunction(L, -1)) {
+            luaCbRef = luaL_ref(L, LUA_REGISTRYINDEX);
+        } else {
+            lua_pop(L, 1);
+            lua_getfield(L, optsIdx, "onClick");
+            if (lua_isfunction(L, -1)) {
+                luaCbRef = luaL_ref(L, LUA_REGISTRYINDEX);
+            } else {
+                lua_pop(L, 1);
+            }
+        }
+    }
+
+    // If only a single string was passed (`luigee_toast("Hello")`), render it as body text cleanly
+    if (req.body.empty() && !req.title.empty() && optsIdx == 0 && nargs == 1) {
+        req.body = req.title;
+        req.title.clear();
+    }
+
+    const uint64_t id = flywithlua::toast::PostFromLua(std::move(req), luaCbRef);
+    lua_pushinteger(L, static_cast<lua_Integer>(id));
+    return 1;
+}
+
+static int LuaToastDismiss(lua_State* L) {
+    const uint64_t id = static_cast<uint64_t>(luaL_checkinteger(L, 1));
+    lua_pushboolean(L, flywithlua::toast::Dismiss(id) ? 1 : 0);
+    return 1;
+}
+
+static int LuaToastConsume(lua_State* L) {
+    const uint64_t id = static_cast<uint64_t>(luaL_checkinteger(L, 1));
+    lua_pushboolean(L, flywithlua::toast::Consume(id) ? 1 : 0);
+    return 1;
+}
+
+static int LuaToastDismissActive(lua_State* L) {
+    lua_pushboolean(L, flywithlua::toast::DismissActive() ? 1 : 0);
+    return 1;
+}
+
+static int LuaToastConsumeActive(lua_State* L) {
+    lua_pushboolean(L, flywithlua::toast::ConsumeActive() ? 1 : 0);
+    return 1;
+}
+
+static int LuaToastDismissAll(lua_State* /*L*/) {
+    flywithlua::toast::DismissAll();
+    return 0;
+}
+
+static int LuaToastHasActive(lua_State* L) {
+    lua_pushboolean(L, flywithlua::toast::HasActive() ? 1 : 0);
+    return 1;
+}
+
+static int LuaToastActiveCount(lua_State* L) {
+    lua_pushinteger(L, flywithlua::toast::ActiveCount());
+    return 1;
+}
+
+static int LuaToastSetPlacementPreview(lua_State* L) {
+    const bool enable = (lua_toboolean(L, 1) != 0);
+    const char* title = luaL_optstring(L, 2, "FlyWithLua Alert Position");
+    const char* body  = luaL_optstring(L, 3, "Drag to reposition alerts, then click Done.");
+    flywithlua::toast::SetPlacementPreview(enable, title, body);
+    return 0;
+}
+
+static int LuaToastIsPlacementPreview(lua_State* L) {
+    lua_pushboolean(L, flywithlua::toast::IsPlacementPreview() ? 1 : 0);
+    return 1;
+}
+
+static int LuaToastResetPosition(lua_State* /*L*/) {
+    flywithlua::toast::ResetPosition();
+    return 0;
+}
+
+#if defined(IMGUI_TICKER_H)
+// Ephemeral Ticker / Screencast Command Log & ATC Closed Captions Bindings (ImGee v1.8.0 Slice 4B-2)
+static ImGui::TickerLayout ParseTickerLayoutLua(lua_State* L, int idx, ImGui::TickerLayout fallback) {
+    if (lua_type(L, idx) == LUA_TNUMBER) {
+        return (lua_tointeger(L, idx) == static_cast<int>(ImGui::TickerLayout::VerticalStack))
+            ? ImGui::TickerLayout::VerticalStack
+            : ImGui::TickerLayout::HorizontalQueue;
+    }
+    if (lua_type(L, idx) == LUA_TSTRING) {
+        const std::string s = LuaToLowerAscii(lua_tostring(L, idx));
+        if (s == "vertical" || s == "vertical_stack" || s == "verticalstack" || s == "stack") {
+            return ImGui::TickerLayout::VerticalStack;
+        }
+        if (s == "horizontal" || s == "horizontal_queue" || s == "horizontalqueue" || s == "queue") {
+            return ImGui::TickerLayout::HorizontalQueue;
+        }
+    }
+    return fallback;
+}
+
+static ImGui::TickerMotionMode ParseTickerMotionModeLua(lua_State* L, int idx, ImGui::TickerMotionMode fallback) {
+    if (lua_type(L, idx) == LUA_TNUMBER) {
+        const int v = static_cast<int>(lua_tointeger(L, idx));
+        if (v == static_cast<int>(ImGui::TickerMotionMode::SmoothSweep)) return ImGui::TickerMotionMode::SmoothSweep;
+        if (v == static_cast<int>(ImGui::TickerMotionMode::CaptionRoll)) return ImGui::TickerMotionMode::CaptionRoll;
+        return ImGui::TickerMotionMode::ChipShift;
+    }
+    if (lua_type(L, idx) == LUA_TSTRING) {
+        const std::string s = LuaToLowerAscii(lua_tostring(L, idx));
+        if (s == "smooth_sweep" || s == "smoothsweep" || s == "sweep" || s == "marquee") {
+            return ImGui::TickerMotionMode::SmoothSweep;
+        }
+        if (s == "caption_roll" || s == "captionroll" || s == "captions" || s == "caption") {
+            return ImGui::TickerMotionMode::CaptionRoll;
+        }
+        if (s == "chip_shift" || s == "chipshift" || s == "chips" || s == "chip") {
+            return ImGui::TickerMotionMode::ChipShift;
+        }
+    }
+    return fallback;
+}
+
+static ImGui::TickerRepeatStyle ParseTickerRepeatStyleLua(lua_State* L, int idx, ImGui::TickerRepeatStyle fallback) {
+    if (lua_type(L, idx) == LUA_TNUMBER) {
+        return (lua_tointeger(L, idx) == static_cast<int>(ImGui::TickerRepeatStyle::HoldDuration))
+            ? ImGui::TickerRepeatStyle::HoldDuration
+            : ImGui::TickerRepeatStyle::Count;
+    }
+    if (lua_type(L, idx) == LUA_TSTRING) {
+        const std::string s = LuaToLowerAscii(lua_tostring(L, idx));
+        if (s == "hold" || s == "hold_duration" || s == "holdduration" || s == "duration") {
+            return ImGui::TickerRepeatStyle::HoldDuration;
+        }
+        if (s == "count" || s == "counter") {
+            return ImGui::TickerRepeatStyle::Count;
+        }
+    }
+    return fallback;
+}
+
+static int LuaTickerPush(lua_State* L) {
+    ImGui::TickerItem item;
+    int optsIdx = 0;
+    const int nargs = lua_gettop(L);
+
+    if (nargs >= 1 && lua_istable(L, 1)) {
+        optsIdx = 1;
+    } else {
+        if (nargs >= 1 && lua_type(L, 1) == LUA_TSTRING) {
+            item.label = lua_tostring(L, 1);
+        }
+        if (nargs >= 2 && lua_istable(L, 2)) {
+            optsIdx = 2;
+        } else if (nargs >= 2 && lua_type(L, 2) == LUA_TSTRING) {
+            item.detail = lua_tostring(L, 2);
+            if (nargs >= 3 && lua_istable(L, 3)) {
+                optsIdx = 3;
+            }
+        }
+    }
+
+    if (optsIdx > 0) {
+        ReadOptStringField(L, optsIdx, "label", "text", item.label);
+        ReadOptStringField(L, optsIdx, "detail", "subtext", item.detail);
+        ReadOptFloatField(L, optsIdx, "ttl", "ttl_sec", item.ttl_sec);
+        ReadOptStringField(L, optsIdx, "coalesce_key", "key", item.coalesce_key);
+
+        int catVal = static_cast<int>(item.category_mask);
+        if (ReadOptIntField(L, optsIdx, "category_mask", "category", catVal) && catVal >= 0) {
+            item.category_mask = static_cast<uint32_t>(catVal);
+        }
+
+        lua_getfield(L, optsIdx, "repeat_style");
+        if (!lua_isnil(L, -1)) {
+            item.repeat_style = ParseTickerRepeatStyleLua(L, -1, item.repeat_style);
+        }
+        lua_pop(L, 1);
+
+        lua_getfield(L, optsIdx, "accent_color");
+        if (lua_isnil(L, -1)) {
+            lua_pop(L, 1);
+            lua_getfield(L, optsIdx, "accent");
+        }
+        if (!lua_isnil(L, -1)) {
+            ImVec4 col;
+            if (ParseLuaColorVec4(L, lua_gettop(L), col)) {
+                item.accent_color = col;
+            }
+        }
+        lua_pop(L, 1);
+    }
+
+    const uint64_t id = flywithlua::ticker::Push(std::move(item));
+    lua_pushinteger(L, static_cast<lua_Integer>(id));
+    return 1;
+}
+
+static int LuaTickerConfigure(lua_State* L) {
+    if (lua_gettop(L) < 1 || !lua_istable(L, 1)) {
+        return 0;
+    }
+    bool persist = true;
+    ReadOptBoolField(L, 1, "persist", nullptr, persist);
+
+    flywithlua::ticker::ModifyConfig([L](ImGui::TickerConfig& cfg) {
+        lua_getfield(L, 1, "layout");
+        if (!lua_isnil(L, -1)) {
+            cfg.layout = ParseTickerLayoutLua(L, -1, cfg.layout);
+        }
+        lua_pop(L, 1);
+
+        lua_getfield(L, 1, "motion_mode");
+        if (lua_isnil(L, -1)) {
+            lua_pop(L, 1);
+            lua_getfield(L, 1, "mode");
+        }
+        if (!lua_isnil(L, -1)) {
+            cfg.motion_mode = ParseTickerMotionModeLua(L, -1, cfg.motion_mode);
+        }
+        lua_pop(L, 1);
+
+        lua_getfield(L, 1, "visible_categories");
+        if (lua_isnumber(L, -1)) {
+            cfg.visible_categories = static_cast<uint32_t>(lua_tonumber(L, -1));
+        }
+        lua_pop(L, 1);
+
+        ReadOptFloatField(L, 1, "max_width", nullptr, cfg.max_width);
+        ReadOptFloatField(L, 1, "max_height", nullptr, cfg.max_height);
+        ReadOptIntField(L, 1, "max_visible_items", "max_items", cfg.max_visible_items);
+        ReadOptIntField(L, 1, "caption_max_lines", "max_lines", cfg.caption_max_lines);
+        ReadOptFloatField(L, 1, "scroll_px_per_sec", "scroll_speed", cfg.scroll_px_per_sec);
+        ReadOptFloatField(L, 1, "fade_out_sec", nullptr, cfg.fade_out_sec);
+        ReadOptFloatField(L, 1, "coalesce_window_sec", "coalesce_window", cfg.coalesce_window_sec);
+        ReadOptBoolField(L, 1, "newest_at_bottom", nullptr, cfg.newest_at_bottom);
+        ReadOptBoolField(L, 1, "pause_on_hover", nullptr, cfg.pause_on_hover);
+        ReadOptBoolField(L, 1, "force_opaque_backdrop", "opaque", cfg.force_opaque_backdrop);
+        ReadOptBoolField(L, 1, "show_repeat_badge", nullptr, cfg.show_repeat_badge);
+        ReadOptFloatField(L, 1, "vr_duration_multiplier", nullptr, cfg.vr_duration_multiplier);
+        ReadOptFloatField(L, 1, "zoom_scale", "zoom", cfg.zoom_scale);
+    }, persist);
+    return 0;
+}
+
+static int LuaTickerGetConfig(lua_State* L) {
+    const ImGui::TickerConfig cfg = flywithlua::ticker::GetConfigCopy();
+    lua_newtable(L);
+    lua_pushstring(L, (cfg.layout == ImGui::TickerLayout::VerticalStack) ? "vertical" : "horizontal");
+    lua_setfield(L, -2, "layout");
+    const char* modeStr = "chip_shift";
+    if (cfg.motion_mode == ImGui::TickerMotionMode::SmoothSweep) modeStr = "smooth_sweep";
+    else if (cfg.motion_mode == ImGui::TickerMotionMode::CaptionRoll) modeStr = "caption_roll";
+    lua_pushstring(L, modeStr);                        lua_setfield(L, -2, "motion_mode");
+    lua_pushnumber(L, cfg.visible_categories);         lua_setfield(L, -2, "visible_categories");
+    lua_pushnumber(L, cfg.max_width);                  lua_setfield(L, -2, "max_width");
+    lua_pushnumber(L, cfg.max_height);                 lua_setfield(L, -2, "max_height");
+    lua_pushinteger(L, cfg.max_visible_items);         lua_setfield(L, -2, "max_visible_items");
+    lua_pushinteger(L, cfg.caption_max_lines);         lua_setfield(L, -2, "caption_max_lines");
+    lua_pushnumber(L, cfg.scroll_px_per_sec);          lua_setfield(L, -2, "scroll_px_per_sec");
+    lua_pushnumber(L, cfg.fade_out_sec);               lua_setfield(L, -2, "fade_out_sec");
+    lua_pushnumber(L, cfg.coalesce_window_sec);        lua_setfield(L, -2, "coalesce_window_sec");
+    lua_pushboolean(L, cfg.newest_at_bottom ? 1 : 0);  lua_setfield(L, -2, "newest_at_bottom");
+    lua_pushboolean(L, cfg.pause_on_hover ? 1 : 0);    lua_setfield(L, -2, "pause_on_hover");
+    lua_pushboolean(L, cfg.force_opaque_backdrop ? 1 : 0); lua_setfield(L, -2, "force_opaque_backdrop");
+    lua_pushboolean(L, cfg.show_repeat_badge ? 1 : 0); lua_setfield(L, -2, "show_repeat_badge");
+    lua_pushnumber(L, cfg.vr_duration_multiplier);     lua_setfield(L, -2, "vr_duration_multiplier");
+    lua_pushnumber(L, cfg.zoom_scale);                 lua_setfield(L, -2, "zoom_scale");
+    return 1;
+}
+
+static int LuaTickerSetAnchor(lua_State* L) {
+    const float x = static_cast<float>(luaL_checknumber(L, 1));
+    const float y = static_cast<float>(luaL_checknumber(L, 2));
+    const int marginX = static_cast<int>(luaL_optinteger(L, 3, 24));
+    const int marginY = static_cast<int>(luaL_optinteger(L, 4, 24));
+    const bool persist = (lua_gettop(L) >= 5) ? (lua_toboolean(L, 5) != 0) : true;
+    flywithlua::ticker::SetScreenAnchor(x, y, marginX, marginY, persist);
+    return 0;
+}
+
+static int LuaTickerClearLive(lua_State* /*L*/) {
+    flywithlua::ticker::ClearLive();
+    return 0;
+}
+
+static int LuaTickerClearHistory(lua_State* /*L*/) {
+    flywithlua::ticker::ClearHistory();
+    return 0;
+}
+
+static int LuaTickerHasLiveItems(lua_State* L) {
+    lua_pushboolean(L, flywithlua::ticker::HasLiveItems() ? 1 : 0);
+    return 1;
+}
+
+static int LuaTickerLiveCount(lua_State* L) {
+    lua_pushinteger(L, static_cast<lua_Integer>(flywithlua::ticker::LiveCount()));
+    return 1;
+}
+
+static int LuaTickerHistoryCount(lua_State* L) {
+    lua_pushinteger(L, static_cast<lua_Integer>(flywithlua::ticker::HistoryCount()));
+    return 1;
+}
+
+static int LuaTickerSetHistoryLogOpen(lua_State* L) {
+    flywithlua::ticker::SetHistoryLogOpen(lua_toboolean(L, 1) != 0);
+    return 0;
+}
+
+static int LuaTickerIsHistoryLogOpen(lua_State* L) {
+    lua_pushboolean(L, flywithlua::ticker::IsHistoryLogOpen() ? 1 : 0);
+    return 1;
+}
+
+static int LuaTickerSetOpenHistoryOnStripClick(lua_State* L) {
+    flywithlua::ticker::SetOpenHistoryOnStripClick(lua_toboolean(L, 1) != 0);
+    return 0;
+}
+
+static int LuaTickerGetOpenHistoryOnStripClick(lua_State* L) {
+    lua_pushboolean(L, flywithlua::ticker::GetOpenHistoryOnStripClick() ? 1 : 0);
+    return 1;
+}
+
+static int LuaTickerSetHistoryLogTitle(lua_State* L) {
+    flywithlua::ticker::SetHistoryLogTitle(luaL_checkstring(L, 1));
+    return 0;
+}
+
+static int LuaTickerSetHistoryCategoryNames(lua_State* L) {
+    std::vector<std::string> names;
+    if (lua_istable(L, 1)) {
+        const size_t n = lua_objlen(L, 1);
+        names.reserve(n);
+        for (size_t i = 1; i <= n; ++i) {
+            lua_rawgeti(L, 1, static_cast<int>(i));
+            if (lua_type(L, -1) == LUA_TSTRING) {
+                names.emplace_back(lua_tostring(L, -1));
+            }
+            lua_pop(L, 1);
+        }
+    }
+    flywithlua::ticker::SetHistoryCategoryNames(std::move(names));
+    return 0;
+}
+
+static int LuaTickerSetPlacementPreview(lua_State* L) {
+    const bool enable = (lua_toboolean(L, 1) != 0);
+    const char* title = luaL_optstring(L, 2, "FlyWithLua Ticker Position");
+    const char* body  = luaL_optstring(L, 3, "Drag to reposition ticker / captions, then click Done.");
+    flywithlua::ticker::SetPlacementPreview(enable, title, body);
+    return 0;
+}
+
+static int LuaTickerIsPlacementPreview(lua_State* L) {
+    lua_pushboolean(L, flywithlua::ticker::IsPlacementPreview() ? 1 : 0);
+    return 1;
+}
+
+static int LuaTickerResetPosition(lua_State* /*L*/) {
+    flywithlua::ticker::ResetPosition();
+    return 0;
+}
+#endif // IMGUI_TICKER_H
+
+// Mouse-Wheel Inhibition Query Helpers (ImGee v1.8.0)
+static int LuaIsMouseWheelInhibited(lua_State* L) {
+    FWL_REQUIRE_IMGUI_WINDOW(L, "imgui.IsMouseWheelInhibited");
+    lua_pushboolean(L, ImGui::IsMouseWheelInhibited() ? 1 : 0);
+    return 1;
+}
+
+static int LuaIsMouseWheelControlActive(lua_State* L) {
+    FWL_REQUIRE_IMGUI_WINDOW(L, "imgui.IsMouseWheelControlActive");
+    lua_pushboolean(L, ImGui::IsMouseWheelControlActive() ? 1 : 0);
+    return 1;
+}
+
+// Chrome Configurator Min-Size Query Helper (ImGee v1.8.0)
+static int LuaCalcChromeConfiguratorMinSize(lua_State* L) {
+    FWL_REQUIRE_IMGUI_WINDOW(L, "imgui.CalcChromeConfiguratorMinSize");
+    ImGui::WindowChromeConfig cfg;
+    cfg.tier = ImGui::WindowChromeTier::Widget;
+    if (lua_gettop(L) >= 1 && lua_istable(L, 1)) {
+        ReadOptBoolField(L, 1, "enable_zoom", "zoom", cfg.enable_zoom);
+        ReadOptBoolField(L, 1, "enable_fit", "fit", cfg.enable_fit);
+        ReadOptBoolField(L, 1, "enable_theme", "theme", cfg.enable_theme);
+        ReadOptBoolField(L, 1, "enable_glass", "glass", cfg.enable_glass);
+        ReadOptBoolField(L, 1, "enable_opacity", "opacity", cfg.enable_opacity);
+        ReadOptBoolField(L, 1, "enable_cursor_toggle", "cursor_toggle", cfg.enable_cursor_toggle);
+    }
+    ImVec2 fullSz(0.0f, 0.0f);
+    const ImVec2 compactSz = ImGui::CalcChromeConfiguratorMinSize(cfg, &fullSz);
+    lua_pushnumber(L, compactSz.x);
+    lua_pushnumber(L, compactSz.y);
+    lua_pushnumber(L, fullSz.x);
+    lua_pushnumber(L, fullSz.y);
+    return 4;
+}
+
+// Unified Icon Resolution Helpers (ImGee v1.8.0: Named Texture -> Vector Fallback)
+static int LuaIsResolvableIcon(lua_State* L) {
+    const char* name = luaL_checkstring(L, 1);
+    lua_pushboolean(L, ImGui::IsResolvableIcon(name) ? 1 : 0);
+    return 1;
+}
+
+static int LuaResolveNamedIconTexture(lua_State* L) {
+    const char* name = luaL_checkstring(L, 1);
+    ImVec2 sz(0.0f, 0.0f);
+    const ImTextureID tex = ImGui::ResolveNamedIconTexture(name, &sz);
+    const bool found = (tex != static_cast<ImTextureID>(0));
+    lua_pushboolean(L, found ? 1 : 0);
+    lua_pushnumber(L, found ? sz.x : 0.0f);
+    lua_pushnumber(L, found ? sz.y : 0.0f);
+    return 3;
+}
+
+// Tab Item Link (ImGee v1.8.0 Slice 4A: Hand cursor on hover)
+//   imgui.BeginTabItemLink(label [, open_or_nil, flags]) -> selected [, open]
+static int LuaBeginTabItemLink(lua_State* L) {
+    FWL_REQUIRE_IMGUI_WINDOW(L, "imgui.BeginTabItemLink");
+    const char* label = luaL_checkstring(L, 1);
+    const int nargs = lua_gettop(L);
+    bool hasOpen = false;
+    bool openVal = true;
+    ImGuiTabItemFlags flags = 0;
+
+    if (nargs >= 2 && lua_type(L, 2) == LUA_TBOOLEAN) {
+        hasOpen = true;
+        openVal = (lua_toboolean(L, 2) != 0);
+        if (nargs >= 3 && lua_isnumber(L, 3)) {
+            flags = static_cast<ImGuiTabItemFlags>(lua_tointeger(L, 3));
+        }
+    } else if (nargs >= 2 && lua_isnumber(L, 2)) {
+        flags = static_cast<ImGuiTabItemFlags>(lua_tointeger(L, 2));
+    } else if (nargs >= 3 && lua_isnumber(L, 3)) {
+        flags = static_cast<ImGuiTabItemFlags>(lua_tointeger(L, 3));
+    }
+
+    const bool selected = ImGui::BeginTabItemLink(label, hasOpen ? &openVal : nullptr, flags);
+    lua_pushboolean(L, selected ? 1 : 0);
+    if (hasOpen) {
+        lua_pushboolean(L, openVal ? 1 : 0);
+        return 2;
+    }
+    return 1;
+}
+
+#if defined(IMGUI_SEARCH_FILTER_H)
+// Compact SearchFilterBar (ImGee v1.8.0 Slice 4A)
+//   imgui.SearchFilterBar(id, query [, opts]) -> changed, new_query
+static int LuaSearchFilterBar(lua_State* L) {
+    FWL_REQUIRE_IMGUI_WINDOW(L, "imgui.SearchFilterBar");
+    const char* id    = luaL_checkstring(L, 1);
+    const char* query = luaL_optstring(L, 2, "");
+
+    ImGui::SearchFilterBarOptions opts;
+    std::string placeholderBuf;
+    std::string clearTipBuf;
+    int maxLen = 256;
+
+    if (lua_gettop(L) >= 3 && lua_istable(L, 3)) {
+        if (ReadOptStringField(L, 3, "placeholder", "hint", placeholderBuf)) {
+            opts.placeholder = placeholderBuf.c_str();
+        }
+        if (ReadOptStringField(L, 3, "clear_tooltip", nullptr, clearTipBuf)) {
+            opts.clear_tooltip = clearTipBuf.c_str();
+        }
+        ReadOptFloatField(L, 3, "width", nullptr, opts.width);
+        ReadOptIntField(L, 3, "match_count", "matches", opts.match_count);
+        ReadOptIntField(L, 3, "total_count", "total", opts.total_count);
+        ReadOptBoolField(L, 3, "show_search_icon", "search_icon", opts.show_search_icon);
+        ReadOptBoolField(L, 3, "show_clear_btn", "clear_btn", opts.show_clear_btn);
+        ReadOptBoolField(L, 3, "focus_on_ctrl_f", "ctrl_f", opts.focus_on_ctrl_f);
+        ReadOptBoolField(L, 3, "clear_on_escape", "escape_clear", opts.clear_on_escape);
+        int inFlags = 0;
+        if (ReadOptIntField(L, 3, "input_flags", "flags", inFlags)) {
+            opts.input_flags = static_cast<ImGuiInputTextFlags>(inFlags);
+        }
+        ReadOptIntField(L, 3, "max_len", "max_chars", maxLen);
+    }
+
+    if (maxLen < 32) maxLen = 32;
+    if (maxLen > 4096) maxLen = 4096;
+    std::vector<char> buf(static_cast<size_t>(maxLen) + 1, '\0');
+    if (query && *query) {
+        std::strncpy(buf.data(), query, static_cast<size_t>(maxLen));
+        buf[static_cast<size_t>(maxLen)] = '\0';
+    }
+
+    const bool changed = ImGui::SearchFilterBar(id, buf.data(), buf.size(), opts);
+    lua_pushboolean(L, changed ? 1 : 0);
+    lua_pushstring(L, buf.data());
+    return 2;
+}
+
+// imgui.PassesSearchFilter(haystack, query) -> bool
+static int LuaPassesSearchFilter(lua_State* L) {
+    const char* haystack = luaL_optstring(L, 1, "");
+    const char* query    = luaL_optstring(L, 2, "");
+    lua_pushboolean(L, ImGui::PassesSearchFilter(haystack, query) ? 1 : 0);
+    return 1;
+}
+#endif // IMGUI_SEARCH_FILTER_H
+
 // Statically embedded 16x16 avionics radio beacon icon (emerald radar pulse rings):
 static const unsigned char s_AvionicsBeaconPng[] = {
     0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
@@ -4938,6 +5913,11 @@ void InitImGeeSupport(lua_State* L) {
 #if defined(IMGUI_DOC_VIEWER_H)
     s_TableDocViewerStates.clear();
     s_NamedDocViewerStates.clear();
+#endif
+    s_LuaInfoBoxOpenStack.clear();
+#if defined(IMGUI_CONFIRM_DIALOG_H)
+    s_LuaConfirmDialogStates.clear();
+    s_LuaDirtyPopoverGuards.clear();
 #endif
 
     // Auto-register default built-in avionics beacon icon into named texture service:
@@ -5244,6 +6224,10 @@ void InitImGeeSupport(lua_State* L) {
     lua_pushcfunction(L, LuaSetDefaultCheckboxScale);        lua_setfield(L, -2, "set_default_checkbox_scale");
     lua_pushcfunction(L, LuaGetDefaultCheckboxScale);        lua_setfield(L, -2, "GetDefaultCheckboxScale");
     lua_pushcfunction(L, LuaGetDefaultCheckboxScale);        lua_setfield(L, -2, "get_default_checkbox_scale");
+    lua_pushcfunction(L, LuaSetDefaultRadioButtonScale);     lua_setfield(L, -2, "SetDefaultRadioButtonScale");
+    lua_pushcfunction(L, LuaSetDefaultRadioButtonScale);     lua_setfield(L, -2, "set_default_radio_button_scale");
+    lua_pushcfunction(L, LuaGetDefaultRadioButtonScale);     lua_setfield(L, -2, "GetDefaultRadioButtonScale");
+    lua_pushcfunction(L, LuaGetDefaultRadioButtonScale);     lua_setfield(L, -2, "get_default_radio_button_scale");
     lua_pushcfunction(L, LuaSetDefaultToggleButtonColors);   lua_setfield(L, -2, "SetDefaultToggleButtonColors");
     lua_pushcfunction(L, LuaSetDefaultToggleButtonColors);   lua_setfield(L, -2, "set_default_toggle_button_colors");
 
@@ -5951,6 +6935,163 @@ void InitImGeeSupport(lua_State* L) {
     // 19. Live Hardware Modifier Keys (XPLMGetModifierKeys / OS fallback)
     lua_pushcfunction(L, LuaGetModifierKeys);                 lua_setfield(L, -2, "GetModifierKeys");
     lua_pushcfunction(L, LuaGetModifierKeys);                 lua_setfield(L, -2, "get_modifier_keys");
+
+    // 19b. ImGee v1.8.0 / ImgWindow v2.8.0 Bindings (InfoBox, ConfirmDialog, Toast, Wheel, Icons)
+#if defined(IMGEE_INFOBOX_DEFINED)
+    lua_newtable(L);
+    lua_pushinteger(L, static_cast<int>(ImGui::InfoCardPreset::StickyNote));   lua_setfield(L, -2, "StickyNote");
+    lua_pushinteger(L, static_cast<int>(ImGui::InfoCardPreset::InfoNote));     lua_setfield(L, -2, "InfoNote");
+    lua_pushinteger(L, static_cast<int>(ImGui::InfoCardPreset::IdeInspector)); lua_setfield(L, -2, "IdeInspector");
+    lua_pushinteger(L, static_cast<int>(ImGui::InfoCardPreset::Custom));       lua_setfield(L, -2, "Custom");
+    lua_setfield(L, -2, "InfoCardPreset");
+
+    lua_pushcfunction(L, LuaBeginInfoBox);                    lua_setfield(L, -2, "BeginInfoBox");
+    lua_pushcfunction(L, LuaBeginInfoBox);                    lua_setfield(L, -2, "begin_info_box");
+    lua_pushcfunction(L, LuaEndInfoBox);                      lua_setfield(L, -2, "EndInfoBox");
+    lua_pushcfunction(L, LuaEndInfoBox);                      lua_setfield(L, -2, "end_info_box");
+    lua_pushcfunction(L, LuaShowInfoBoxMD);                   lua_setfield(L, -2, "ShowInfoBoxMD");
+    lua_pushcfunction(L, LuaShowInfoBoxMD);                   lua_setfield(L, -2, "show_info_box_md");
+
+    lua_newtable(L);
+    lua_pushcfunction(L, LuaBeginInfoBox);                    lua_setfield(L, -2, "Begin");
+    lua_pushcfunction(L, LuaBeginInfoBox);                    lua_setfield(L, -2, "begin");
+    lua_pushcfunction(L, LuaEndInfoBox);                      lua_setfield(L, -2, "End");
+    lua_pushcfunction(L, LuaEndInfoBox);                      lua_setfield(L, -2, "end_box");
+    lua_pushcfunction(L, LuaShowInfoBoxMD);                   lua_setfield(L, -2, "ShowMD");
+    lua_pushcfunction(L, LuaShowInfoBoxMD);                   lua_setfield(L, -2, "show_md");
+    lua_setfield(L, -2, "InfoBox");
+#endif
+
+#if defined(IMGUI_CONFIRM_DIALOG_H)
+    lua_pushcfunction(L, LuaOpenConfirmDialog);               lua_setfield(L, -2, "OpenConfirmDialog");
+    lua_pushcfunction(L, LuaOpenConfirmDialog);               lua_setfield(L, -2, "open_confirm_dialog");
+    lua_pushcfunction(L, LuaCloseConfirmDialog);              lua_setfield(L, -2, "CloseConfirmDialog");
+    lua_pushcfunction(L, LuaCloseConfirmDialog);              lua_setfield(L, -2, "close_confirm_dialog");
+    lua_pushcfunction(L, LuaDrawConfirmDialog);               lua_setfield(L, -2, "DrawConfirmDialog");
+    lua_pushcfunction(L, LuaDrawConfirmDialog);               lua_setfield(L, -2, "draw_confirm_dialog");
+    lua_pushcfunction(L, LuaTrackDirtyPopoverClose);          lua_setfield(L, -2, "TrackDirtyPopoverClose");
+    lua_pushcfunction(L, LuaTrackDirtyPopoverClose);          lua_setfield(L, -2, "track_dirty_popover_close");
+#endif
+
+    // Cockpit Toasts (shared FlyWithLua ImgToastWindow)
+    lua_newtable(L);
+    lua_pushcfunction(L, LuaToastPost);                       lua_setfield(L, -2, "Post");
+    lua_pushcfunction(L, LuaToastPost);                       lua_setfield(L, -2, "post");
+    lua_pushcfunction(L, LuaToastDismiss);                    lua_setfield(L, -2, "Dismiss");
+    lua_pushcfunction(L, LuaToastDismiss);                    lua_setfield(L, -2, "dismiss");
+    lua_pushcfunction(L, LuaToastConsume);                    lua_setfield(L, -2, "Consume");
+    lua_pushcfunction(L, LuaToastConsume);                    lua_setfield(L, -2, "consume");
+    lua_pushcfunction(L, LuaToastDismissActive);              lua_setfield(L, -2, "DismissActive");
+    lua_pushcfunction(L, LuaToastDismissActive);              lua_setfield(L, -2, "dismiss_active");
+    lua_pushcfunction(L, LuaToastConsumeActive);              lua_setfield(L, -2, "ConsumeActive");
+    lua_pushcfunction(L, LuaToastConsumeActive);              lua_setfield(L, -2, "consume_active");
+    lua_pushcfunction(L, LuaToastDismissAll);                 lua_setfield(L, -2, "DismissAll");
+    lua_pushcfunction(L, LuaToastDismissAll);                 lua_setfield(L, -2, "dismiss_all");
+    lua_pushcfunction(L, LuaToastHasActive);                  lua_setfield(L, -2, "HasActive");
+    lua_pushcfunction(L, LuaToastHasActive);                  lua_setfield(L, -2, "has_active");
+    lua_pushcfunction(L, LuaToastActiveCount);                lua_setfield(L, -2, "ActiveCount");
+    lua_pushcfunction(L, LuaToastActiveCount);                lua_setfield(L, -2, "active_count");
+    lua_pushcfunction(L, LuaToastSetPlacementPreview);        lua_setfield(L, -2, "SetPlacementPreview");
+    lua_pushcfunction(L, LuaToastSetPlacementPreview);        lua_setfield(L, -2, "set_placement_preview");
+    lua_pushcfunction(L, LuaToastIsPlacementPreview);         lua_setfield(L, -2, "IsPlacementPreview");
+    lua_pushcfunction(L, LuaToastIsPlacementPreview);         lua_setfield(L, -2, "is_placement_preview");
+    lua_pushcfunction(L, LuaToastResetPosition);              lua_setfield(L, -2, "ResetPosition");
+    lua_pushcfunction(L, LuaToastResetPosition);              lua_setfield(L, -2, "reset_position");
+    lua_setfield(L, -2, "Toast");
+
+    lua_register(L, "luigee_toast", LuaToastPost);
+    lua_getfield(L, -1, "Toast");
+    lua_setglobal(L, "Toast");
+
+#if defined(IMGUI_TICKER_H)
+    // Ephemeral Ticker / Screencast Command Log & ATC Closed Captions (shared ImgTickerWindow)
+    lua_newtable(L);
+    lua_pushcfunction(L, LuaTickerPush);                       lua_setfield(L, -2, "Push");
+    lua_pushcfunction(L, LuaTickerPush);                       lua_setfield(L, -2, "push");
+    lua_pushcfunction(L, LuaTickerConfigure);                  lua_setfield(L, -2, "Configure");
+    lua_pushcfunction(L, LuaTickerConfigure);                  lua_setfield(L, -2, "configure");
+    lua_pushcfunction(L, LuaTickerGetConfig);                  lua_setfield(L, -2, "GetConfig");
+    lua_pushcfunction(L, LuaTickerGetConfig);                  lua_setfield(L, -2, "get_config");
+    lua_pushcfunction(L, LuaTickerSetAnchor);                  lua_setfield(L, -2, "SetAnchor");
+    lua_pushcfunction(L, LuaTickerSetAnchor);                  lua_setfield(L, -2, "set_anchor");
+    lua_pushcfunction(L, LuaTickerSetAnchor);                  lua_setfield(L, -2, "SetScreenAnchor");
+    lua_pushcfunction(L, LuaTickerSetAnchor);                  lua_setfield(L, -2, "set_screen_anchor");
+    lua_pushcfunction(L, LuaTickerClearLive);                  lua_setfield(L, -2, "ClearLive");
+    lua_pushcfunction(L, LuaTickerClearLive);                  lua_setfield(L, -2, "clear_live");
+    lua_pushcfunction(L, LuaTickerClearHistory);               lua_setfield(L, -2, "ClearHistory");
+    lua_pushcfunction(L, LuaTickerClearHistory);               lua_setfield(L, -2, "clear_history");
+    lua_pushcfunction(L, LuaTickerHasLiveItems);               lua_setfield(L, -2, "HasLiveItems");
+    lua_pushcfunction(L, LuaTickerHasLiveItems);               lua_setfield(L, -2, "has_live_items");
+    lua_pushcfunction(L, LuaTickerLiveCount);                  lua_setfield(L, -2, "LiveCount");
+    lua_pushcfunction(L, LuaTickerLiveCount);                  lua_setfield(L, -2, "live_count");
+    lua_pushcfunction(L, LuaTickerHistoryCount);               lua_setfield(L, -2, "HistoryCount");
+    lua_pushcfunction(L, LuaTickerHistoryCount);               lua_setfield(L, -2, "history_count");
+    lua_pushcfunction(L, LuaTickerSetHistoryLogOpen);          lua_setfield(L, -2, "SetHistoryLogOpen");
+    lua_pushcfunction(L, LuaTickerSetHistoryLogOpen);          lua_setfield(L, -2, "set_history_log_open");
+    lua_pushcfunction(L, LuaTickerIsHistoryLogOpen);           lua_setfield(L, -2, "IsHistoryLogOpen");
+    lua_pushcfunction(L, LuaTickerIsHistoryLogOpen);           lua_setfield(L, -2, "is_history_log_open");
+    lua_pushcfunction(L, LuaTickerSetOpenHistoryOnStripClick); lua_setfield(L, -2, "SetOpenHistoryOnStripClick");
+    lua_pushcfunction(L, LuaTickerSetOpenHistoryOnStripClick); lua_setfield(L, -2, "set_open_history_on_strip_click");
+    lua_pushcfunction(L, LuaTickerGetOpenHistoryOnStripClick); lua_setfield(L, -2, "GetOpenHistoryOnStripClick");
+    lua_pushcfunction(L, LuaTickerGetOpenHistoryOnStripClick); lua_setfield(L, -2, "get_open_history_on_strip_click");
+    lua_pushcfunction(L, LuaTickerSetHistoryLogTitle);         lua_setfield(L, -2, "SetHistoryLogTitle");
+    lua_pushcfunction(L, LuaTickerSetHistoryLogTitle);         lua_setfield(L, -2, "set_history_log_title");
+    lua_pushcfunction(L, LuaTickerSetHistoryCategoryNames);    lua_setfield(L, -2, "SetHistoryCategoryNames");
+    lua_pushcfunction(L, LuaTickerSetHistoryCategoryNames);    lua_setfield(L, -2, "set_history_category_names");
+    lua_pushcfunction(L, LuaTickerSetPlacementPreview);        lua_setfield(L, -2, "SetPlacementPreview");
+    lua_pushcfunction(L, LuaTickerSetPlacementPreview);        lua_setfield(L, -2, "set_placement_preview");
+    lua_pushcfunction(L, LuaTickerIsPlacementPreview);         lua_setfield(L, -2, "IsPlacementPreview");
+    lua_pushcfunction(L, LuaTickerIsPlacementPreview);         lua_setfield(L, -2, "is_placement_preview");
+    lua_pushcfunction(L, LuaTickerResetPosition);              lua_setfield(L, -2, "ResetPosition");
+    lua_pushcfunction(L, LuaTickerResetPosition);              lua_setfield(L, -2, "reset_position");
+
+    lua_newtable(L);
+    lua_pushinteger(L, static_cast<int>(ImGui::TickerLayout::VerticalStack));   lua_setfield(L, -2, "VerticalStack");
+    lua_pushinteger(L, static_cast<int>(ImGui::TickerLayout::HorizontalQueue)); lua_setfield(L, -2, "HorizontalQueue");
+    lua_setfield(L, -2, "Layout");
+
+    lua_newtable(L);
+    lua_pushinteger(L, static_cast<int>(ImGui::TickerMotionMode::ChipShift));   lua_setfield(L, -2, "ChipShift");
+    lua_pushinteger(L, static_cast<int>(ImGui::TickerMotionMode::SmoothSweep)); lua_setfield(L, -2, "SmoothSweep");
+    lua_pushinteger(L, static_cast<int>(ImGui::TickerMotionMode::CaptionRoll)); lua_setfield(L, -2, "CaptionRoll");
+    lua_setfield(L, -2, "MotionMode");
+
+    lua_newtable(L);
+    lua_pushinteger(L, static_cast<int>(ImGui::TickerRepeatStyle::Count));        lua_setfield(L, -2, "Count");
+    lua_pushinteger(L, static_cast<int>(ImGui::TickerRepeatStyle::HoldDuration)); lua_setfield(L, -2, "HoldDuration");
+    lua_setfield(L, -2, "RepeatStyle");
+
+    lua_setfield(L, -2, "Ticker");
+
+    lua_register(L, "luigee_ticker", LuaTickerPush);
+    lua_register(L, "luigee_ticker_push", LuaTickerPush);
+    lua_getfield(L, -1, "Ticker");
+    lua_setglobal(L, "Ticker");
+#endif // IMGUI_TICKER_H
+
+    // Mouse-Wheel Inhibition Queries, Chrome Configurator MinSize, & Unified Icons
+    lua_pushcfunction(L, LuaIsMouseWheelInhibited);           lua_setfield(L, -2, "IsMouseWheelInhibited");
+    lua_pushcfunction(L, LuaIsMouseWheelInhibited);           lua_setfield(L, -2, "is_mouse_wheel_inhibited");
+    lua_pushcfunction(L, LuaIsMouseWheelControlActive);       lua_setfield(L, -2, "IsMouseWheelControlActive");
+    lua_pushcfunction(L, LuaIsMouseWheelControlActive);       lua_setfield(L, -2, "is_mouse_wheel_control_active");
+    lua_pushcfunction(L, LuaCalcChromeConfiguratorMinSize);   lua_setfield(L, -2, "CalcChromeConfiguratorMinSize");
+    lua_pushcfunction(L, LuaCalcChromeConfiguratorMinSize);   lua_setfield(L, -2, "calc_chrome_configurator_min_size");
+    lua_pushcfunction(L, LuaIsResolvableIcon);                lua_setfield(L, -2, "IsResolvableIcon");
+    lua_pushcfunction(L, LuaIsResolvableIcon);                lua_setfield(L, -2, "is_resolvable_icon");
+    lua_pushcfunction(L, LuaResolveNamedIconTexture);         lua_setfield(L, -2, "ResolveNamedIconTexture");
+    lua_pushcfunction(L, LuaResolveNamedIconTexture);         lua_setfield(L, -2, "resolve_named_icon_texture");
+    lua_pushcfunction(L, LuaIcon);                            lua_setfield(L, -2, "DrawIconUnified");
+    lua_pushcfunction(L, LuaIcon);                            lua_setfield(L, -2, "draw_icon_unified");
+
+    // Slice 4A Widgets (BeginTabItemLink, SearchFilterBar, PassesSearchFilter)
+    lua_pushcfunction(L, LuaBeginTabItemLink);                lua_setfield(L, -2, "BeginTabItemLink");
+    lua_pushcfunction(L, LuaBeginTabItemLink);                lua_setfield(L, -2, "begin_tab_item_link");
+#if defined(IMGUI_SEARCH_FILTER_H)
+    lua_pushcfunction(L, LuaSearchFilterBar);                 lua_setfield(L, -2, "SearchFilterBar");
+    lua_pushcfunction(L, LuaSearchFilterBar);                 lua_setfield(L, -2, "search_filter_bar");
+    lua_pushcfunction(L, LuaPassesSearchFilter);              lua_setfield(L, -2, "PassesSearchFilter");
+    lua_pushcfunction(L, LuaPassesSearchFilter);              lua_setfield(L, -2, "passes_search_filter");
+#endif
 
     // 20. Toolkit Version Constants (so Lua scripts never need to hardcode ImGee/ImgWindow versions)
 #ifdef IMGEE_VERSION

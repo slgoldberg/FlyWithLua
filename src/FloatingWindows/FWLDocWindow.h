@@ -50,56 +50,23 @@ public:
         if (!mPrefPrefix.empty()) {
             SetWindowOpacity(0.90f);
             loadPersistedDocPrefs();
+            SetOnUserStateChangedCallback([this]() {
+                savePersistedDocPrefsNow();
+            });
         }
         SetVisible(true);
     }
 
     ~FWLDocWindow() override = default;
 
-    void savePersistedDocPrefsNow(bool includeGeom = true) {
+    void savePersistedDocPrefsNow(bool /*includeGeom*/ = true) {
         if (mPrefPrefix.empty()) {
             return;
         }
-        const auto& st = GetViewerState();
-        const int zoomPct = static_cast<int>(std::lround(st.viewport.zoom * 100.0f));
-        const int opPct   = static_cast<int>(std::lround(st.window_opacity * 100.0f));
-        const int glassV  = st.transparent_hud ? 1 : 0;
-        const int cursV   = st.dynamic_cursors_enabled ? 1 : 0;
-        if (zoomPct != mSavedZoomPct) {
-            mSavedZoomPct = zoomPct;
-            flywithlua::scu::UpdatePrefInIniFile(mPrefPrefix + "Zoom", std::to_string(zoomPct));
-        }
-        if (st.theme_index != mSavedTheme) {
-            mSavedTheme = st.theme_index;
-            flywithlua::scu::UpdatePrefInIniFile(mPrefPrefix + "Theme", std::to_string(st.theme_index));
-        }
-        if (glassV != mSavedGlass) {
-            mSavedGlass = glassV;
-            flywithlua::scu::UpdatePrefInIniFile(mPrefPrefix + "Glass", glassV ? "1" : "0");
-        }
-        if (opPct != mSavedOpacityPct) {
-            mSavedOpacityPct = opPct;
-            flywithlua::scu::UpdatePrefInIniFile(mPrefPrefix + "Opacity", std::to_string(opPct));
-        }
-        if (cursV != mSavedCursors) {
-            mSavedCursors = cursV;
-            flywithlua::scu::UpdatePrefInIniFile(mPrefPrefix + "Cursors", cursV ? "1" : "0");
-        }
-        if (includeGeom && IsInsideSim()) {
-            int l = 0, t = 0, r = 0, b = 0;
-            GetWindowGeometry(l, t, r, b);
-            if (r > l + 100 && t > b + 100 &&
-                (l != mSavedL || t != mSavedT || r != mSavedR || b != mSavedB))
-            {
-                mSavedL = l;
-                mSavedT = t;
-                mSavedR = r;
-                mSavedB = b;
-                mGeomSavePending = false;
-                char buf[96];
-                std::snprintf(buf, sizeof(buf), "%d,%d,%d,%d", l, t, r, b);
-                flywithlua::scu::UpdatePrefInIniFile(mPrefPrefix + "Rect", buf);
-            }
+        const std::string stateStr = ExportStateString();
+        if (!stateStr.empty() && stateStr != mLastSavedStateStr) {
+            mLastSavedStateStr = stateStr;
+            flywithlua::scu::UpdatePrefInIniFile(mPrefPrefix + "State", stateStr);
         }
     }
 
@@ -245,50 +212,16 @@ protected:
         io.ConfigDebugHighlightIdConflicts = (flywithlua::imgui_debug_popup == 1);
         ImGuiWindowFlags_ flags = ImgDocWindow::beforeBegin();
         enforceSolidOpaqueWhenNotTransparent();
-        if (!mPrefPrefix.empty()) {
-            const int cursV = GetViewerState().dynamic_cursors_enabled ? 1 : 0;
-            if (cursV != mSavedCursors) {
-                mSavedCursors = cursV;
-                flywithlua::scu::UpdatePrefInIniFile(mPrefPrefix + "Cursors", cursV ? "1" : "0");
-            }
-            if (IsInsideSim()) {
-                int l = 0, t = 0, r = 0, b = 0;
-                GetWindowGeometry(l, t, r, b);
-                if (r > l + 100 && t > b + 100) {
-                    const double now = ImGui::GetTime();
-                    if (l != mLastSeenL || t != mLastSeenT || r != mLastSeenR || b != mLastSeenB) {
-                        mLastSeenL = l;
-                        mLastSeenT = t;
-                        mLastSeenR = r;
-                        mLastSeenB = b;
-                        mLastGeomChangeTime = now;
-                        mGeomSavePending = true;
-                    } else if (mGeomSavePending && (now - mLastGeomChangeTime) >= 0.5) {
-                        savePersistedDocPrefsNow(true);
-                        mGeomSavePending = false;
-                    }
-                }
-            }
-        }
         return flags;
-    }
-
-    void onDocumentZoomChanged(float /*oldZoom*/, float /*newZoom*/) override {
-        if (!mPrefPrefix.empty()) {
-            savePersistedDocPrefsNow(true);
-        }
     }
 
     void onDocumentThemeChanged(int /*themeIndex*/, bool /*transparentHud*/, float /*opacity*/) override {
         enforceSolidOpaqueWhenNotTransparent();
-        if (!mPrefPrefix.empty()) {
-            savePersistedDocPrefsNow(false);
-        }
     }
 
     void onDocumentClosed() override {
         if (!mPrefPrefix.empty()) {
-            savePersistedDocPrefsNow(true);
+            savePersistedDocPrefsNow();
         }
         reportClose();
         SyncBuiltInDocMenuCheckmarks();
@@ -296,6 +229,14 @@ protected:
 
 private:
     void loadPersistedDocPrefs() {
+        // Prefer ImgWindow v2.8.0 single-line state codec (<prefix>State);
+        // fall back once to legacy 6-key INI entries for seamless upgrades.
+        const std::string unifiedState = flywithlua::ChromeDetail::ReadPrefFromIni(mPrefPrefix + "State");
+        if (!unifiedState.empty() && ImportStateString(unifiedState.c_str())) {
+            mLastSavedStateStr = unifiedState;
+            return;
+        }
+
         const std::string themeStr = flywithlua::ChromeDetail::ReadPrefFromIni(mPrefPrefix + "Theme");
         if (!themeStr.empty()) {
             const int th = std::atoi(themeStr.c_str());
@@ -326,19 +267,6 @@ private:
         const std::string cursStr = flywithlua::ChromeDetail::ReadPrefFromIni(mPrefPrefix + "Cursors");
         if (!cursStr.empty()) {
             setImguiCursorHandling(std::atoi(cursStr.c_str()) != 0);
-        }
-        const auto& st = GetViewerState();
-        mSavedZoomPct    = static_cast<int>(std::lround(st.viewport.zoom * 100.0f));
-        mSavedTheme      = st.theme_index;
-        mSavedGlass      = st.transparent_hud ? 1 : 0;
-        mSavedOpacityPct = static_cast<int>(std::lround(st.window_opacity * 100.0f));
-        mSavedCursors    = st.dynamic_cursors_enabled ? 1 : 0;
-        if (IsInsideSim()) {
-            GetWindowGeometry(mSavedL, mSavedT, mSavedR, mSavedB);
-            mLastSeenL = mSavedL;
-            mLastSeenT = mSavedT;
-            mLastSeenR = mSavedR;
-            mLastSeenB = mSavedB;
         }
     }
 
@@ -380,15 +308,7 @@ private:
     CloseCallback mOnCloseCB;
     bool mIsCmdVisible = false;
     std::string mPrefPrefix;
-    int mSavedZoomPct = -1;
-    int mSavedTheme = -1;
-    int mSavedGlass = -1;
-    int mSavedOpacityPct = -1;
-    int mSavedCursors = -1;
-    int mSavedL = 0, mSavedT = 0, mSavedR = 0, mSavedB = 0;
-    int mLastSeenL = 0, mLastSeenT = 0, mLastSeenR = 0, mLastSeenB = 0;
-    double mLastGeomChangeTime = -100.0;
-    bool mGeomSavePending = false;
+    std::string mLastSavedStateStr;
 };
 
 #endif // defined(IMGUI_DOC_VIEWER_H)

@@ -2252,19 +2252,15 @@ protected:
                     const float nameColW      = std::max(130.0f, innerTableW * 0.54f);
                     const bool showDescCol    = (innerTableW - nameColW >= 80.0f);
 
-                    // Experimental tooltip presets for Loaded Scripts rows (hermetically sealed via TooltipConfig):
-                    // - Active scripts & Internals: Cool Ice-Blue "Info Note"
-                    // - Unchecked (pending-skip) & skipped scripts: Dark Slate "IDE Inspector Card"
+                    // Upstream ImGee v1.8.0 InfoCard presets (hermetically sealed via TooltipConfig):
+                    // - Active scripts & Internals: InfoNote (cool ice-slate light card)
+                    // - Unchecked (pending-skip) & skipped scripts: IdeInspector (deep navy-slate dark card)
                     ImGui::TimedTooltip::TooltipConfig infoNoteTipCfg = ImGui::TimedTooltip::GetConfig();
-                    infoNoteTipCfg.bg_color              = ImVec4(0.910f, 0.949f, 0.992f, 1.0f); // #E8F2FD pastel sky paper
-                    infoNoteTipCfg.border_color          = ImVec4(0.420f, 0.608f, 0.824f, 1.0f); // #6B9BD2 steel-blue border
-                    infoNoteTipCfg.text_color            = ImVec4(0.059f, 0.090f, 0.165f, 1.0f); // #0F172A deep ink
+                    infoNoteTipCfg.ApplyPreset(ImGui::InfoCardPreset::InfoNote);
                     infoNoteTipCfg.font_scale_multiplier = 0.92f;
 
                     ImGui::TimedTooltip::TooltipConfig darkCardTipCfg = ImGui::TimedTooltip::GetConfig();
-                    darkCardTipCfg.bg_color              = ImVec4(0.106f, 0.141f, 0.196f, 1.0f); // #1B2432 deep charcoal-navy
-                    darkCardTipCfg.border_color          = ImVec4(0.290f, 0.416f, 0.580f, 1.0f); // #4A6A94 slate-blue border
-                    darkCardTipCfg.text_color            = ImVec4(0.910f, 0.933f, 0.965f, 1.0f); // #E8EEF6 crisp off-white
+                    darkCardTipCfg.ApplyPreset(ImGui::InfoCardPreset::IdeInspector);
                     darkCardTipCfg.font_scale_multiplier = 0.92f;
 
                     ImGui::TimedTooltip::TooltipConfig infoNoteWideTipCfg = infoNoteTipCfg;
@@ -2401,7 +2397,7 @@ protected:
                         return st.str();
                     };
 
-                    // Filleted index-card corner title tab (with compact origin badge) + tight top-right status unit + Markdown body
+                    // Upstream ImGee v1.8.0 InfoCard + filleted folder-tab InfoCardHeader + Markdown body
                     auto renderInspectorCardTooltip = [&](ImGuiID tipId, bool isHov, bool isClicked, bool allowClickToggle,
                                                           const std::string& cardTitle,
                                                           const std::string& shortPath,
@@ -2409,262 +2405,57 @@ protected:
                                                           int visibleWins, int totalWins,
                                                           const std::string& bodyMd,
                                                           const ImGui::TimedTooltip::TooltipConfig* tipCfg,
-                                                          bool isLightCard) {
-                        // Preserve ImGee 017a9ea text-change cooldown bypass for BeginStationaryTooltipProxy:
-                        const std::string hashKey = cardTitle + "|" + shortPath + "|" +
-                                                    std::to_string(static_cast<int>(origin)) + "|" +
-                                                    std::to_string(visibleWins) + "|" + std::to_string(totalWins) + "|" +
-                                                    (isLightCard ? "L|" : "D|") + bodyMd;
-                        const ImGuiID curHash = ImHashStr(hashKey.c_str());
-                        {
-                            auto& ttState = ImGui::TimedTooltip::GetTooltipStateMap()[tipId];
-                            if (isHov || ttState.is_displayed || ttState.hover_cycles > 0) {
-                                if (ttState.last_text_hash != curHash) {
-                                    ttState.last_text_hash = curHash;
-                                    ttState.last_size = ImVec2(0.0f, 0.0f);
-                                }
-                            }
-                        }
+                                                          bool /*isLightCard*/) {
+                        ImGui::TimedTooltip::TooltipConfig localCfg =
+                            tipCfg ? *tipCfg : ImGui::TimedTooltip::GetConfig();
+                        localCfg.header.title = cardTitle;
 
-                        if (allowClickToggle && isClicked) {
-                            ImGui::TimedTooltip::HandleTooltipClick(tipId, true, true, tipCfg);
-                        }
-
-                        if (!ImGui::TimedTooltip::BeginStationaryTooltipProxy(tipId, isHov, tipCfg)) {
-                            return;
-                        }
-
-                        ImDrawList* dl = ImGui::GetWindowDrawList();
-                        const ImVec2 winMin = ImGui::GetWindowPos();
-                        const ImVec2 contentOrigin = ImGui::GetCursorScreenPos();
-                        const float effScale = std::max(0.5f, ImGui::GetFontSize() / 16.0f);
-
-                        ImFont* ttBold   = ImGui::GetFont(ImGui::ImFontRole::Bold);
-                        ImFont* ttItalic = ImGui::GetFont(ImGui::ImFontRole::Italic);
-                        ImFont* ttMono   = ImGui::GetFont(ImGui::ImFontRole::Monospace);
-
-                        // Compact 1-letter folder origin badge(s) inside the filleted tab
-                        // Subfolder Addons show paired [S] / [A] to match the [S] / [A] Subfolder Addons header.
-                        const char* origBadgeLbl = "S";
-                        ImVec4 origBadgeBg(0.145f, 0.388f, 0.922f, 1.0f); // #2563EB Scripts/
-                        const char* origBadge2Lbl = nullptr;
-                        ImVec4 origBadge2Bg(0.427f, 0.157f, 0.851f, 1.0f); // #6D28D9 Subfolder Addon
-                        bool showExtraExternalPath = false;
+                        // Origin folder badge inside the filleted folder tab
                         if (origin == flywithlua::ScriptOrigin::SubfolderAddon) {
-                            origBadgeLbl = "S";
-                            origBadgeBg = ImVec4(0.145f, 0.388f, 0.922f, 1.0f);
-                            origBadge2Lbl = "A";
-                            origBadge2Bg = ImVec4(0.427f, 0.157f, 0.851f, 1.0f);
+                            localCfg.header.badge_text = "S/A";
+                            localCfg.header.badge_bg   = ImVec4(0.427f, 0.157f, 0.851f, 1.0f); // #6D28D9 Subfolder Addon
                         } else if (origin == flywithlua::ScriptOrigin::Internal) {
-                            origBadgeLbl = "I";
-                            origBadgeBg = ImVec4(0.278f, 0.333f, 0.412f, 1.0f); // #475569 Internals/
+                            localCfg.header.badge_text = "I";
+                            localCfg.header.badge_bg   = ImVec4(0.278f, 0.333f, 0.412f, 1.0f); // #475569 Internals/
                         } else if (origin == flywithlua::ScriptOrigin::ManualRun) {
-                            origBadgeLbl = "M";
-                            origBadgeBg = ImVec4(0.059f, 0.463f, 0.431f, 1.0f); // #0F766E Run Manually
-                            if (shortPath.rfind("Scripts (disabled)/", 0) == 0 ||
-                                shortPath.rfind("Scripts (disabled)\\", 0) == 0) {
-                                origBadge2Lbl = "D";
-                                origBadge2Bg = ImVec4(0.706f, 0.325f, 0.035f, 1.0f); // #B45309 Scripts (disabled)/
+                            const bool fromDisabled =
+                                (shortPath.rfind("Scripts (disabled)/", 0) == 0 ||
+                                 shortPath.rfind("Scripts (disabled)\\", 0) == 0);
+                            localCfg.header.badge_text = fromDisabled ? "M/D" : "M";
+                            localCfg.header.badge_bg   = fromDisabled
+                                ? ImVec4(0.706f, 0.325f, 0.035f, 1.0f)  // #B45309 Scripts (disabled)/
+                                : ImVec4(0.059f, 0.463f, 0.431f, 1.0f); // #0F766E Run Manually
+                        } else {
+                            localCfg.header.badge_text = "S";
+                            localCfg.header.badge_bg   = ImVec4(0.145f, 0.388f, 0.922f, 1.0f); // #2563EB Scripts/
+                        }
+                        localCfg.header.badge_fg = ImVec4(1.0f, 1.0f, 1.0f, 1.0f);
+
+                        // Top-right cohesive window status pill + tucked italic caption
+                        if (visibleWins > 0) {
+                            localCfg.header.right_status_badge = "WINDOW OPEN";
+                            localCfg.header.right_status_bg    = ImVec4(0.13f, 0.55f, 0.30f, 1.0f);
+                            localCfg.header.right_status_fg    = ImVec4(0.96f, 0.98f, 1.00f, 1.0f);
+                        } else if (totalWins > 0) {
+                            localCfg.header.right_status_badge   = "WINDOW HIDDEN";
+                            localCfg.header.right_status_bg      = ImVec4(0.333f, 0.357f, 0.400f, 1.0f);
+                            localCfg.header.right_status_fg      = ImVec4(0.96f, 0.98f, 1.00f, 1.0f);
+                            localCfg.header.right_status_subtext = "Hidden by script";
+                        }
+
+                        std::string fullBodyMd;
+                        if (origin == flywithlua::ScriptOrigin::ManualRun && !shortPath.empty()) {
+                            fullBodyMd = "`" + shortPath + "`";
+                            if (!bodyMd.empty()) {
+                                fullBodyMd += "\n\n";
+                                fullBodyMd += bodyMd;
                             }
-                            showExtraExternalPath = !shortPath.empty();
+                        } else {
+                            fullBodyMd = bodyMd;
                         }
 
-                        // Measure body Markdown cleanly using ImGee's adaptive wrap-width & unbreakable-token rules,
-                        // caching (bodyW, wrapWidth) per (tipId, curHash, effScale) to skip redundant dry-runs on Frame 2+.
-                        struct CachedCardMeasure {
-                            ImGuiID hash = 0;
-                            float effScale = 0.0f;
-                            float defaultWrapW = 0.0f;
-                            float maxWrapW = 0.0f;
-                            float bodyW = 0.0f;
-                            float wrapW = 0.0f;
-                        };
-                        static std::unordered_map<ImGuiID, CachedCardMeasure> s_CardMeasureCache;
-                        ImGui::MarkdownConfig mdCfg;
-                        if (const ImGui::MarkdownConfig* base = ImGui::GetDefaultMarkdownConfig()) {
-                            mdCfg = *base;
-                        }
-                        mdCfg.showCodeCopyButton = false;
-                        float bodyW = 0.0f;
-                        if (!bodyMd.empty()) {
-                            auto& cm = s_CardMeasureCache[tipId];
-                            const bool cacheValid =
-                                (cm.hash == curHash &&
-                                 std::fabs(cm.effScale - effScale) < 0.001f &&
-                                 std::fabs(cm.defaultWrapW - tipCfg->default_wrap_width) < 0.5f &&
-                                 std::fabs(cm.maxWrapW - tipCfg->max_wrap_width) < 0.5f &&
-                                 cm.bodyW > 0.0f);
-                            if (cacheValid) {
-                                bodyW = cm.bodyW;
-                                mdCfg.wrapWidth = cm.wrapW;
-                            } else {
-                                float targetW = tipCfg->default_wrap_width * effScale;
-                                const float maxW = tipCfg->max_wrap_width * effScale;
-                                ImGui::MarkdownConfig resolvedMd = mdCfg;
-                                ImGui::ResolveMarkdownConfigFonts(resolvedMd);
-                                const float maxTokW = ImGui::TimedTooltip::Detail::MeasureMaxUnbreakableMarkdownTokenWidth(
-                                    bodyMd.c_str(), ImGui::GetFont(), resolvedMd, effScale);
-                                if (maxTokW > targetW) {
-                                    targetW = std::min(std::ceil(maxTokW) + 6.0f * effScale, maxW);
-                                }
-                                ImGui::MarkdownConfig measureMd = mdCfg;
-                                measureMd.wrapWidth = -1.0f;
-                                ImVec2 rawBodySz = ImGui::MD::CalcMarkdownSize(tipId, 1, bodyMd, 0.0f, effScale, &measureMd);
-                                const float orphanLimit = std::min(targetW * 1.12f, maxW);
-                                if (rawBodySz.x <= orphanLimit) {
-                                    bodyW = std::ceil(rawBodySz.x) + 4.0f * effScale;
-                                    mdCfg.wrapWidth = std::min(std::max(targetW, bodyW), maxW);
-                                } else {
-                                    mdCfg.wrapWidth = targetW;
-                                    ImVec2 wrappedSz = ImGui::MD::CalcMarkdownSize(tipId, 2, bodyMd, targetW, effScale, &mdCfg);
-                                    bodyW = std::max(targetW, std::ceil(wrappedSz.x)) + 4.0f * effScale;
-                                }
-                                cm.hash = curHash;
-                                cm.effScale = effScale;
-                                cm.defaultWrapW = tipCfg->default_wrap_width;
-                                cm.maxWrapW = tipCfg->max_wrap_width;
-                                cm.bodyW = bodyW;
-                                cm.wrapW = mdCfg.wrapWidth;
-                            }
-                        }
-
-                        // Measure origin badge(s) + bold title inside filleted corner tab, plus optional top-right status unit
-                        float origBadgeW = 0.0f;
-                        float origBadge1W = 0.0f;
-                        float origSlashW = 0.0f;
-                        ImVec2 titleSz(0.0f, 0.0f);
-                        if (ttBold) ImGui::ImGeeCompat::PushFont(ttBold);
-                        origBadge1W = ImGui::Detail::CalcCapsuleWidth(origBadgeLbl, false);
-                        origBadgeW = origBadge1W;
-                        if (origBadge2Lbl != nullptr) {
-                            origSlashW = ImGui::CalcTextSize(" / ").x;
-                            origBadgeW += origSlashW + ImGui::Detail::CalcCapsuleWidth(origBadge2Lbl, false);
-                        }
-                        titleSz = ImGui::CalcTextSize(cardTitle.c_str());
-                        if (ttBold) ImGui::PopFont();
-
-                        ImVec2 pathSz(0.0f, 0.0f);
-                        if (showExtraExternalPath) {
-                            if (ttMono) ImGui::ImGeeCompat::PushFont(ttMono);
-                            pathSz = ImGui::CalcTextSize(shortPath.c_str());
-                            if (ttMono) ImGui::PopFont();
-                        }
-
-                        const bool hasStatus = (visibleWins > 0 || totalWins > 0);
-                        const bool isOpenWin = (visibleWins > 0);
-                        const bool hasHiddenCaption = (hasStatus && !isOpenWin);
-                        const char* pillLabel = isOpenWin ? "WINDOW OPEN" : "WINDOW HIDDEN";
-                        const char* hiddenCaption = "Hidden by script";
-                        float pillW = 0.0f;
-                        if (hasStatus) {
-                            if (ttBold) ImGui::ImGeeCompat::PushFont(ttBold);
-                            pillW = ImGui::Detail::CalcCapsuleWidth(pillLabel, true);
-                            if (ttBold) ImGui::PopFont();
-                        }
-                        ImVec2 capSz(0.0f, 0.0f);
-                        if (hasHiddenCaption) {
-                            if (ttItalic) ImGui::PushFont(ttItalic, 12.0f);
-                            capSz = ImGui::CalcTextSize(hiddenCaption);
-                            if (ttItalic) ImGui::PopFont();
-                        }
-
-                        const float badgeGap = 6.0f * effScale;
-                        const float tabPadR  = 12.0f * effScale;
-                        const float tabPadB  = 5.0f * effScale;
-                        const float tabRightX = contentOrigin.x + origBadgeW + badgeGap + titleSz.x + tabPadR;
-                        const float tabBotY   = contentOrigin.y + titleSz.y + tabPadB;
-                        const float titleTabInnerW = tabRightX - contentOrigin.x;
-
-                        const float headerGap = 16.0f * effScale;
-                        const float statusBlockW = std::max(pillW, capSz.x);
-                        const float row1MinW = hasStatus ? (titleTabInnerW + headerGap + statusBlockW) : titleTabInnerW;
-                        const float cardInnerW = std::max(bodyW, std::max(row1MinW, pathSz.x));
-                        const float rightEdgeX = contentOrigin.x + cardInnerW;
-
-                        // Draw filleted index-card corner title tab flush to top & left outer borders
-                        const float winR = ImGui::GetStyle().WindowRounding;
-                        float filletR = (winR > 1.0f) ? winR : (6.0f * effScale);
-                        filletR = std::min(filletR, std::min((tabRightX - winMin.x) * 0.45f, (tabBotY - winMin.y) * 0.45f));
-                        const ImVec4& bg = tipCfg->bg_color;
-                        const ImVec4& bd = tipCfg->border_color;
-                        const float tintT = isLightCard ? 0.17f : 0.24f;
-                        const ImVec4 tabFill(
-                            bg.x + (bd.x - bg.x) * tintT,
-                            bg.y + (bd.y - bg.y) * tintT,
-                            bg.z + (bd.z - bg.z) * tintT,
-                            1.0f);
-                        dl->AddRectFilled(
-                            ImVec2(winMin.x + 0.5f, winMin.y + 0.5f),
-                            ImVec2(tabRightX, tabBotY),
-                            ImGui::GetColorU32(tabFill),
-                            filletR,
-                            ImDrawFlags_RoundCornersTopLeft | ImDrawFlags_RoundCornersBottomRight);
-                        dl->PathClear();
-                        dl->PathLineTo(ImVec2(winMin.x + 0.5f, tabBotY));
-                        dl->PathArcTo(ImVec2(tabRightX - filletR, tabBotY - filletR), filletR, 3.14159265f * 0.5f, 0.0f, 12);
-                        dl->PathLineTo(ImVec2(tabRightX, winMin.y + 0.5f));
-                        dl->PathStroke(ImGui::GetColorU32(bd), ImDrawFlags_None, 1.6f * effScale);
-
-                        // Top-left inside carved index-card tab: [Origin Badge(s)] + bold script name
-                        const ImVec4 badgeFg(1.0f, 1.0f, 1.0f, 1.0f);
-                        ImGui::SetCursorScreenPos(ImVec2(contentOrigin.x, contentOrigin.y - 0.5f * effScale));
-                        if (ttBold) ImGui::ImGeeCompat::PushFont(ttBold);
-                        ImGui::Badge(origBadgeLbl, origBadgeBg, &badgeFg);
-                        if (origBadge2Lbl != nullptr) {
-                            const float slashX = contentOrigin.x + origBadge1W;
-                            ImGui::SetCursorScreenPos(ImVec2(slashX, contentOrigin.y));
-                            ImGui::TextDisabled(" / ");
-                            ImGui::SetCursorScreenPos(ImVec2(slashX + origSlashW, contentOrigin.y - 0.5f * effScale));
-                            ImGui::Badge(origBadge2Lbl, origBadge2Bg, &badgeFg);
-                        }
-                        ImGui::SetCursorScreenPos(ImVec2(contentOrigin.x + origBadgeW + badgeGap, contentOrigin.y));
-                        ImGui::TextUnformatted(cardTitle.c_str());
-                        if (ttBold) ImGui::PopFont();
-
-                        // Top-right cohesive status unit: bold pill + tightly tucked tiny italic caption
-                        float statusBotY = contentOrigin.y;
-                        if (hasStatus) {
-                            const ImVec4 pillBg = isOpenWin ? ImVec4(0.13f, 0.55f, 0.30f, 1.0f)
-                                                            : ImVec4(0.333f, 0.357f, 0.400f, 1.0f);
-                            const ImVec4 pillFg(0.96f, 0.98f, 1.00f, 1.0f);
-                            ImGui::SetCursorScreenPos(ImVec2(rightEdgeX - pillW, contentOrigin.y - 1.5f * effScale));
-                            if (ttBold) ImGui::ImGeeCompat::PushFont(ttBold);
-                            ImGui::Pill(pillLabel, pillBg, &pillFg);
-                            if (ttBold) ImGui::PopFont();
-                            statusBotY = ImGui::GetItemRectMax().y;
-                            if (hasHiddenCaption) {
-                                if (ttItalic) ImGui::PushFont(ttItalic, 12.0f);
-                                ImGui::SetCursorScreenPos(ImVec2(rightEdgeX - capSz.x, statusBotY + 1.5f * effScale));
-                                ImGui::TextDisabled("%s", hiddenCaption);
-                                statusBotY = ImGui::GetItemRectMax().y;
-                                if (ttItalic) ImGui::PopFont();
-                            }
-                        }
-
-                        // Generous vertical breathing room below the tab's filleted bottom border (and status unit)
-                        float nextY = std::max(tabBotY + 8.5f * effScale, statusBotY + 6.0f * effScale);
-
-                        // Only show explicit path line for manual scripts outside Scripts/ & Internals/
-                        if (showExtraExternalPath) {
-                            ImGui::SetCursorScreenPos(ImVec2(contentOrigin.x, nextY));
-                            if (ttMono) ImGui::ImGeeCompat::PushFont(ttMono);
-                            ImGui::TextUnformatted(shortPath.c_str());
-                            if (ttMono) ImGui::PopFont();
-                            nextY = ImGui::GetItemRectMax().y + 5.0f * effScale;
-                        }
-
-                        // Ensure card width covers full header span even when body is shorter
-                        ImGui::SetCursorScreenPos(ImVec2(contentOrigin.x, nextY));
-                        ImGui::Dummy(ImVec2(cardInnerW, 0.0f));
-
-                        // Body Markdown (teal Macro pill + 2-column GFM command table + tighter footer)
-                        if (!bodyMd.empty()) {
-                            ImGui::SetCursorScreenPos(ImVec2(contentOrigin.x, nextY));
-                            mdCfg.wrapWidth = cardInnerW;
-                            ImGui::MarkdownExt(bodyMd.c_str(), bodyMd.size(), &mdCfg, false);
-                        }
-
-                        ImGui::TimedTooltip::EndStationaryTooltip(tipId);
+                        ImGui::TimedTooltip::TextMDProxy(
+                            tipId, isHov, &localCfg, isClicked, allowClickToggle, "%s", fullBodyMd.c_str());
                     };
 
                     // Collapsible section ("zippie") header in crisp 15px boldFont using ImGee::DrawPulldownArrow

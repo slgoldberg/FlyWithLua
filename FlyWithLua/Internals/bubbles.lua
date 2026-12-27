@@ -15,9 +15,9 @@
 
 local function _try_overlay_bubble(x, y, tier, title, ...)
 	if type(_fwl_overlay_bubble) == "function" then
-		local top_y, right_x = _fwl_overlay_bubble(x or 20, y or 0, tier, title or "FlyWithLua", ...)
+		local top_y, right_x, clicked = _fwl_overlay_bubble(x or 20, y or 0, tier, title or "FlyWithLua", ...)
 		if top_y ~= nil then
-			return top_y, right_x
+			return top_y, right_x, clicked
 		end
 	end
 	return nil
@@ -35,9 +35,9 @@ local function _collect_legacy_lines(...)
 end
 
 function bubble(x, y, title, ...)
-	local top_y, right_x = _try_overlay_bubble(x, y, 0, title, ...)
+	local top_y, right_x, clicked = _try_overlay_bubble(x, y, 0, title, ...)
 	if top_y ~= nil then
-		return top_y, right_x
+		return top_y, right_x, clicked
 	end
 
 	x = x or 20
@@ -103,9 +103,9 @@ function bubble(x, y, title, ...)
 end
 
 function big_bubble(x, y, title, ...)
-	local top_y, right_x = _try_overlay_bubble(x, y, 1, title, ...)
+	local top_y, right_x, clicked = _try_overlay_bubble(x, y, 1, title, ...)
 	if top_y ~= nil then
-		return top_y, right_x
+		return top_y, right_x, clicked
 	end
 
 	x = x or 20
@@ -172,9 +172,9 @@ function big_bubble(x, y, title, ...)
 end
 
 function huge_bubble(x, y, title, ...)
-	local top_y, right_x = _try_overlay_bubble(x, y, 2, title, ...)
+	local top_y, right_x, clicked = _try_overlay_bubble(x, y, 2, title, ...)
 	if top_y ~= nil then
-		return top_y, right_x
+		return top_y, right_x, clicked
 	end
 
 	x = x or 20

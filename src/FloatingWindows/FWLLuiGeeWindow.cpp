@@ -413,20 +413,12 @@ FWLLuiGeeWindow::FWLLuiGeeWindow(const LuiGeeWindowConfig& cfg)
     mChromeState.viewport.max_zoom = cfg.maxZoom;
     mChromeState.SetZoom(ClampZoomValue(cfg.initialZoom, cfg.minZoom, cfg.maxZoom));
 
-    // Resizing limits: keep resizable widgets wide enough (>= 272 boxels when baseline permits)
-    // so the left-shifted [Gear] configurator popover (including [Fit]) stays unclipped,
-    // while still allowing full minZoom..maxZoom scaling on fixed-aspect (resizable=false) widgets.
+    // Initial resizing limits (refined on Frame 1 via ImGui::CalcChromeConfiguratorMinSize
+    // once the ImGui font/style metrics are live).
     const float minFactor = (std::min)(0.70f, mConfig.minZoom);
-    const int defaultMinW = (cfg.chromeStyle == LuiGeeChromeStyle::Widget) ? (cfg.resizable ? 272 : 200) : 340;
+    const int defaultMinW = (cfg.chromeStyle == LuiGeeChromeStyle::Widget) ? 200 : 340;
     const int defaultMinH = (cfg.chromeStyle == LuiGeeChromeStyle::Widget) ? 100 : 200;
-    int minW = 0;
-    if (cfg.minWidth > 0) {
-        minW = cfg.minWidth;
-    } else if (cfg.chromeStyle == LuiGeeChromeStyle::Widget && cfg.resizable) {
-        minW = (std::min)(defaultMinW, (std::max)(220, cfg.width));
-    } else {
-        minW = (std::min)(defaultMinW, static_cast<int>(cfg.width * minFactor));
-    }
+    int minW = (cfg.minWidth > 0) ? cfg.minWidth : (std::min)(defaultMinW, static_cast<int>(cfg.width * minFactor));
     int minH = (cfg.minHeight > 0) ? cfg.minHeight : (std::min)(defaultMinH, static_cast<int>(cfg.height * minFactor));
     minW = (std::max)(140, minW);
     minH = (std::max)(80, minH);
@@ -739,12 +731,7 @@ ImGuiWindowFlags_ FWLLuiGeeWindow::beforeBegin() {
         applyGlassAlphaToCurrentContext(host);
     }
 
-    ImGuiStyle& st = ImGui::GetStyle();
-    if (GetWindowDecoration() == xplm_WindowDecorationSelfDecoratedResizable) {
-        st.WindowPadding = IsInsideSim() ? ImVec2(17.0f, 10.0f) : ImVec2(8.0f, 8.0f);
-    } else {
-        st.WindowPadding = ImVec2(8.0f, 8.0f);
-    }
+    ImgWindowChrome::ApplySelfResizeSafePadding(*this, ImVec2(8.0f, 8.0f));
 
     return static_cast<ImGuiWindowFlags_>(ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
 }
@@ -845,6 +832,22 @@ void FWLLuiGeeWindow::buildInterface() {
 
     // 3. Apply Layer-3 ImgWindow actions (drag area, two-baseline ScaleWindowGeometry, [Fit]/Undo, VR-safe DeferPositioningMode, Theme)
     ImgWindowChrome::ApplyActions(*this, mChromeConfig, host, mChromeState, actAdjusted, true, false);
+
+    // Refine resizable Widget minimum width from live ImGee [Gear] Configurator metrics (no hardcoded 272px floor)
+    if (!mMinLimitsSynced) {
+        mMinLimitsSynced = true;
+        if (mConfig.chromeStyle == LuiGeeChromeStyle::Widget && mConfig.resizable && mConfig.minWidth <= 0) {
+            const ImVec2 cfgMinSz = ImGui::CalcChromeConfiguratorMinSize(mChromeConfig, nullptr, &host);
+            const float padX = ImGui::GetStyle().WindowPadding.x * 2.0f;
+            const int targetMinW = static_cast<int>(std::ceil(cfgMinSz.x + padX));
+            const int minW = (std::max)(140, (std::min)(targetMinW, (std::max)(220, mConfig.width)));
+            const float minFactor = (std::min)(0.70f, mConfig.minZoom);
+            const int minH = (mConfig.minHeight > 0)
+                ? (std::max)(80, mConfig.minHeight)
+                : (std::max)(80, (std::min)(100, static_cast<int>(mConfig.height * minFactor)));
+            SetWindowResizingLimits(minW, minH, 10000, 10000);
+        }
+    }
 
     if (act.theme_changed) {
         const ImGuiStyle& st = ImGui::GetStyle();

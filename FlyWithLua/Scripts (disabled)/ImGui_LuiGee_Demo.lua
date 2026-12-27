@@ -27,6 +27,28 @@ local content_zoom    = 1.0
 local ui_state = {
     show_about_popup = false,
     first_run_about  = true,
+    -- v1.8.0 Showcase state
+    infobox_md_open      = false,
+    infobox_custom_open  = false,
+    infobox_preset_idx   = 0, -- 0=Auto, 1=InfoNote, 2=IdeInspector, 3=StickyNote
+    toast_clicks         = 0,
+    toast_last_id        = 0,
+    toast_preview_on     = false,
+    confirm_last_result  = "(none yet)",
+    confirm_dont_ask     = false,
+    dirty_draft_val      = false,
+    dirty_committed      = false,
+    dirty_reopen_popover = false,
+    dirty_popover_open   = false,
+    dirty_status         = "Clean",
+    show_clickable_bubble = false,
+    bubble_clicks        = 0,
+    search_query         = "",
+    ticker_mode_idx      = 0, -- 0=ChipShift, 1=SmoothSweep, 2=CaptionRoll, 3=VerticalStack
+    ticker_atc_idx       = 0,
+    ticker_cats_init     = false,
+    radio_demo_idx       = 0,
+    radio_scale_val      = 0.85,
 }
 
 -- Register Semantic Style Tags & Macro Aliases
@@ -347,7 +369,7 @@ function luigee_demo_on_build(wnd, x, y)
         -- ====================================================================
         -- TAB 1: Markdown Extension (Pinned TabBar with Scrolling Child Region)
         -- ====================================================================
-        if imgui.BeginTabItem("Rich Markdown") then
+        if (imgui.BeginTabItemLink or imgui.BeginTabItem)("Rich Markdown") then
             if imgui.BeginChild and imgui.BeginChild("##tab1_content_scroll", 0, 0, false) then
                 if imgui.SetWindowFontScale then
                     imgui.SetWindowFontScale(content_zoom)
@@ -743,7 +765,7 @@ if qnh < 29.92 then set_altimeter_std() end
         -- ====================================================================
         -- TAB 2: TimedTooltips
         -- ====================================================================
-        if imgui.BeginTabItem("Timed Tooltips") then
+        if (imgui.BeginTabItemLink or imgui.BeginTabItem)("Timed Tooltips") then
             imgui.Spacing()
             imgui.MD.TextWrapped("### Why TimedTooltip is Superior to Basic ImGui Tooltips:")
             imgui.MD.TextWrapped("1. **Stationary Anchor:** Does not jitter, jump, or bounce as the mouse moves over the widget.\n" ..
@@ -798,7 +820,7 @@ if qnh < 29.92 then set_altimeter_std() end
         -- Sized to fit comfortably at default 860x620 with NO scrollbar so all
         -- mouse-wheel controls work immediately without triggering scroll-defeat.
         -- ====================================================================
-        if imgui.BeginTabItem("Tactile Controls") then
+        if (imgui.BeginTabItemLink or imgui.BeginTabItem)("Tactile Controls") then
             local tab3_vis = true
             if imgui.BeginChild then
                 tab3_vis = imgui.BeginChild("##tab3_content_scroll", 0, 0, false)
@@ -908,7 +930,7 @@ if qnh < 29.92 then set_altimeter_std() end
         -- Dedicated non-scrolling tab at default 860x620 so mouse-wheel rotary
         -- tuning works immediately without parent scrollbar auto-defeat.
         -- ====================================================================
-        if imgui.BeginTabItem("Knobs & Dials") then
+        if (imgui.BeginTabItemLink or imgui.BeginTabItem)("Knobs & Dials") then
             local tab_knobs_vis = true
             if imgui.BeginChild then
                 tab_knobs_vis = imgui.BeginChild("##tab_knobs_content_scroll", 0, 0, false)
@@ -1011,7 +1033,7 @@ if qnh < 29.92 then set_altimeter_std() end
         -- ====================================================================
         -- TAB 5: Badges, Spinners & Links
         -- ====================================================================
-        if imgui.BeginTabItem("Badges & Links") then
+        if (imgui.BeginTabItemLink or imgui.BeginTabItem)("Badges & Links") then
             imgui.Spacing()
             imgui.MD.TextWrapped("### Standalone First-Class Widgets (No Markdown Parsing)")
             imgui.MD.TextWrapped("Call directly in pure ImGui panels without Markdown string wrapping:")
@@ -1132,7 +1154,7 @@ if qnh < 29.92 then set_altimeter_std() end
         -- ====================================================================
         -- TAB 5: Universal C++ & Lua Alias Matrix
         -- ====================================================================
-        if imgui.BeginTabItem("C++ / Lua Aliases") then
+        if (imgui.BeginTabItemLink or imgui.BeginTabItem)("C++ / Lua Aliases") then
             imgui.Spacing()
             imgui.MD.TextWrapped("### Universal Syntax & PascalCase Parity")
             imgui.MD.TextWrapped("FlyWithLua mirrors the C++ Dear ImGui naming conventions and provides complete alias parity so script authors can write whatever feels most natural:")
@@ -1208,7 +1230,7 @@ if qnh < 29.92 then set_altimeter_std() end
         -- ====================================================================
         -- TAB 6: Phase 3 Widgets (SelectPulldown, Anchored Popups & StyledText)
         -- ====================================================================
-        if imgui.BeginTabItem("Phase 3 Widgets") then
+        if (imgui.BeginTabItemLink or imgui.BeginTabItem)("Phase 3 Widgets") then
             if imgui.BeginChild and imgui.BeginChild("##tab6_content_scroll", 0, 0, false) then
                 if imgui.SetWindowFontScale then
                     imgui.SetWindowFontScale(content_zoom)
@@ -1544,6 +1566,453 @@ Execute immediately on reaching DA without visual contact, or if lateral deviati
             imgui.EndTabItem()
         end
 
+        -- ====================================================================
+        -- TAB 8: v1.8 New! (InfoBox, ConfirmDialog, Toasts, Clickable Bubbles,
+        --        Wheel Queries, Chrome MinSize & Unified Icon Resolution)
+        -- ====================================================================
+        if (imgui.BeginTabItemLink or imgui.BeginTabItem)("v1.8 New!") then
+            if imgui.BeginChild and imgui.BeginChild("V18NewScroll", 0, 0, 0) then
+                if imgui.SetWindowFontScale then imgui.SetWindowFontScale(content_zoom) end
+
+                imgui.MD.TextWrapped(
+                    "### ImGee v1.8.0 & ImgWindow v2.8.0 Showcase\n" ..
+                    "Interactive Lua bindings for **InfoBox** cards, **Cockpit Toasts**, **ConfirmDialog** modals, " ..
+                    "**clickable HUD bubbles**, **Ephemeral Ticker / ATC Closed Captions**, **SearchFilterBar**, " ..
+                    "**proportional RadioButtonLink**, and **unified texture-or-vector icons**."
+                )
+                imgui.Separator()
+                imgui.Spacing()
+
+                -- ------------------------------------------------------------
+                -- 1. Interactive InfoBox & 3-Preset InfoCardHeader
+                -- ------------------------------------------------------------
+                imgui.MD.Text("**1. Interactive InfoBox & Folder-Tab InfoCardHeader**")
+                local preset_names = { "Auto (Theme)", "InfoNote (Light)", "IdeInspector (Dark)", "StickyNote (Yellow)" }
+                local preset_keys  = { nil, "info_note", "ide_inspector", "sticky_note" }
+                if imgui.MouseWheelCombo then
+                    local chg, new_idx = imgui.MouseWheelCombo("Card Preset##v18_preset", ui_state.infobox_preset_idx, preset_names, true)
+                    if chg then ui_state.infobox_preset_idx = new_idx end
+                end
+
+                local active_preset = preset_keys[ui_state.infobox_preset_idx + 1]
+                if imgui.ButtonLink("Toggle Custom InfoBox##v18_ib_custom") then
+                    ui_state.infobox_custom_open = not ui_state.infobox_custom_open
+                end
+                if imgui.BeginInfoBox and ui_state.infobox_custom_open then
+                    local ib_opts = {
+                        preset         = active_preset,
+                        title          = "Interactive InfoBox",
+                        badge          = "LUA",
+                        icon           = "avionics_beacon",
+                        status         = "LIVE CARD",
+                        status_subtext = "Click buttons or [X]",
+                        wrap_width     = 360,
+                    }
+                    local shown
+                    shown, ui_state.infobox_custom_open = imgui.BeginInfoBox("##v18_custom_ib", ui_state.infobox_custom_open, ib_opts)
+                    if shown then
+                        imgui.MD.TextWrapped(
+                            "Unlike hover-timed tooltips, an **InfoBox** stays open for buttons, checkboxes, and links.\n\n" ..
+                            "Dismiss with top-right `[X]`, `Esc`, or clicking outside."
+                        )
+                        imgui.Spacing()
+                        if imgui.ButtonLink("Fire Toast From InfoBox##v18_ib_toast") and luigee_toast then
+                            ui_state.toast_last_id = luigee_toast("From InfoBox", "Triggered directly from an interactive **InfoBox** button!", {
+                                severity = "success",
+                                duration = 4.0,
+                            })
+                        end
+                        ui_state.infobox_custom_open = imgui.EndInfoBox()
+                    end
+                end
+
+                imgui.SameLine()
+                if imgui.ButtonLink("? Borderless Table InfoBox##v18_ib_md") then
+                    ui_state.infobox_md_open = not ui_state.infobox_md_open
+                end
+                if imgui.ShowInfoBoxMD then
+                    local md_ib_text =
+                        "### Quick Legend\n" ..
+                        "<!-- table: borderless noheader -->\n" ..
+                        "| Key | Meaning |\n" ..
+                        "| :--- | :--- |\n" ..
+                        "| <pill green>ON</pill> | Active & persisted across restarts |\n" ..
+                        "| <pill #64748b>OFF</pill> | Disabled (click to re-enable) |\n" ..
+                        "| <icon avionics_beacon /> | Unified named-texture icon |"
+                    local _shown
+                    _shown, ui_state.infobox_md_open = imgui.ShowInfoBoxMD("##v18_md_ib", ui_state.infobox_md_open, md_ib_text, {
+                        preset     = active_preset,
+                        title      = "ShowInfoBoxMD",
+                        badge      = "MD",
+                        wrap_width = 380,
+                    })
+                end
+
+                imgui.Spacing()
+                imgui.Separator()
+                imgui.Spacing()
+
+                -- ------------------------------------------------------------
+                -- 2. Cockpit Toasts ("Growl" Alerts via ImgToastWindow)
+                -- ------------------------------------------------------------
+                local active_toasts = (imgui.Toast and imgui.Toast.ActiveCount and imgui.Toast.ActiveCount()) or 0
+                imgui.MD.Text("**2. Cockpit Toasts (`luigee_toast` / `Toast`)** -- Active: <badge info>%d</badge> | Body clicks: <badge success>%d</badge>",
+                    active_toasts, ui_state.toast_clicks)
+
+                local function fire_demo_toast(sev, title, body, prio)
+                    if not luigee_toast then return end
+                    ui_state.toast_last_id = luigee_toast(title, body, {
+                        severity    = sev,
+                        priority    = prio,
+                        duration    = 5.0,
+                        action_hint = "Click body to increment counter  |  <icon close /> Dismiss",
+                        on_click    = function()
+                            ui_state.toast_clicks = ui_state.toast_clicks + 1
+                            logMsg("LuiGee Demo: Toast body clicked! Total clicks = " .. tostring(ui_state.toast_clicks))
+                        end,
+                    })
+                end
+
+                if imgui.ButtonLink("Info Toast##v18_t_info") then
+                    fire_demo_toast("info", "Altimeter Reminder", "Passing transition altitude -- set **29.92 inHg** (`STD`).", 10)
+                end
+                imgui.SameLine()
+                if imgui.ButtonLink("Success Toast##v18_t_ok") then
+                    fire_demo_toast("success", "Flight Plan Loaded", "Route **KSFO -> KLAX** verified with `0` discontinuities.", 20)
+                end
+                imgui.SameLine()
+                if imgui.ButtonLink("Warning Toast##v18_t_warn") then
+                    fire_demo_toast("warning", "Fuel Imbalance", "Left/Right main tank delta exceeds **300 lbs**.", 50)
+                end
+                imgui.SameLine()
+                if imgui.ButtonLink("Error Toast##v18_t_err") then
+                    fire_demo_toast("error", "Hydraulic Pressure Low", "System **A** pressure dropped below `1,500 PSI`.", 90)
+                end
+
+                if imgui.Toast then
+                    local prev_on = imgui.Toast.IsPlacementPreview()
+                    local t_chg, new_prev = imgui.ToggleButton("Placement Preview##v18_t_prev", prev_on)
+                    if t_chg then
+                        imgui.Toast.SetPlacementPreview(new_prev, "LuiGee Alert Position", "Drag this preview card anywhere on screen, then toggle off.")
+                    end
+                    imgui.SameLine()
+                    if imgui.ButtonLink("Reset Position##v18_t_rst") then
+                        imgui.Toast.ResetPosition()
+                    end
+                    imgui.SameLine()
+                    if imgui.ButtonLink("Dismiss All##v18_t_clr") then
+                        imgui.Toast.DismissAll()
+                    end
+                end
+
+                imgui.Spacing()
+                imgui.Separator()
+                imgui.Spacing()
+
+                -- ------------------------------------------------------------
+                -- 3. ConfirmDialog Modal & TrackDirtyPopoverClose Guard
+                -- ------------------------------------------------------------
+                imgui.MD.Text("**3. `ConfirmDialog` Modal & `TrackDirtyPopoverClose` Guard**")
+                if imgui.ButtonLink("Open ConfirmDialog##v18_cd_open") and imgui.OpenConfirmDialog then
+                    imgui.OpenConfirmDialog("v18_demo_confirm")
+                end
+                imgui.SameLine()
+                imgui.MD.Text("Last choice: **%s** (Don't ask again: `%s`)", ui_state.confirm_last_result, tostring(ui_state.confirm_dont_ask))
+
+                if imgui.DrawConfirmDialog then
+                    local choice, dont_ask, _is_open, choice_lbl = imgui.DrawConfirmDialog("v18_demo_confirm", {
+                        title                = "Confirm Reset",
+                        heading              = "Reset cockpit profile to factory defaults?",
+                        body                 = "This will revert all **custom slider offsets** and **theme overrides** for this aircraft.",
+                        tone                 = "warning",
+                        dont_ask_again_label = "Don't ask me again for this session",
+                        dont_ask_again       = ui_state.confirm_dont_ask,
+                        buttons              = {
+                            { label = "Reset Now", role = "danger",  icon = "undo",  row = 0, tooltip = "Restores all defaults immediately." },
+                            { label = "Cancel",    role = "cancel",  icon = "close", row = 0, is_cancel = true },
+                        },
+                    })
+                    ui_state.confirm_dont_ask = dont_ask
+                    if choice ~= nil then
+                        ui_state.confirm_last_result = choice_lbl or (choice == 0 and "Escape" or tostring(choice))
+                    end
+                end
+
+                -- Dirty-Popover Close Guard demo:
+                if imgui.ButtonLink("Edit Draft Popover (Dirty Guard)##v18_dirty_btn") or ui_state.dirty_reopen_popover then
+                    ui_state.dirty_reopen_popover = false
+                    if imgui.OpenPopupAtItem then
+                        imgui.OpenPopupAtItem("##v18_dirty_popover")
+                    elseif imgui.OpenPopup then
+                        imgui.OpenPopup("##v18_dirty_popover")
+                    end
+                end
+                imgui.SameLine()
+                imgui.MD.Text("Draft status: <badge %s>%s</badge>",
+                    ui_state.dirty_draft_val and "warning" or "success", ui_state.dirty_status)
+
+                ui_state.dirty_committed = false
+                ui_state.dirty_popover_open = false
+                if imgui.BeginAnchoredPopup and imgui.BeginAnchoredPopup("##v18_dirty_popover") then
+                    ui_state.dirty_popover_open = true
+                    imgui.MD.Text("**Draft Settings Popover**")
+                    local d_chg, d_val = imgui.ToggleButton("Modify draft (marks dirty)##v18_dirty_tog", ui_state.dirty_draft_val)
+                    if d_chg then
+                        ui_state.dirty_draft_val = d_val
+                        ui_state.dirty_status = d_val and "Unsaved edits" or "Clean"
+                    end
+                    imgui.MD.TextWrapped("*Try clicking outside or pressing `Esc` while dirty -- `TrackDirtyPopoverClose` intercepts it!*")
+                    if imgui.ButtonLink("Apply & Close##v18_dirty_apply") then
+                        ui_state.dirty_committed = true
+                        ui_state.dirty_draft_val = false
+                        ui_state.dirty_status    = "Applied"
+                        imgui.CloseCurrentPopup()
+                    end
+                    imgui.EndPopup()
+                end
+                if imgui.TrackDirtyPopoverClose then
+                    imgui.TrackDirtyPopoverClose("v18_dirty_guard", ui_state.dirty_popover_open, ui_state.dirty_draft_val, ui_state.dirty_committed)
+                end
+                if imgui.DrawConfirmDialog then
+                    local g_choice = imgui.DrawConfirmDialog("v18_dirty_guard", {
+                        title   = "Unsaved Draft Changes",
+                        heading = "You closed the popover with unsaved changes.",
+                        body    = "Choose **Apply** to commit, **Discard** to drop them, or **Keep Editing** to reopen the popover.",
+                        tone    = "question",
+                        buttons = {
+                            { label = "Apply",        role = "primary",   row = 0 },
+                            { label = "Discard",      role = "danger",    row = 0 },
+                            { label = "Keep Editing", role = "secondary", row = 0, is_cancel = true },
+                        },
+                    })
+                    if g_choice == 1 then
+                        ui_state.dirty_draft_val = false
+                        ui_state.dirty_status    = "Applied via guard"
+                    elseif g_choice == 2 then
+                        ui_state.dirty_draft_val = false
+                        ui_state.dirty_status    = "Discarded"
+                    elseif g_choice == 3 or g_choice == 0 then
+                        ui_state.dirty_reopen_popover = true
+                    end
+                end
+
+                imgui.Spacing()
+                imgui.Separator()
+                imgui.Spacing()
+
+                -- ------------------------------------------------------------
+                -- 4. Clickable ImgOverlayWindow HUD Bubble
+                -- ------------------------------------------------------------
+                imgui.MD.Text("**4. Clickable `ImgOverlayWindow` HUD Bubble** -- Clicks: <badge info>%d</badge>", ui_state.bubble_clicks)
+                local b_chg, b_on = imgui.ToggleButton("Show Clickable HUD Bubble on 2D Screen##v18_bub_tog", ui_state.show_clickable_bubble)
+                if b_chg then ui_state.show_clickable_bubble = b_on end
+                if imgui.TimedTooltip and imgui.TimedTooltip.TextMD then
+                    imgui.TimedTooltip.TextMD(
+                        "Draws a live `bubble(..., { clickable = true, on_click = fn })` via `ImgOverlayWindow` selective hit-rects.\n\n" ..
+                        "Hovering the bubble shows a Hand cursor + outline while the rest of X-Plane stays 100% click-through!"
+                    )
+                end
+
+                imgui.Spacing()
+                imgui.Separator()
+                imgui.Spacing()
+
+                -- ------------------------------------------------------------
+                -- 5. Wheel Queries, Chrome Configurator MinSize & Unified Icons
+                -- ------------------------------------------------------------
+                local wheel_ok = (imgui.IsMouseWheelControlActive and imgui.IsMouseWheelControlActive()) or false
+                local wheel_inh = (imgui.IsMouseWheelInhibited and imgui.IsMouseWheelInhibited()) or false
+                imgui.MD.Text("**5. Live Wheel State, `[Gear]` MinSize & Unified Icons**")
+                imgui.MD.Text(
+                    "Mouse-Wheel Control: %s  |  Inhibited (scrollable container): `%s`",
+                    wheel_ok and "<badge success>ACTIVE</badge>" or "<badge warning>SCROLL-DEFEATED</badge>",
+                    tostring(wheel_inh)
+                )
+                if imgui.CalcChromeConfiguratorMinSize then
+                    local cw, ch, fw, fh = imgui.CalcChromeConfiguratorMinSize()
+                    imgui.MD.Text("`CalcChromeConfiguratorMinSize()`: Compact `%.0fx%.0f` | Full `%.0fx%.0f`", cw, ch, fw, fh)
+                end
+
+                if imgui.IsResolvableIcon and imgui.ResolveNamedIconTexture then
+                    local has_beacon = imgui.IsResolvableIcon("avionics_beacon")
+                    local found_tex, tw, th = imgui.ResolveNamedIconTexture("avionics_beacon")
+                    local has_gear = imgui.IsResolvableIcon("gear")
+                    local gear_tex = imgui.ResolveNamedIconTexture("gear")
+                    imgui.MD.Text(
+                        "Unified Icons: <icon avionics_beacon /> `avionics_beacon` (resolvable=`%s`, named_tex=`%s` `%.0fx%.0f`)  |  " ..
+                        "<icon gear /> `gear`  |  <icon compass /> `compass` (vector fallback)",
+                        tostring(has_beacon), tostring(found_tex), tw, th
+                    )
+                end
+
+                if imgui.SearchFilterBar and imgui.PassesSearchFilter then
+                    imgui.Spacing()
+                    imgui.Separator()
+                    imgui.Spacing()
+                    imgui.MD.Text("**6. `SearchFilterBar` & `PassesSearchFilter` (Slice 4A)**")
+                    local sample_items = {
+                        "COM1 Active Frequency (118.000 MHz)",
+                        "NAV1 Localizer Course (284 deg)",
+                        "Autopilot Heading Hold (HDG)",
+                        "Landing Gear Handle Position",
+                        "Flaps Retracted / Full Detent",
+                        "Barometric Altimeter (29.92 inHg)",
+                    }
+                    local matched = {}
+                    for _, item in ipairs(sample_items) do
+                        if imgui.PassesSearchFilter(item, ui_state.search_query) then
+                            matched[#matched + 1] = item
+                        end
+                    end
+                    local s_chg, new_q = imgui.SearchFilterBar("##v18_search_bar", ui_state.search_query, {
+                        placeholder = "Filter avionics items (e.g. nav 284, gear)...",
+                        width       = -1,
+                        match_count = #matched,
+                        total_count = #sample_items,
+                    })
+                    if s_chg then ui_state.search_query = new_q end
+                    for _, item in ipairs(matched) do
+                        imgui.MD.Text("  * " .. item)
+                    end
+                end
+
+                if imgui.Ticker and luigee_ticker then
+                    if not ui_state.ticker_cats_init then
+                        ui_state.ticker_cats_init = true
+                        if imgui.Ticker.SetHistoryCategoryNames then
+                            imgui.Ticker.SetHistoryCategoryNames({ "Commands", "ATC", "ATIS" })
+                        end
+                    end
+
+                    imgui.Spacing()
+                    imgui.Separator()
+                    imgui.Spacing()
+
+                    local live_cnt = (imgui.Ticker.LiveCount and imgui.Ticker.LiveCount()) or 0
+                    local hist_cnt = (imgui.Ticker.HistoryCount and imgui.Ticker.HistoryCount()) or 0
+                    imgui.MD.Text("**7. Ephemeral Ticker & ATC Closed Captions (`luigee_ticker` / `Ticker`)** -- Live: <badge info>%d</badge> | History: <badge>%d</badge>",
+                        live_cnt, hist_cnt)
+
+                    local ticker_modes = {
+                        "ChipShift (Command Log Chips)",
+                        "SmoothSweep (ATIS Marquee)",
+                        "CaptionRoll (ATC Closed Captions)",
+                        "VerticalStack (Compact Event Rows)",
+                    }
+                    if imgui.MouseWheelCombo then
+                        local tm_chg, tm_idx = imgui.MouseWheelCombo("Ticker Mode##v18_ticker_mode", ui_state.ticker_mode_idx, ticker_modes, true)
+                        if tm_chg then
+                            ui_state.ticker_mode_idx = tm_idx
+                            if tm_idx == 0 then
+                                imgui.Ticker.Configure({ layout = "horizontal", motion_mode = "chip_shift", max_width = 680 })
+                            elseif tm_idx == 1 then
+                                imgui.Ticker.Configure({ layout = "horizontal", motion_mode = "smooth_sweep", max_width = 680, scroll_px_per_sec = 72 })
+                            elseif tm_idx == 2 then
+                                imgui.Ticker.Configure({ layout = "horizontal", motion_mode = "caption_roll", max_width = 640, caption_max_lines = 3 })
+                            else
+                                imgui.Ticker.Configure({ layout = "vertical", motion_mode = "chip_shift", max_width = 520, max_height = 200 })
+                            end
+                        end
+                    end
+
+                    if imgui.ButtonLink("Cmd: Flaps +1 (Count)##v18_tk_cmd") then
+                        luigee_ticker("<kbd>F</kbd> Flaps Notch +1", {
+                            detail        = "sim/flight_controls/flaps_down",
+                            ttl           = 5.0,
+                            category_mask = 1,
+                            coalesce_key  = "demo_flaps_down",
+                            repeat_style  = "count",
+                            accent        = "#38bdf8",
+                        })
+                    end
+                    imgui.TimedTooltip.TextMD("Click rapidly to see tail-only **Count** coalescing (`x 2`, `x 3`).")
+
+                    imgui.SameLine()
+                    imgui.ButtonLink("Hold: Trim Up (Duration)##v18_tk_hold")
+                    if imgui.IsItemActive and imgui.IsItemActive() then
+                        luigee_ticker("<icon chevron-up /> Pitch Trim Up", {
+                            detail        = "sim/flight_controls/pitch_trim_up",
+                            ttl           = 4.5,
+                            category_mask = 1,
+                            coalesce_key  = "demo_pitch_trim_up",
+                            repeat_style  = "hold",
+                            accent        = "#fbbf24",
+                        })
+                    end
+                    imgui.TimedTooltip.TextMD("Click and **hold** to see continuous **HoldDuration** coalescing (`0.4s`, `0.8s`, `1.2s`).")
+
+                    imgui.SameLine()
+                    if imgui.ButtonLink("Push ATC Caption##v18_tk_atc") then
+                        local atc_lines = {
+                            { "<badge bg=#1F4E79 fg=#FFFFFF>TWR</badge> N172SP, wind 280 at 12, runway 28R cleared for takeoff.", "KSFO Tower 120.500" },
+                            { "<badge bg=#6B21A8 fg=#FFFFFF>APP</badge> N172SP, radar contact, climb and maintain 5,000, turn left heading 250.", "NorCal Approach 135.100" },
+                            { "<badge bg=#0F766E fg=#FFFFFF>GND</badge> N172SP, taxi to runway 28R via Bravo, Alpha, hold short runway 28L.", "KSFO Ground 121.800" },
+                        }
+                        ui_state.ticker_atc_idx = (ui_state.ticker_atc_idx % #atc_lines) + 1
+                        local entry = atc_lines[ui_state.ticker_atc_idx]
+                        luigee_ticker(entry[1], entry[2], {
+                            ttl           = 7.0,
+                            category_mask = 2,
+                            accent        = "#22c55e",
+                        })
+                    end
+                    imgui.TimedTooltip.TextMD("Pushes a realistic **ATC Closed Caption** with a styled `<badge>` speaker tag (best in **CaptionRoll** mode).")
+
+                    imgui.SameLine()
+                    if imgui.ButtonLink("ATIS Marquee##v18_tk_atis") then
+                        luigee_ticker("<badge bg=#B45309 fg=#FFFFFF>ATIS</badge> KSFO Info BRAVO 1956Z -- Wind 280/12G18KT, Vis 10SM, FEW025, Temp 18/11, Altimeter 29.94, ILS RWY 28R in use.", {
+                            detail        = "KSFO ATIS 118.850",
+                            ttl           = 12.0,
+                            category_mask = 4,
+                            accent        = "#f59e0b",
+                        })
+                    end
+
+                    local hist_open = imgui.Ticker.IsHistoryLogOpen()
+                    local h_chg, new_hist = imgui.ToggleButton("History Log##v18_tk_hist", hist_open)
+                    if h_chg then imgui.Ticker.SetHistoryLogOpen(new_hist) end
+
+                    imgui.SameLine()
+                    local tk_prev_on = imgui.Ticker.IsPlacementPreview()
+                    local tp_chg, new_tp = imgui.ToggleButton("Placement Preview##v18_tk_prev", tk_prev_on)
+                    if tp_chg then
+                        imgui.Ticker.SetPlacementPreview(new_tp, "LuiGee Ticker Position", "Drag to reposition ticker / captions, then toggle off.")
+                    end
+
+                    imgui.SameLine()
+                    if imgui.ButtonLink("Reset Pos##v18_tk_rst") then imgui.Ticker.ResetPosition() end
+                    imgui.SameLine()
+                    if imgui.ButtonLink("Clear Live##v18_tk_clrl") then imgui.Ticker.ClearLive() end
+                    imgui.SameLine()
+                    if imgui.ButtonLink("Clear History##v18_tk_clrh") then imgui.Ticker.ClearHistory() end
+                end
+
+                if imgui.SetDefaultRadioButtonScale and imgui.GetDefaultRadioButtonScale and imgui.RadioButtonLink then
+                    imgui.Spacing()
+                    imgui.Separator()
+                    imgui.Spacing()
+                    imgui.MD.Text("**8. Proportional `RadioButtonLink` Sizing Parity (Slice 4B-2)**")
+                    local cur_scale = imgui.GetDefaultRadioButtonScale()
+                    ui_state.radio_scale_val = cur_scale
+                    imgui.SetNextItemWidth(180)
+                    local rs_chg, new_rs = imgui.SliderWithReset("Radio Scale##v18_radio_scale", ui_state.radio_scale_val, 0.50, 1.25, 0.85, "%.2fx")
+                    if rs_chg then
+                        ui_state.radio_scale_val = new_rs
+                        imgui.SetDefaultRadioButtonScale(new_rs)
+                    end
+                    imgui.SameLine()
+                    if imgui.RadioButtonLink("2D Monitor##v18_rb0", ui_state.radio_demo_idx == 0) then ui_state.radio_demo_idx = 0 end
+                    imgui.SameLine()
+                    if imgui.RadioButtonLink("3D VR Mouse##v18_rb1", ui_state.radio_demo_idx == 1) then ui_state.radio_demo_idx = 1 end
+                    imgui.SameLine()
+                    if imgui.RadioButtonLink("VR Laser Wand##v18_rb2", ui_state.radio_demo_idx == 2) then ui_state.radio_demo_idx = 2 end
+                end
+
+                if imgui.EndChild then imgui.EndChild() end
+            end
+            imgui.EndTabItem()
+        end
+
         imgui.EndTabBar()
     end
 
@@ -1628,6 +2097,37 @@ Execute immediately on reaching DA without visual contact, or if lateral deviati
         imgui.EndPopup()
     end
 end
+
+-- Optional live clickable HUD bubble overlay (only emits draw calls while toggled ON in Tab 8)
+function luigee_demo_draw_clickable_bubble()
+    if not ui_state.show_clickable_bubble or type(bubble) ~= "function" then
+        return
+    end
+    bubble(
+        44, 150,
+        "<b>Clickable HUD Bubble</b> <color=#38bdf8>v2.8</color>",
+        "Clicks received: <b>" .. tostring(ui_state.bubble_clicks) .. "</b>",
+        "Click this bubble to fire a toast (rest of screen stays click-through)!",
+        {
+            styled    = true,
+            accent    = "#38bdf8",
+            clickable = true,
+            id        = "luigee_demo_clickable_bubble",
+            tooltip   = "**Clickable `ImgOverlayWindow` Bubble**\n\nClick to increment counter and fire a `luigee_toast`!",
+            on_click  = function()
+                ui_state.bubble_clicks = ui_state.bubble_clicks + 1
+                if luigee_toast then
+                    luigee_toast("HUD Bubble Clicked!", "Click **#" .. tostring(ui_state.bubble_clicks) .. "** received from a selective-hit-rect `FlightOverlay` bubble.", {
+                        severity   = "info",
+                        duration   = 3.5,
+                        dedupe_key = "luigee_demo_bubble_click",
+                    })
+                end
+            end,
+        }
+    )
+end
+do_every_draw("luigee_demo_draw_clickable_bubble()")
 
 -- Register command & macro lazily (zero XPLM window created until the user opens the demo)
 create_command(

@@ -311,6 +311,8 @@
 #include "FWLSkunkCrafts.h"
 #include <unordered_set>
 #include "FWLDevConsole.h"
+#include "FWLToast.h"
+#include "FWLTicker.h"
 #include "FWLMacroBrowser.h"
 #include "FWLCustomMenus.h"
 #include "FWLModernXPLM.h"
@@ -9728,6 +9730,7 @@ void ResetLuaEngine()
     // Destroy all Lua floating/LuiGee windows and script-created XPLM menus BEFORE closing the old lua_State
     // (prevents dangling sol2/LUA_REGISTRYINDEX refs or XPLMMenus callbacks from touching the next VM on Reload Scripts).
     DeinitCustomMenus(FWLLua);
+    flywithlua::toast::ClearLuaCallbacks();
     flwnd::deinitFloatingWindowSupport();
 
     // Release any AI/TCAS aircraft ownership (or pending XPLMAcquirePlanes waiter callback) acquired by
@@ -10890,9 +10893,11 @@ bool ReadAllScriptFiles()
         CrashReportDisplayed = false;
         if (bad_script_count > 0)
         {
+            const int newlyBad = bad_script_count;
             if (developer_mode == 0)
             {
-                XPLMSpeakString("found bad lua scripts that have been quarantined look in Log dot text file for more information");
+                const int totalQt = static_cast<int>(DiscoverQuarantinedScripts(quarantineDir).size());
+                flywithlua::toast::PostQuarantineAlert(newlyBad, totalQt);
             }
             bad_script_count = 0;
             speak_time = clock();
@@ -11108,9 +11113,11 @@ bool ReadAllScriptFiles()
 
     if ((bad_scripts_found == 1) && (first_pass == 0))
     {
+        const int newlyBad = (bad_script_count > 0) ? bad_script_count : 1;
         if (developer_mode == 0)
         {
-            XPLMSpeakString("\n\n\n\nfound bad lua scripts that have been quarantined look in Log dot text file for more information");
+            const int totalQt = static_cast<int>(DiscoverQuarantinedScripts(quarantineDir).size());
+            flywithlua::toast::PostQuarantineAlert(newlyBad, totalQt);
         }
         bad_script_count = 0;
         bad_scripts_found = 0;
@@ -11151,7 +11158,7 @@ bool ReadAllQuarantinedScriptFiles()
     {
         if (developer_mode == 0)
         {
-            XPLMSpeakString("\n\n\n\nPlease check your quarantined scripts folder");
+            flywithlua::toast::PostQuarantinePresentReminder(NumberOfQtFiles);
         }
         speak_second_warning = 0;
         return true;
@@ -11334,6 +11341,7 @@ PLUGIN_API void XPluginStop(void)
 PLUGIN_API void XPluginDisable(void)
 {
     DeinitCustomMenus(FWLLua);
+    flywithlua::toast::ClearLuaCallbacks();
     flwnd::deinitFloatingWindowSupport();
 
     // run through the exit script
@@ -12173,6 +12181,8 @@ float MyEveryFrameLoopCallback(
     }
     devcon::OnFlightLoopTick();
     macrobrowser::OnFlightLoopTick();
+    toast::OnFlightLoopTick();
+    ticker::OnFlightLoopTick();
     flwnd::processPendingWindowActions();
     const bool reloadedDuringThisTick = (LuaResetCount != resetsBeforeTick);
 
@@ -12238,9 +12248,16 @@ int MyReloadScriptsCommandHandler(XPLMCommandRef /*inCommand*/,
         logMsg(logToDevCon, "FlyWithLua: User forced a script reload.");
         first_pass = 0;
         ReadAllScriptFiles();
-        if  (developer_mode == 0)
+        if (developer_mode == 0)
         {
-          XPLMSpeakString("All Lua Script files loaded.");
+            int activeUserCount = 0;
+            for (const auto& s : GetLoadedScriptSummaries()) {
+                if (s.origin != ScriptOrigin::Internal) {
+                    ++activeUserCount;
+                }
+            }
+            const int skippedCount = static_cast<int>(GetSessionSkippedScripts().size());
+            flywithlua::toast::PostReloadSuccess(activeUserCount, skippedCount);
         }
     }
     return 0; // we resume the command
