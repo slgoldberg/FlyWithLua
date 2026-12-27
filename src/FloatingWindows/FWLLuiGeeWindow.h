@@ -78,6 +78,7 @@ public:
     // Managed-chrome overrides
     bool isLuiGeeManaged() const override { return true; }
     bool shouldDestroyWhenHidden() const override { return mDestroyOnClose; }
+    void reportClose() override;
     void onFlightLoopTick() override;
     void flushPrefs() override;
     void releaseLuaRefs(lua_State* L);
@@ -142,6 +143,7 @@ private:
 
     bool mDestroyOnClose = false;
     bool mWasVisibleLastTick = false;
+    bool mCloseCallbackFired = false;
     bool mThemeApplied = false;
     float mBaseWindowAlpha = 1.0f;
     float mBaseChildAlpha = 0.0f;

@@ -360,7 +360,8 @@ FWLLuiGeeWindow::FWLLuiGeeWindow(const LuiGeeWindowConfig& cfg)
           cfg.visible),
       mConfig(cfg),
       mDestroyOnClose(cfg.destroyOnClose),
-      mWasVisibleLastTick(cfg.visible)
+      mWasVisibleLastTick(cfg.visible),
+      mCloseCallbackFired(!cfg.visible)
 {
     sLiveLuiGeeWindows.push_back(this);
 
@@ -500,6 +501,9 @@ FWLLuiGeeWindow::FWLLuiGeeWindow(const LuiGeeWindowConfig& cfg)
 
 FWLLuiGeeWindow::~FWLLuiGeeWindow() {
     flushPrefs();
+    if (flywithlua::LuaIsRunning && flywithlua::FWLLua != nullptr && mOwnerLuaState == flywithlua::FWLLua) {
+        releaseLuaRefs(flywithlua::FWLLua);
+    }
     auto it = std::find(sLiveLuiGeeWindows.begin(), sLiveLuiGeeWindows.end(), this);
     if (it != sLiveLuiGeeWindows.end()) {
         sLiveLuiGeeWindows.erase(it);
@@ -685,13 +689,27 @@ void FWLLuiGeeWindow::applyGlassAlphaToCurrentContext(const ImGui::WindowChromeH
     }
 }
 
+void FWLLuiGeeWindow::reportClose() {
+    FlyWithLuaWindow::reportClose();
+    if (!mCloseCallbackFired) {
+        mCloseCallbackFired = true;
+        flushPrefs();
+        invokeLuaCallback(mConfig.onCloseRef, mConfig.onCloseName, false);
+    }
+}
+
 void FWLLuiGeeWindow::onFlightLoopTick() {
     processPendingPositionMode();
 
     const bool nowVisible = isVisible();
     if (mWasVisibleLastTick && !nowVisible) {
         flushPrefs();
-        invokeLuaCallback(mConfig.onCloseRef, mConfig.onCloseName, false);
+        if (!mCloseCallbackFired) {
+            mCloseCallbackFired = true;
+            invokeLuaCallback(mConfig.onCloseRef, mConfig.onCloseName, false);
+        }
+    } else if (nowVisible) {
+        mCloseCallbackFired = false;
     }
     mWasVisibleLastTick = nowVisible;
 

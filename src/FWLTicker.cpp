@@ -44,7 +44,6 @@ ImgTickerWindow* EnsureTickerWindow() {
     win->SetAvoidTopMenuBar(true);
     win->SetAllowRightDragMove(true);
     win->SetAllowLeftDragHandle(true);
-    win->SetVrPersistentIdle(true);
     win->SetOpenHistoryOnStripClick(true);
 
     // Apply FlyWithLua's Charcoal palette while preserving transparent outer chrome
@@ -57,6 +56,9 @@ ImgTickerWindow* EnsureTickerWindow() {
     if (!savedState.empty()) {
         win->ImportStateString(savedState.c_str());
     }
+    // Enforce the new VR auto-hide default (overrides any legacy vrp=1 saved by earlier dev builds
+    // so idle tickers never leave an invisible VR raycast box floating in the cockpit).
+    win->SetVrPersistentIdle(false);
 
     ImgTickerWindow* rawWin = win.get();
     win->SetOnPositionChangedCallback([rawWin](int /*ax*/, int /*ay*/) {

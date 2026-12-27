@@ -70,7 +70,6 @@ ImgToastWindow* EnsureToastWindow() {
     win->SetAvoidTopMenuBar(true);
     win->SetAllowRightDragMove(true);
     win->SetAllowLeftDragHandle(true);
-    win->SetVrPersistentIdle(true);
 
     auto& cfg = win->GetConfig();
     cfg.max_visible           = 3;
@@ -92,6 +91,9 @@ ImgToastWindow* EnsureToastWindow() {
     if (!savedState.empty()) {
         win->ImportStateString(savedState.c_str());
     }
+    // Always enforce the new VR auto-hide default (overrides any legacy vrp=1 saved by earlier dev builds
+    // so idle alerts never leave an invisible VR raycast box floating in the cockpit).
+    win->SetVrPersistentIdle(false);
 
     ImgToastWindow* rawWin = win.get();
     win->SetOnPositionChangedCallback([rawWin](int /*ax*/, int /*ay*/) {
