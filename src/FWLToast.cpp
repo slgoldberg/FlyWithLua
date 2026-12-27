@@ -6,6 +6,7 @@
 #include "FWLSkunkCrafts.h"
 #include "FWLWindowChrome.h"
 #include "contrib/ImgToastWindow.h"
+#include "XPLMProcessing.h"
 
 #include <memory>
 #include <sstream>
@@ -29,9 +30,22 @@ public:
     }
 };
 
+// Layer-2 ToastManager lives outside ImgToastWindow so Post()/Dismiss()/ActiveCount()
+// are 100% synchronous and safe from any Lua buildInterface() callback, while all
+// Layer-3 XPLM window creation, visibility, VR-move, and placement calls run strictly
+// on the flight loop via ImgWindow::DeferAction() (never inside DrawWindowCB).
+ImGui::ToastManager gToastManager;
 std::unique_ptr<FWLToastWindow> gToastWindow;
 uint64_t gLuaCallbackGeneration = 1;
+uint64_t gShutdownEpoch = 1;
 std::vector<int> gLuaCallbackRefs;
+
+bool gSyncQueued = false;
+bool gPendingBringToFront = false;
+bool gPendingPreviewUpdate = false;
+bool gDesiredPreviewEnabled = false;
+std::string gDesiredPreviewTitle = "FlyWithLua Alert Position";
+std::string gDesiredPreviewBody  = "Drag to reposition alerts, then click Done.";
 
 void InvokeLuaToastCallback(uint64_t expectedGen, int fnRef) {
     if (fnRef == LUA_NOREF || expectedGen != gLuaCallbackGeneration) {
@@ -54,7 +68,8 @@ void InvokeLuaToastCallback(uint64_t expectedGen, int fnRef) {
     lua_settop(L, savedTop);
 }
 
-ImgToastWindow* EnsureToastWindow() {
+// MUST only be called from flight-loop context (never inside DrawWindowCB / buildInterface).
+ImgToastWindow* EnsureToastWindowOnFlightLoop() {
     if (gToastWindow) {
         return gToastWindow.get();
     }
@@ -62,11 +77,9 @@ ImgToastWindow* EnsureToastWindow() {
         return nullptr;
     }
 
-    // Preserve caller's ImGuiContext (critical when Post() is called mid-buildInterface()
-    // from a Lua window or Developer Console!).
     ImGuiContext* prevCtx = ImGui::GetCurrentContext();
 
-    auto win = std::make_unique<FWLToastWindow>("FlyWithLua Alerts", WindowAnchor::TopCenter());
+    auto win = std::make_unique<FWLToastWindow>("FlyWithLua Alerts", WindowAnchor::TopCenter(), &gToastManager);
     win->SetAvoidTopMenuBar(true);
     win->SetAllowRightDragMove(true);
     win->SetAllowLeftDragHandle(true);
@@ -91,7 +104,7 @@ ImgToastWindow* EnsureToastWindow() {
     if (!savedState.empty()) {
         win->ImportStateString(savedState.c_str());
     }
-    // Always enforce the new VR auto-hide default (overrides any legacy vrp=1 saved by earlier dev builds
+    // Enforce the VR auto-hide default (overrides any legacy vrp=1 saved by earlier dev builds
     // so idle alerts never leave an invisible VR raycast box floating in the cockpit).
     win->SetVrPersistentIdle(false);
 
@@ -103,23 +116,67 @@ ImgToastWindow* EnsureToastWindow() {
     });
 
     gToastWindow = std::move(win);
-    ImGui::SetCurrentContext(prevCtx);
+    if (prevCtx != nullptr) {
+        ImGui::SetCurrentContext(prevCtx);
+    }
     return gToastWindow.get();
+}
+
+void FlushToastWindowSyncOnFlightLoop() {
+    gSyncQueued = false;
+    const bool bringToFront = gPendingBringToFront;
+    gPendingBringToFront = false;
+
+    const bool applyPreview = gPendingPreviewUpdate;
+    gPendingPreviewUpdate = false;
+
+    if (!gToastWindow && !applyPreview && !gToastManager.HasActive(static_cast<double>(XPLMGetElapsedTime()))) {
+        return;
+    }
+
+    ImgToastWindow* win = EnsureToastWindowOnFlightLoop();
+    if (!win) {
+        return;
+    }
+
+    if (applyPreview) {
+        win->SetPlacementPreview(gDesiredPreviewEnabled, gDesiredPreviewTitle, gDesiredPreviewBody);
+    } else {
+        win->SyncVisibility();
+    }
+
+    if (bringToFront && win->GetVisible() && !win->IsInVR()) {
+        win->BringWindowToFront();
+    }
+}
+
+void ScheduleToastWindowSync(bool bringToFront) {
+    gPendingBringToFront = gPendingBringToFront || bringToFront;
+    if (!gSyncQueued) {
+        gSyncQueued = true;
+        const uint64_t epoch = gShutdownEpoch;
+        ImgWindow::DeferAction([epoch]() {
+            if (epoch != gShutdownEpoch) return;
+            FlushToastWindowSyncOnFlightLoop();
+        });
+    }
 }
 
 } // namespace
 
 uint64_t Post(ImGui::ToastRequest req) {
-    ImgToastWindow* win = EnsureToastWindow();
-    if (!win) {
+    if (!ImgWindow::sFontAtlas) {
         return 0;
     }
-    return win->Post(std::move(req));
+    const uint64_t id = gToastManager.Post(std::move(req), static_cast<double>(XPLMGetElapsedTime()));
+    if (id != 0) {
+        ScheduleToastWindowSync(true);
+    }
+    return id;
 }
 
 uint64_t PostFromLua(ImGui::ToastRequest req, int luaCallbackRef) {
-    ImgToastWindow* win = EnsureToastWindow();
-    if (!win) {
+    if (!ImgWindow::sFontAtlas) {
         if (luaCallbackRef != LUA_NOREF && flywithlua::FWLLua != nullptr) {
             luaL_unref(flywithlua::FWLLua, LUA_REGISTRYINDEX, luaCallbackRef);
         }
@@ -130,11 +187,16 @@ uint64_t PostFromLua(ImGui::ToastRequest req, int luaCallbackRef) {
         const uint64_t gen = gLuaCallbackGeneration;
         gLuaCallbackRefs.push_back(luaCallbackRef);
         req.on_click = [gen, luaCallbackRef]() {
-            InvokeLuaToastCallback(gen, luaCallbackRef);
+            ImgWindow::DeferAction([gen, luaCallbackRef]() {
+                InvokeLuaToastCallback(gen, luaCallbackRef);
+            });
         };
     }
 
-    const uint64_t id = win->Post(std::move(req));
+    const uint64_t id = gToastManager.Post(std::move(req), static_cast<double>(XPLMGetElapsedTime()));
+    if (id != 0) {
+        ScheduleToastWindowSync(true);
+    }
     return id;
 }
 
@@ -163,7 +225,9 @@ void PostQuarantineAlert(int newlyQuarantinedCount, int totalQuarantinedCount) {
     req.body        = body.str();
     req.action_hint = "Click to open Developer Console  |  <icon close /> Dismiss";
     req.on_click    = []() {
-        flywithlua::devcon::OpenWindow();
+        ImgWindow::DeferAction([]() {
+            flywithlua::devcon::OpenWindow();
+        });
     };
     Post(std::move(req));
 }
@@ -186,7 +250,9 @@ void PostQuarantinePresentReminder(int totalQuarantinedCount) {
     req.body        = body.str();
     req.action_hint = "Click to open Developer Console  |  <icon close /> Dismiss";
     req.on_click    = []() {
-        flywithlua::devcon::OpenWindow();
+        ImgWindow::DeferAction([]() {
+            flywithlua::devcon::OpenWindow();
+        });
     };
     Post(std::move(req));
 }
@@ -209,61 +275,88 @@ void PostReloadSuccess(int activeCount, int skippedCount) {
     req.body        = body.str();
     req.action_hint = "Click to open Developer Console";
     req.on_click    = []() {
-        flywithlua::devcon::OpenWindow();
+        ImgWindow::DeferAction([]() {
+            flywithlua::devcon::OpenWindow();
+        });
     };
     Post(std::move(req));
 }
 
 bool Dismiss(uint64_t id) {
-    return gToastWindow ? gToastWindow->Dismiss(id) : false;
+    const bool ok = gToastManager.Dismiss(id);
+    if (ok) {
+        ScheduleToastWindowSync(false);
+    }
+    return ok;
 }
 
 bool Consume(uint64_t id) {
-    return gToastWindow ? gToastWindow->Consume(id) : false;
+    const bool ok = gToastManager.Consume(id);
+    if (ok) {
+        ScheduleToastWindowSync(false);
+    }
+    return ok;
 }
 
 bool DismissActive() {
-    return gToastWindow ? gToastWindow->DismissActive() : false;
+    const bool ok = gToastManager.DismissActive();
+    if (ok) {
+        ScheduleToastWindowSync(false);
+    }
+    return ok;
 }
 
 bool ConsumeActive() {
-    return gToastWindow ? gToastWindow->ConsumeActive() : false;
+    const bool ok = gToastManager.ConsumeActive();
+    if (ok) {
+        ScheduleToastWindowSync(false);
+    }
+    return ok;
 }
 
 void DismissAll() {
-    if (gToastWindow) {
-        gToastWindow->DismissAll();
-    }
+    gToastManager.DismissAll();
+    ScheduleToastWindowSync(false);
 }
 
 bool HasActive() {
-    return gToastWindow ? gToastWindow->HasActive() : false;
+    return gToastManager.HasActive(static_cast<double>(XPLMGetElapsedTime()));
 }
 
 int ActiveCount() {
-    return gToastWindow ? gToastWindow->ActiveCount() : 0;
+    return gToastManager.ActiveCount(static_cast<double>(XPLMGetElapsedTime()));
 }
 
 void SetPlacementPreview(bool enable, const std::string& title, const std::string& body) {
-    if (ImgToastWindow* win = EnsureToastWindow()) {
-        win->SetPlacementPreview(enable, title, body);
-    }
+    gDesiredPreviewEnabled = enable;
+    gDesiredPreviewTitle   = title;
+    gDesiredPreviewBody    = body;
+    gPendingPreviewUpdate  = true;
+    ScheduleToastWindowSync(enable);
 }
 
 bool IsPlacementPreview() {
-    return gToastWindow ? gToastWindow->IsPlacementPreview() : false;
+    if (gPendingPreviewUpdate) {
+        return gDesiredPreviewEnabled;
+    }
+    return gToastWindow ? gToastWindow->IsPlacementPreview() : gDesiredPreviewEnabled;
 }
 
 void ResetPosition() {
-    if (gToastWindow) {
+    const uint64_t epoch = gShutdownEpoch;
+    ImgWindow::DeferAction([epoch]() {
+        if (epoch != gShutdownEpoch || !gToastWindow) return;
         gToastWindow->ResetToScreenAnchor();
         flywithlua::scu::UpdatePrefInIniFile("ToastState", gToastWindow->ExportStateString());
-    }
+    });
 }
 
 void OnFlightLoopTick() {
     if (gToastWindow) {
         gToastWindow->SyncVR();
+        if (!gPendingPreviewUpdate) {
+            gDesiredPreviewEnabled = gToastWindow->IsPlacementPreview();
+        }
     }
 }
 
@@ -280,7 +373,13 @@ void ClearLuaCallbacks() {
 }
 
 void Shutdown() {
+    ++gShutdownEpoch;
     ClearLuaCallbacks();
+    gToastManager.DismissAll();
+    gSyncQueued = false;
+    gPendingBringToFront = false;
+    gPendingPreviewUpdate = false;
+    gDesiredPreviewEnabled = false;
     if (gToastWindow) {
         ImGuiContext* prevCtx = ImGui::GetCurrentContext();
         gToastWindow.reset();
