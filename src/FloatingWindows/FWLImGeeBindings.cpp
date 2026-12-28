@@ -530,6 +530,11 @@ void UpdateImGeeMarkdownFonts() {
     if (ImGui::GetDefaultPulldownCaretDown() == nullptr && ImGui::GetDefaultPulldownCaretUp() == nullptr) {
         ImGui::SetDefaultPulldownCaret(ICON_FA_CARET_DOWN, ICON_FA_CARET_UP);
     }
+
+#if defined(IMGEE_ATTRIBUTION_BADGE_DEFINED)
+    // Register FlyWithLua / LuiGee as the active host attribution for ImGeeStamp / ImGeeBadge
+    ImGui::SetImGeeHostAttribution("FlyWithLua / LuiGee", flywithlua::GetPluginVersionNo());
+#endif
 }
 
 static inline bool HasActiveImGuiDrawWindow() {
@@ -5903,6 +5908,135 @@ static int LuaPassesSearchFilter(lua_State* L) {
 }
 #endif // IMGUI_SEARCH_FILTER_H
 
+#if defined(IMGEE_ATTRIBUTION_BADGE_DEFINED)
+static void NoOpAttributionClick(void*) {}
+
+static void ParseLuaImGeeAttributionOpts(lua_State* L,
+                                         int optsIdx,
+                                         ImGui::ImGeeAttributionConfig& cfg,
+                                         std::string& labelBuf,
+                                         std::string& urlBuf,
+                                         std::string& iconBuf,
+                                         std::string& docPathBuf) {
+    if (optsIdx <= 0 || optsIdx > lua_gettop(L) || !lua_istable(L, optsIdx)) {
+        return;
+    }
+    if (ReadOptStringField(L, optsIdx, "label", "text", labelBuf)) {
+        cfg.label = labelBuf.c_str();
+    }
+    if (ReadOptStringField(L, optsIdx, "url", "href", urlBuf)) {
+        cfg.url = urlBuf.c_str();
+    }
+    if (ReadOptStringField(L, optsIdx, "icon_name", "icon", iconBuf)) {
+        cfg.icon_name = iconBuf.c_str();
+    }
+    ReadOptBoolField(L, optsIdx, "show_icon", nullptr, cfg.show_icon);
+    ReadOptBoolField(L, optsIdx, "muted", nullptr, cfg.muted);
+    ReadOptBoolField(L, optsIdx, "show_version", nullptr, cfg.show_version);
+    ReadOptFloatField(L, optsIdx, "font_scale", "scale", cfg.font_scale);
+    ReadOptBoolField(L, optsIdx, "interactive_card", "interactive", cfg.interactive_card);
+
+    bool openDocWindow = false;
+    ReadOptBoolField(L, optsIdx, "open_doc_window", "open_about_doc", openDocWindow);
+    bool customClick = false;
+    ReadOptBoolField(L, optsIdx, "custom_click", "suppress_default", customClick);
+    ReadOptStringField(L, optsIdx, "doc_path", "custom_markdown_path", docPathBuf);
+
+    if (openDocWindow) {
+        cfg.on_click  = ImgDocWindow::OnClickOpenAboutImGee;
+        cfg.user_data = docPathBuf.empty() ? nullptr : const_cast<char*>(docPathBuf.c_str());
+    } else if (customClick) {
+        cfg.on_click  = NoOpAttributionClick;
+        cfg.user_data = nullptr;
+    }
+}
+
+// imgui.ImGeeStamp([str_id [, opts]]) -> clicked
+static int LuaImGeeStamp(lua_State* L) {
+    FWL_REQUIRE_IMGUI_WINDOW(L, "imgui.ImGeeStamp");
+    const int top = lua_gettop(L);
+    const char* str_id = "##imgee_stamp";
+    int optsIdx = 0;
+    if (top >= 1 && lua_istable(L, 1)) {
+        optsIdx = 1;
+    } else {
+        if (top >= 1 && lua_isstring(L, 1)) {
+            str_id = lua_tostring(L, 1);
+        }
+        if (top >= 2 && lua_istable(L, 2)) {
+            optsIdx = 2;
+        }
+    }
+    ImGui::ImGeeAttributionConfig cfg;
+    std::string labelBuf, urlBuf, iconBuf, docPathBuf;
+    ParseLuaImGeeAttributionOpts(L, optsIdx, cfg, labelBuf, urlBuf, iconBuf, docPathBuf);
+    const bool clicked = ImGui::ImGeeStamp(str_id, cfg);
+    lua_pushboolean(L, clicked ? 1 : 0);
+    return 1;
+}
+
+// imgui.ImGeeBadge([str_id [, opts]]) -> clicked
+static int LuaImGeeBadge(lua_State* L) {
+    FWL_REQUIRE_IMGUI_WINDOW(L, "imgui.ImGeeBadge");
+    const int top = lua_gettop(L);
+    const char* str_id = "##imgee_badge";
+    int optsIdx = 0;
+    if (top >= 1 && lua_istable(L, 1)) {
+        optsIdx = 1;
+    } else {
+        if (top >= 1 && lua_isstring(L, 1)) {
+            str_id = lua_tostring(L, 1);
+        }
+        if (top >= 2 && lua_istable(L, 2)) {
+            optsIdx = 2;
+        }
+    }
+    ImGui::ImGeeAttributionConfig cfg;
+    std::string labelBuf, urlBuf, iconBuf, docPathBuf;
+    ParseLuaImGeeAttributionOpts(L, optsIdx, cfg, labelBuf, urlBuf, iconBuf, docPathBuf);
+    const bool clicked = ImGui::ImGeeBadge(str_id, cfg);
+    lua_pushboolean(L, clicked ? 1 : 0);
+    return 1;
+}
+
+// imgui.SetImGeeHostAttribution(host_name [, host_version])
+static int LuaSetImGeeHostAttribution(lua_State* L) {
+    const char* host_name = lua_isnoneornil(L, 1) ? nullptr : luaL_checkstring(L, 1);
+    const char* host_ver  = lua_isnoneornil(L, 2) ? nullptr : luaL_checkstring(L, 2);
+    ImGui::SetImGeeHostAttribution(host_name, host_ver);
+    return 0;
+}
+
+// imgui.GetImGeeHostAttribution() -> name, version (or nil, nil)
+static int LuaGetImGeeHostAttribution(lua_State* L) {
+    const char* name = nullptr;
+    const char* ver  = nullptr;
+    if (ImGui::GetImGeeHostAttribution(&name, &ver) && name && name[0]) {
+        lua_pushstring(L, name);
+        if (ver && ver[0]) lua_pushstring(L, ver);
+        else               lua_pushnil(L);
+        return 2;
+    }
+    lua_pushnil(L);
+    lua_pushnil(L);
+    return 2;
+}
+
+// imgui.GetAboutImGeeMarkdown() -> string
+static int LuaGetAboutImGeeMarkdown(lua_State* L) {
+    const char* md = ImGui::GetAboutImGeeMarkdown();
+    lua_pushstring(L, md ? md : "");
+    return 1;
+}
+
+// imgui.OpenAboutImGee([custom_md_path])
+static int LuaOpenAboutImGee(lua_State* L) {
+    const char* customPath = lua_isnoneornil(L, 1) ? nullptr : luaL_checkstring(L, 1);
+    ImgDocWindow::OpenAboutImGee(customPath);
+    return 0;
+}
+#endif // IMGEE_ATTRIBUTION_BADGE_DEFINED
+
 // Statically embedded 16x16 avionics radio beacon icon (emerald radar pulse rings):
 static const unsigned char s_AvionicsBeaconPng[] = {
     0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
@@ -7132,6 +7266,22 @@ void InitImGeeSupport(lua_State* L) {
     lua_pushcfunction(L, LuaSearchFilterBar);                 lua_setfield(L, -2, "search_filter_bar");
     lua_pushcfunction(L, LuaPassesSearchFilter);              lua_setfield(L, -2, "PassesSearchFilter");
     lua_pushcfunction(L, LuaPassesSearchFilter);              lua_setfield(L, -2, "passes_search_filter");
+#endif
+
+#if defined(IMGEE_ATTRIBUTION_BADGE_DEFINED)
+    // Turnkey "Made with ImGee" Attribution Stamp, Pill Badge & About ImGee DocWindow
+    lua_pushcfunction(L, LuaImGeeStamp);                      lua_setfield(L, -2, "ImGeeStamp");
+    lua_pushcfunction(L, LuaImGeeStamp);                      lua_setfield(L, -2, "imgee_stamp");
+    lua_pushcfunction(L, LuaImGeeBadge);                      lua_setfield(L, -2, "ImGeeBadge");
+    lua_pushcfunction(L, LuaImGeeBadge);                      lua_setfield(L, -2, "imgee_badge");
+    lua_pushcfunction(L, LuaSetImGeeHostAttribution);         lua_setfield(L, -2, "SetImGeeHostAttribution");
+    lua_pushcfunction(L, LuaSetImGeeHostAttribution);         lua_setfield(L, -2, "set_imgee_host_attribution");
+    lua_pushcfunction(L, LuaGetImGeeHostAttribution);         lua_setfield(L, -2, "GetImGeeHostAttribution");
+    lua_pushcfunction(L, LuaGetImGeeHostAttribution);         lua_setfield(L, -2, "get_imgee_host_attribution");
+    lua_pushcfunction(L, LuaGetAboutImGeeMarkdown);           lua_setfield(L, -2, "GetAboutImGeeMarkdown");
+    lua_pushcfunction(L, LuaGetAboutImGeeMarkdown);           lua_setfield(L, -2, "get_about_imgee_markdown");
+    lua_pushcfunction(L, LuaOpenAboutImGee);                  lua_setfield(L, -2, "OpenAboutImGee");
+    lua_pushcfunction(L, LuaOpenAboutImGee);                  lua_setfield(L, -2, "open_about_imgee");
 #endif
 
     // 20. Toolkit Version Constants (so Lua scripts never need to hardcode ImGee/ImgWindow versions)

@@ -695,7 +695,17 @@ protected:
         const float btnGap = 6.0f;
         const float rightGroupW = consoleW + btnGap + reloadW;
         const float rx = ImGui::GetWindowContentRegionMax().x - rightGroupW;
-        const float leftEndX = ImGui::GetItemRectMax().x - ImGui::GetWindowPos().x;
+        float leftEndX = ImGui::GetItemRectMax().x - ImGui::GetWindowPos().x;
+
+#if defined(IMGEE_ATTRIBUTION_BADGE_DEFINED)
+        // Subtle "Made with ImGee" pill tucked between the macro counter and right-side actions when wide enough
+        if (rx > leftEndX + 150.0f) {
+            ImGui::SameLine(0.0f, 10.0f);
+            ImGui::ImGeeBadge("##fwl_mb_imgee");
+            leftEndX = ImGui::GetItemRectMax().x - ImGui::GetWindowPos().x;
+        }
+#endif
+
         if (rx > leftEndX + 10.0f) {
             ImGui::SameLine(rx);
         } else {

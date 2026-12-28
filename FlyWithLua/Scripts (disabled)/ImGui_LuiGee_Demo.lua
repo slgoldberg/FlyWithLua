@@ -1968,6 +1968,13 @@ Execute immediately on reaching DA without visual contact, or if lateral deviati
                     if imgui.RadioButtonLink("VR Wand##v18_rb2", ui_state.radio_demo_idx == 2) then ui_state.radio_demo_idx = 2 end
                 end
 
+                if imgui.ImGeeBadge and imgui.ImGeeStamp then
+                    imgui.Separator()
+                    imgui.ImGeeBadge("##v18_demo_imgee_badge")
+                    imgui.SameLine()
+                    imgui.ImGeeStamp("##v18_demo_imgee_stamp")
+                end
+
                 if grid_open then
                     imgui.EndTable()
                 end
@@ -2005,11 +2012,24 @@ Execute immediately on reaching DA without visual contact, or if lateral deviati
         local modal_w = (imgui.GetWindowWidth and imgui.GetWindowWidth()) or 640
         local row_y = (imgui.GetCursorPosY and imgui.GetCursorPosY()) or nil
 
+        -- Subtle "Made with ImGee" pill tucked into bottom-left (balances User Guide Window on bottom-right)
+        if imgui.ImGeeBadge then
+            if row_y and imgui.SetCursorPosY then
+                imgui.SetCursorPosY(row_y + 2)
+            end
+            imgui.ImGeeBadge("##demo_about_imgee")
+        end
+
         -- Centered primary Close button
         local close_w = 120
         local close_x = math.max(12, math.floor((modal_w - close_w) * 0.5))
-        if imgui.SetCursorPosX then
+        if imgui.ImGeeBadge then
+            imgui.SameLine(close_x)
+        elseif imgui.SetCursorPosX then
             imgui.SetCursorPosX(close_x)
+        end
+        if row_y and imgui.SetCursorPosY then
+            imgui.SetCursorPosY(row_y)
         end
         local close_clicked = false
         if imgui.ButtonLink then
