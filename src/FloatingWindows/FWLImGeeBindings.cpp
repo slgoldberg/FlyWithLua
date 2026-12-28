@@ -2129,6 +2129,20 @@ static int LuaGetDynamicCursorsEnabled(lua_State* L) {
     return 1;
 }
 
+#if defined(IMGEE_PREFER_FONTAWESOME_ICONS_DEFINED)
+static int LuaSetPreferFontAwesomeIcons(lua_State* L) {
+    bool enable = (lua_gettop(L) >= 1 && !lua_isnil(L, 1)) ? (lua_toboolean(L, 1) != 0) : true;
+    ImGui::SetPreferFontAwesomeIcons(enable);
+    lua_pushboolean(L, ImGui::GetPreferFontAwesomeIcons());
+    return 1;
+}
+
+static int LuaGetPreferFontAwesomeIcons(lua_State* L) {
+    lua_pushboolean(L, ImGui::GetPreferFontAwesomeIcons());
+    return 1;
+}
+#endif
+
 static int LuaSetDefaultComboArrowStyle(lua_State* L) {
     int raw = static_cast<int>(luaL_checkinteger(L, 1));
     if (raw >= 0 && raw <= 3) {
@@ -6313,6 +6327,12 @@ void InitImGeeSupport(lua_State* L) {
     lua_pushcfunction(L, LuaSetDynamicCursorsEnabled);       lua_setfield(L, -2, "set_dynamic_cursors_enabled");
     lua_pushcfunction(L, LuaGetDynamicCursorsEnabled);       lua_setfield(L, -2, "GetDynamicCursorsEnabled");
     lua_pushcfunction(L, LuaGetDynamicCursorsEnabled);       lua_setfield(L, -2, "get_dynamic_cursors_enabled");
+#if defined(IMGEE_PREFER_FONTAWESOME_ICONS_DEFINED)
+    lua_pushcfunction(L, LuaSetPreferFontAwesomeIcons);      lua_setfield(L, -2, "SetPreferFontAwesomeIcons");
+    lua_pushcfunction(L, LuaSetPreferFontAwesomeIcons);      lua_setfield(L, -2, "set_prefer_font_awesome_icons");
+    lua_pushcfunction(L, LuaGetPreferFontAwesomeIcons);      lua_setfield(L, -2, "GetPreferFontAwesomeIcons");
+    lua_pushcfunction(L, LuaGetPreferFontAwesomeIcons);      lua_setfield(L, -2, "get_prefer_font_awesome_icons");
+#endif
 
     lua_pushcfunction(L, LuaSetDefaultComboArrowStyle);      lua_setfield(L, -2, "SetDefaultComboArrowStyle");
     lua_pushcfunction(L, LuaSetDefaultComboArrowStyle);      lua_setfield(L, -2, "set_default_combo_arrow_style");
