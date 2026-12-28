@@ -94,9 +94,15 @@ ImgToastWindow* EnsureToastWindowOnFlightLoop() {
     cfg.allow_body_consume    = true;
     cfg.pause_all_on_hover    = true;
 
-    // Apply FlyWithLua's Charcoal palette while preserving transparent outer chrome
+    // Apply FlyWithLua's Charcoal palette & modern Roboto-16 default font (instead of legacy 13px Proggy)
+    // so Toast typography and optical FontAwesome severity icons match the rest of FlyWithLua's UI.
     win->WithToastContext([]() {
         ImGui::ApplyWindowChromeTheme(ImGui::WindowChromeTheme_Charcoal);
+        ImFont* bodyFont = flywithlua::GetFontByName("Roboto-Regular-16");
+        if (!bodyFont) bodyFont = flywithlua::GetFontByName("Roboto-Regular");
+        if (bodyFont) {
+            ImGui::GetIO().FontDefault = bodyFont;
+        }
     });
 
     // Restore persisted 2D parked position & toast prefs if saved in fwl_prefs.ini
