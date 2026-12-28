@@ -91,15 +91,9 @@ ImgTickerWindow* EnsureTickerWindowOnFlightLoop() {
         win->SetHistoryCategoryNames(gDesiredHistoryCategories);
     }
 
-    // Apply FlyWithLua's Charcoal palette & modern Roboto-16 default font (instead of legacy 13px Proggy)
-    // so Ticker chips, ATC closed captions, and icons match the rest of FlyWithLua's UI.
+    // Apply FlyWithLua's Charcoal palette while preserving transparent outer chrome
     win->WithTickerContext([]() {
         ImGui::ApplyWindowChromeTheme(ImGui::WindowChromeTheme_Charcoal);
-        ImFont* bodyFont = flywithlua::GetFontByName("Roboto-Regular-16");
-        if (!bodyFont) bodyFont = flywithlua::GetFontByName("Roboto-Regular");
-        if (bodyFont) {
-            ImGui::GetIO().FontDefault = bodyFont;
-        }
     });
 
     // Restore persisted 2D parked position & TickerConfig prefs if saved in fwl_prefs.ini

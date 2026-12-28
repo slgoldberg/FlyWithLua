@@ -1792,6 +1792,20 @@ Execute immediately on reaching DA without visual contact, or if lateral deviati
                         if imgui.Ticker.SetHistoryCategoryNames then
                             imgui.Ticker.SetHistoryCategoryNames({ "Commands", "ATC", "ATIS" })
                         end
+                        if imgui.Ticker.GetConfig then
+                            local tcfg = imgui.Ticker.GetConfig()
+                            if type(tcfg) == "table" then
+                                if tcfg.layout == "vertical" then
+                                    ui_state.ticker_mode_idx = 3
+                                elseif tcfg.motion_mode == "smooth_sweep" then
+                                    ui_state.ticker_mode_idx = 1
+                                elseif tcfg.motion_mode == "caption_roll" then
+                                    ui_state.ticker_mode_idx = 2
+                                else
+                                    ui_state.ticker_mode_idx = 0
+                                end
+                            end
+                        end
                     end
 
                     local live_cnt = (imgui.Ticker.LiveCount and imgui.Ticker.LiveCount()) or 0
