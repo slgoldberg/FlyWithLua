@@ -11684,21 +11684,15 @@ PLUGIN_API void XPluginReceiveMessage(
 
     if (inMessage == XPLM_MSG_AIRPORT_LOADED)
     {
-        if (LuaResetCount == 0)
-        {
-            logMsg(logToDevCon,
-                   "FlyWithLua: User switched to a new airport (or changed the plane). Script files have to be reloaded.");
-            ReadPrefFile();
-            ReadAllScriptFiles();
-        }
-        else
-        {
-            // Defer subsequent reloads by 1 flight-loop tick so FlyWithLua never calls
-            // XPLMDestroyWindow() synchronously inside XPluginReceiveMessage(), which can be
-            // nested inside another plugin's XPLMDisplayMouseClickHook during situation/save
-            // loads in X-Plane 12 (avoiding XPLMPrivate.h:667 plugin-ownership deferred-kill assert).
-            gPendingAirportLoadedReload = true;
-        }
+        // Defer ALL airport/aircraft-loaded script reloads (including cold boot) onto the
+        // very next MyEveryFrameLoopCallback tick so FlyWithLua never mutates sim state
+        // (XPLMSetDatad / XPLMDestroyWindow) synchronously inside XPluginReceiveMessage():
+        //   1. Avoids X-Plane 12's XPLMPrivate.h:667 plugin-ownership deferred-kill assert
+        //      during click-triggered situation/save loads (e.g. Felis 747 / SASL EFB).
+        //   2. Avoids X-Plane 12.4.5-r1's 100% CPU spatial-tree freeze when a script's
+        //      writable position datarefs (e.g. -FormationFlying v1.5.0.lua) trigger
+        //      XPLMSetDatad() during cold-start "Done with pre-loading" with 0 AI aircraft.
+        gPendingAirportLoadedReload = true;
     }
 }
 
@@ -11799,7 +11793,7 @@ float MyFastLoopCallback(
     {
         RunLuaChunk("DO_OFTEN_CHUNK");
     }
-    if (!LuaIsRunning && !CrashReportDisplayed)
+    if (!LuaIsRunning && !CrashReportDisplayed && gLuaStateInitialized && !gPendingAirportLoadedReload)
     {
         // TODO: Reconcile this code with flywithlua::panic()
         CrashReportDisplayed = true;
