@@ -313,6 +313,7 @@
 #include "FWLDevConsole.h"
 #include "FWLToast.h"
 #include "FWLTicker.h"
+#include "FWLImGeeShowcase.h"
 #include "FWLMacroBrowser.h"
 #include "FWLCustomMenus.h"
 #include "FWLModernXPLM.h"
@@ -1401,6 +1402,7 @@ bool ReadPrefFile();
 XPLMCommandRef MyReloadScriptsCommand = nullptr;
 XPLMCommandRef MyToggleReferenceManualCommand = nullptr;
 XPLMCommandRef MyToggleLuiGeeGuideCommand = nullptr;
+XPLMCommandRef MyToggleImGeeShowcaseCommand = nullptr;
 XPLMCommandRef MyToggleModernXplmGuideCommand = nullptr;
 XPLMCommandRef MyToggleDevConsoleCommand = nullptr;
 XPLMCommandRef MyOpenDevConsolePromptCommand = nullptr;
@@ -1440,6 +1442,9 @@ int MyToggleReferenceManualCommandHandler(XPLMCommandRef inCommand,
 int MyToggleLuiGeeGuideCommandHandler(XPLMCommandRef inCommand,
                                       XPLMCommandPhase inPhase,
                                       void* inRefcon);
+int MyToggleImGeeShowcaseCommandHandler(XPLMCommandRef inCommand,
+                                        XPLMCommandPhase inPhase,
+                                        void* inRefcon);
 int MyToggleModernXplmGuideCommandHandler(XPLMCommandRef inCommand,
                                           XPLMCommandPhase inPhase,
                                           void* inRefcon);
@@ -11448,6 +11453,10 @@ PLUGIN_API void XPluginDisable(void)
     {
         XPLMUnregisterCommandHandler(MyToggleLuiGeeGuideCommand, MyToggleLuiGeeGuideCommandHandler, 0, nullptr);
     }
+    if (MyToggleImGeeShowcaseCommand != nullptr)
+    {
+        XPLMUnregisterCommandHandler(MyToggleImGeeShowcaseCommand, MyToggleImGeeShowcaseCommandHandler, 0, nullptr);
+    }
     if (MyToggleModernXplmGuideCommand != nullptr)
     {
         XPLMUnregisterCommandHandler(MyToggleModernXplmGuideCommand, MyToggleModernXplmGuideCommandHandler, 0, nullptr);
@@ -11516,6 +11525,7 @@ PLUGIN_API int XPluginEnable(void)
     MyReloadScriptsCommand = XPLMCreateCommand("FlyWithLua/debugging/reload_scripts", "Reload all Lua script files.");
     MyToggleReferenceManualCommand = XPLMCreateCommand("FlyWithLua/Docs/toggle_reference_manual", "Toggle FlyWithLua NG+ Reference Manual window.");
     MyToggleLuiGeeGuideCommand = XPLMCreateCommand("FlyWithLua/LuiGee/toggle_guide", "Toggle FlyWithLua LuiGee UX Guide window.");
+    MyToggleImGeeShowcaseCommand = XPLMCreateCommand("FlyWithLua/ImGee/toggle_demo", "Toggle ImGee Interactive Showcase window (C++ toolkit demo).");
     MyToggleModernXplmGuideCommand = XPLMCreateCommand("FlyWithLua/Docs/toggle_modern_xplm_guide", "Toggle FlyWithLua Modern XPLM API Guide window.");
     MyToggleDevConsoleCommand = XPLMCreateCommand("FlyWithLua/dev_console/toggle", "Toggle FlyWithLua Developer Console window.");
     MyOpenDevConsolePromptCommand = XPLMCreateCommand("FlyWithLua/dev_console/open_prompt", "Open FlyWithLua Developer Console and focus Lua prompt.");
@@ -11533,6 +11543,10 @@ PLUGIN_API int XPluginEnable(void)
                                nullptr);
     XPLMRegisterCommandHandler(MyToggleLuiGeeGuideCommand,
                                MyToggleLuiGeeGuideCommandHandler,
+                               0,
+                               nullptr);
+    XPLMRegisterCommandHandler(MyToggleImGeeShowcaseCommand,
+                               MyToggleImGeeShowcaseCommandHandler,
                                0,
                                nullptr);
     XPLMRegisterCommandHandler(MyToggleModernXplmGuideCommand,
@@ -12183,6 +12197,7 @@ float MyEveryFrameLoopCallback(
     macrobrowser::OnFlightLoopTick();
     toast::OnFlightLoopTick();
     ticker::OnFlightLoopTick();
+    imgee_showcase::OnFlightLoopTick();
     flwnd::processPendingWindowActions();
     const bool reloadedDuringThisTick = (LuaResetCount != resetsBeforeTick);
 
@@ -12281,6 +12296,17 @@ int MyToggleLuiGeeGuideCommandHandler(XPLMCommandRef /*inCommand*/,
     if (inPhase == xplm_CommandBegin)
     {
         flwnd::ToggleBuiltInLuiGeeGuide();
+    }
+    return 0;
+}
+
+int MyToggleImGeeShowcaseCommandHandler(XPLMCommandRef /*inCommand*/,
+                                        XPLMCommandPhase inPhase,
+                                        void* /*inRefcon*/)
+{
+    if (inPhase == xplm_CommandBegin)
+    {
+        imgee_showcase::ToggleWindow();
     }
     return 0;
 }

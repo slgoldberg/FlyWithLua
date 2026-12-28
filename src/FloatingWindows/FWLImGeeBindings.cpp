@@ -5,6 +5,7 @@
 #include "FWLDocWindow.h"
 #include "../FWLToast.h"
 #include "../FWLTicker.h"
+#include "../FWLImGeeShowcase.h"
 #include "../FlyWithLuaImGui.h"
 #include "../FlyWithLua.h"
 #include "imgui.h"
@@ -4907,6 +4908,16 @@ static int LuaGetImGeeDemoZoom(lua_State* L) {
     lua_pushnumber(L, static_cast<lua_Number>(ImGui::GetImGeeDemoZoom()));
     return 1;
 }
+
+static int LuaOpenImGeeShowcase(lua_State*) {
+    flywithlua::imgee_showcase::OpenWindow();
+    return 0;
+}
+
+static int LuaToggleImGeeShowcase(lua_State*) {
+    flywithlua::imgee_showcase::ToggleWindow();
+    return 0;
+}
 #endif // IMGEE_DEMO_H
 
 // --- Live Hardware Modifier Key Query (ImgWindow::GetModifierKeys / XP 12.4.4+) ---
@@ -5617,6 +5628,9 @@ static int LuaTickerConfigure(lua_State* L) {
         ReadOptBoolField(L, 1, "pause_on_hover", nullptr, cfg.pause_on_hover);
         ReadOptBoolField(L, 1, "force_opaque_backdrop", "opaque", cfg.force_opaque_backdrop);
         ReadOptBoolField(L, 1, "show_repeat_badge", nullptr, cfg.show_repeat_badge);
+#if defined(IMGEE_TICKER_DISMISS_BUTTON_DEFINED)
+        ReadOptBoolField(L, 1, "show_dismiss_button", "dismiss_button", cfg.show_dismiss_button);
+#endif
         ReadOptFloatField(L, 1, "vr_duration_multiplier", nullptr, cfg.vr_duration_multiplier);
         ReadOptFloatField(L, 1, "zoom_scale", "zoom", cfg.zoom_scale);
     }, persist);
@@ -5644,6 +5658,9 @@ static int LuaTickerGetConfig(lua_State* L) {
     lua_pushboolean(L, cfg.pause_on_hover ? 1 : 0);    lua_setfield(L, -2, "pause_on_hover");
     lua_pushboolean(L, cfg.force_opaque_backdrop ? 1 : 0); lua_setfield(L, -2, "force_opaque_backdrop");
     lua_pushboolean(L, cfg.show_repeat_badge ? 1 : 0); lua_setfield(L, -2, "show_repeat_badge");
+#if defined(IMGEE_TICKER_DISMISS_BUTTON_DEFINED)
+    lua_pushboolean(L, cfg.show_dismiss_button ? 1 : 0); lua_setfield(L, -2, "show_dismiss_button");
+#endif
     lua_pushnumber(L, cfg.vr_duration_multiplier);     lua_setfield(L, -2, "vr_duration_multiplier");
     lua_pushnumber(L, cfg.zoom_scale);                 lua_setfield(L, -2, "zoom_scale");
     return 1;
@@ -6950,6 +6967,10 @@ void InitImGeeSupport(lua_State* L) {
     lua_pushcfunction(L, LuaToggleResetImGeeDemoZoom);        lua_setfield(L, -2, "toggle_reset_imgee_demo_zoom");
     lua_pushcfunction(L, LuaGetImGeeDemoZoom);                lua_setfield(L, -2, "GetImGeeDemoZoom");
     lua_pushcfunction(L, LuaGetImGeeDemoZoom);                lua_setfield(L, -2, "get_imgee_demo_zoom");
+    lua_pushcfunction(L, LuaOpenImGeeShowcase);               lua_setfield(L, -2, "OpenImGeeShowcase");
+    lua_pushcfunction(L, LuaOpenImGeeShowcase);               lua_setfield(L, -2, "open_imgee_showcase");
+    lua_pushcfunction(L, LuaToggleImGeeShowcase);             lua_setfield(L, -2, "ToggleImGeeShowcase");
+    lua_pushcfunction(L, LuaToggleImGeeShowcase);             lua_setfield(L, -2, "toggle_imgee_showcase");
 #endif
 
     // 19. Live Hardware Modifier Keys (XPLMGetModifierKeys / OS fallback)

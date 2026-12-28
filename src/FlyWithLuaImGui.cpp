@@ -19,6 +19,7 @@
 #include "FWLDevConsole.h"
 #include "FWLToast.h"
 #include "FWLTicker.h"
+#include "FWLImGeeShowcase.h"
 #include "FWLMacroBrowser.h"
 #include "FloatingWindows/FWLIntegration.h"
 #include "FloatingWindows/FWLImGeeBindings.h"
@@ -488,6 +489,7 @@ void TeardownImGui()
     flywithlua::devcon::CloseWindow();
     flywithlua::toast::Shutdown();
     flywithlua::ticker::Shutdown();
+    flywithlua::imgee_showcase::Shutdown();
     flywithlua::scu::CloseAlertWindow();
     flwnd::CloseBuiltInDocWindows();
     flywithlua::ClearImGeeMarkdownTextures();

@@ -160,72 +160,12 @@ function toggle_luigee_demo()
     end
 end
 
--- Live In-Sim User Guide Window (native C++ FlyWithLua built-in ImgDocWindow)
-local imgee_showcase_wnd = nil
-
-function imgee_showcase_on_build(wnd, x, y)
-    local showcase_title = "ImGee Interactive Showcase (v" .. imgee_ver .. ")"
-    local supports_transparency = not (float_wnd_is_popped and float_wnd_is_popped(wnd))
-    if float_wnd_begin_chrome_body then
-        if float_wnd_begin_chrome_body(wnd, showcase_title, true) then
-            if imgui.PushFont then imgui.PushFont("Roboto-Regular-16") end
-            if imgui.ShowImGeeDemoContent then
-                imgui.ShowImGeeDemoContent("##FWLImGeeShowcase", supports_transparency)
-            else
-                imgui.TextUnformatted("ImGee Interactive Showcase is not available in this build.")
-            end
-            if imgui.PopFont then imgui.PopFont() end
-        end
-        float_wnd_end_chrome_body()
-    else
-        if imgui.PushFont then imgui.PushFont("Roboto-Regular-16") end
-        if imgui.ShowImGeeDemoContent then
-            imgui.ShowImGeeDemoContent("##FWLImGeeShowcase", supports_transparency)
-        else
-            imgui.TextUnformatted("ImGee Interactive Showcase is not available in this build.")
-        end
-        if imgui.PopFont then imgui.PopFont() end
-    end
-end
-
-function imgee_showcase_on_close(wnd)
-    if imgee_showcase_wnd then
-        float_wnd_destroy(imgee_showcase_wnd)
-        imgee_showcase_wnd = nil
-    end
-end
-
+-- Launchers for FlyWithLua's built-in native C++ ImGee Interactive Showcase & User Guide windows
 function open_imgee_showcase_window()
-    if imgee_showcase_wnd then
-        float_wnd_set_visible(imgee_showcase_wnd, true)
-        float_wnd_bring_to_front(imgee_showcase_wnd)
-        return
-    end
-    -- Decoration 3 = xplm_WindowDecorationSelfDecoratedResizable (true glass-capable transparent window!)
-    imgee_showcase_wnd = float_wnd_create(940, 690, 3, true)
-    float_wnd_set_title(imgee_showcase_wnd, "ImGee Interactive Showcase (v" .. imgee_ver .. ")")
-    float_wnd_set_imgui_builder(imgee_showcase_wnd, "imgee_showcase_on_build")
-    float_wnd_set_onclose(imgee_showcase_wnd, "imgee_showcase_on_close")
-    if float_wnd_set_resizing_limits then
-        float_wnd_set_resizing_limits(imgee_showcase_wnd, 640, 440, 10000, 10000)
-    end
-    if float_wnd_set_scrolling then
-        float_wnd_set_scrolling(imgee_showcase_wnd, false)
-    end
-end
-
-function close_imgee_showcase_window()
-    if imgee_showcase_wnd then
-        float_wnd_destroy(imgee_showcase_wnd)
-        imgee_showcase_wnd = nil
-    end
-end
-
-function toggle_imgee_showcase_window()
-    if imgee_showcase_wnd then
-        close_imgee_showcase_window()
+    if imgui.OpenImGeeShowcase then
+        imgui.OpenImGeeShowcase()
     else
-        open_imgee_showcase_window()
+        command_once("FlyWithLua/ImGee/toggle_demo")
     end
 end
 
@@ -235,17 +175,6 @@ function open_luigee_user_guide()
     elseif imgui.OpenDocument then
         imgui.OpenDocument("Resources/plugins/FlyWithLua/Documentation/Guides/FlyWithLua_LuiGee_UX_Guide.pdf")
     end
-end
-
--- Command Registration for Showcase (Main demo command/macro is auto-registered via create_luigee_window)
-if imgui.ShowImGeeDemoContent then
-    create_command(
-        "FlyWithLua/ImGee/toggle_demo",
-        "Toggle ImGee Interactive Widget Demo window",
-        "toggle_imgee_showcase_window()",
-        "",
-        ""
-    )
 end
 
 -- Configure responsive tooltips (~0.4s delay at 60fps instead of 1.1s)
@@ -1511,7 +1440,7 @@ imgui.MD.Text("Status: <pill icon=live_radar color=#3498db>ONLINE</pill>")
                     end
                     imgui.TimedTooltip.TextMD("Launches `Documentation/md/FlyWithLua_LuiGee_UX_Guide.md` in a dedicated `ImgDocWindow` with TOC jump, **Find in Doc**, opacity, themes, and Retina lightboxes.")
 
-                    if imgui.ShowImGeeDemoContent then
+                    if imgui.OpenImGeeShowcase or imgui.ShowImGeeDemoContent then
                         imgui.SameLine()
                         local launch_showcase = false
                         if imgui.ButtonIcon then
@@ -1522,7 +1451,7 @@ imgui.MD.Text("Status: <pill icon=live_radar color=#3498db>ONLINE</pill>")
                         if launch_showcase then
                             open_imgee_showcase_window()
                         end
-                        imgui.TimedTooltip.TextMD("Opens a dedicated X-Plane floating window running `imgui.ShowImGeeDemoContent()` (`ImGee v" .. imgee_ver .. "`), mirroring `ImGui::ShowDemoWindow`.")
+                        imgui.TimedTooltip.TextMD("Opens FlyWithLua's built-in C++ `ImGee Interactive Showcase` window (`ImGee v" .. imgee_ver .. "`, command `FlyWithLua/ImGee/toggle_demo` / `imgui.OpenImGeeShowcase()`).")
                     end
 
                     imgui.Spacing()
