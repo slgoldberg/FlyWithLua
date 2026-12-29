@@ -7,6 +7,7 @@
 
 namespace ImGui {
 struct ToastRequest;
+struct ToastConfig;
 }
 
 namespace flywithlua {
@@ -25,6 +26,16 @@ uint64_t PostFromLua(ImGui::ToastRequest req, int luaCallbackRef);
 void PostQuarantineAlert(int newlyQuarantinedCount, int totalQuarantinedCount);
 void PostQuarantinePresentReminder(int totalQuarantinedCount);
 void PostReloadSuccess(int activeCount, int skippedCount);
+void PostScriptMoved(const std::string& scriptLabel, bool movedToScripts);
+
+// Safely mutate or inspect the shared ToastConfig (persisting to fwl_prefs.ini when requested).
+void ModifyConfig(const std::function<void(ImGui::ToastConfig&)>& mutator, bool persist = true);
+ImGui::ToastConfig GetConfigCopy();
+
+// User quick-config strip ([Gear] / right-click / Ctrl+Wheel) opt-in/out & state:
+void SetAllowUserQuickConfig(bool enable);
+bool GetAllowUserQuickConfig();
+bool IsQuickConfigOpen();
 
 // Programmatic control (also exposed to LuiGee Lua bindings):
 bool Dismiss(uint64_t id);

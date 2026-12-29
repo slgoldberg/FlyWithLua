@@ -35,6 +35,8 @@ public:
 // Layer-3 XPLM window creation, visibility, VR-move, and placement calls run strictly
 // on the flight loop via ImgWindow::DeferAction() (never inside DrawWindowCB).
 ImGui::ToastManager gToastManager;
+ImGui::ToastConfig gToastConfigCache;
+bool gConfigInitializedFromIni = false;
 std::unique_ptr<FWLToastWindow> gToastWindow;
 uint64_t gLuaCallbackGeneration = 1;
 uint64_t gShutdownEpoch = 1;
@@ -44,8 +46,41 @@ bool gSyncQueued = false;
 bool gPendingBringToFront = false;
 bool gPendingPreviewUpdate = false;
 bool gDesiredPreviewEnabled = false;
+bool gDesiredAllowQuickConfig = true;
 std::string gDesiredPreviewTitle = "FlyWithLua Alert Position";
 std::string gDesiredPreviewBody  = "Drag to reposition alerts, then click Done.";
+
+void InitDefaultToastConfig(ImGui::ToastConfig& cfg) {
+    cfg.max_visible           = 3;
+    cfg.min_width             = 220.0f;
+    cfg.max_width             = 360.0f;
+    cfg.zoom_scale            = 0.85f;
+    cfg.force_opaque_backdrop = true;
+    cfg.show_progress_bar     = true;
+    cfg.show_dismiss_button   = true;
+    cfg.allow_body_consume    = true;
+    cfg.pause_all_on_hover    = true;
+}
+
+void EnsureConfigCacheFromIni() {
+    if (gConfigInitializedFromIni) {
+        return;
+    }
+    gConfigInitializedFromIni = true;
+    InitDefaultToastConfig(gToastConfigCache);
+    const std::string savedState = flywithlua::ChromeDetail::ReadPrefFromIni("ToastState");
+    if (!savedState.empty()) {
+#if defined(IMGEE_TOAST_SERIALIZE_DEFINED)
+        ImGui::DeserializeToastConfig(savedState.c_str(), gToastConfigCache);
+#endif
+    }
+}
+
+void PersistToastState(ImgToastWindow* win) {
+    if (win) {
+        flywithlua::scu::UpdatePrefInIniFile("ToastState", win->ExportStateString());
+    }
+}
 
 void InvokeLuaToastCallback(uint64_t expectedGen, int fnRef) {
     if (fnRef == LUA_NOREF || expectedGen != gLuaCallbackGeneration) {
@@ -77,22 +112,16 @@ ImgToastWindow* EnsureToastWindowOnFlightLoop() {
         return nullptr;
     }
 
+    EnsureConfigCacheFromIni();
     ImGuiContext* prevCtx = ImGui::GetCurrentContext();
 
     auto win = std::make_unique<FWLToastWindow>("FlyWithLua Alerts", WindowAnchor::TopCenter(), &gToastManager);
     win->SetAvoidTopMenuBar(true);
     win->SetAllowRightDragMove(true);
     win->SetAllowLeftDragHandle(true);
+    win->SetAllowUserQuickConfig(gDesiredAllowQuickConfig);
 
-    auto& cfg = win->GetConfig();
-    cfg.max_visible           = 3;
-    cfg.min_width             = 280.0f;
-    cfg.max_width             = 480.0f;
-    cfg.force_opaque_backdrop = true;
-    cfg.show_progress_bar     = true;
-    cfg.show_dismiss_button   = true;
-    cfg.allow_body_consume    = true;
-    cfg.pause_all_on_hover    = true;
+    InitDefaultToastConfig(win->GetConfig());
 
     // Apply FlyWithLua's Charcoal palette while preserving transparent outer chrome
     win->WithToastContext([]() {
@@ -104,6 +133,15 @@ ImgToastWindow* EnsureToastWindowOnFlightLoop() {
     if (!savedState.empty()) {
         win->ImportStateString(savedState.c_str());
     }
+    // Re-apply any config edits made before the window was constructed (while preserving
+    // runtime-only quick-config toggle state managed by ImgToastWindow).
+    {
+        const bool prevShowCfg = win->GetConfig().show_config_button;
+        const bool prevCfgOpen = win->GetConfig().config_open;
+        win->GetConfig() = gToastConfigCache;
+        win->GetConfig().show_config_button = prevShowCfg;
+        win->GetConfig().config_open = prevCfgOpen;
+    }
     // Enforce the VR auto-hide default (overrides any legacy vrp=1 saved by earlier dev builds
     // so idle alerts never leave an invisible VR raycast box floating in the cockpit).
     win->SetVrPersistentIdle(false);
@@ -111,7 +149,14 @@ ImgToastWindow* EnsureToastWindowOnFlightLoop() {
     ImgToastWindow* rawWin = win.get();
     win->SetOnPositionChangedCallback([rawWin](int /*ax*/, int /*ay*/) {
         if (rawWin) {
-            flywithlua::scu::UpdatePrefInIniFile("ToastState", rawWin->ExportStateString());
+            gToastConfigCache = rawWin->GetConfig();
+            PersistToastState(rawWin);
+        }
+    });
+    win->SetOnUserStateChangedCallback([rawWin]() {
+        if (rawWin) {
+            gToastConfigCache = rawWin->GetConfig();
+            PersistToastState(rawWin);
         }
     });
 
@@ -138,6 +183,15 @@ void FlushToastWindowSyncOnFlightLoop() {
     if (!win) {
         return;
     }
+
+    {
+        const bool prevShowCfg = win->GetConfig().show_config_button;
+        const bool prevCfgOpen = win->GetConfig().config_open;
+        win->GetConfig() = gToastConfigCache;
+        win->GetConfig().show_config_button = prevShowCfg;
+        win->GetConfig().config_open = prevCfgOpen;
+    }
+    win->SetAllowUserQuickConfig(gDesiredAllowQuickConfig);
 
     if (applyPreview) {
         win->SetPlacementPreview(gDesiredPreviewEnabled, gDesiredPreviewTitle, gDesiredPreviewBody);
@@ -282,6 +336,23 @@ void PostReloadSuccess(int activeCount, int skippedCount) {
     Post(std::move(req));
 }
 
+void PostScriptMoved(const std::string& scriptLabel, bool movedToScripts) {
+    ImGui::ToastRequest req;
+    req.severity     = movedToScripts ? ImGui::ToastSeverity::Success : ImGui::ToastSeverity::Info;
+    req.priority     = 25;
+    req.duration_sec = 4.0f;
+    req.use_markdown = true;
+    req.dedupe_key   = "fwl_script_move";
+    if (movedToScripts) {
+        req.title = "Moved to Scripts/ & Loading";
+        req.body  = "**`" + scriptLabel + "`** is now in **`Scripts/`** and will auto-load on every flight.";
+    } else {
+        req.title = "Moved to Scripts (disabled)/";
+        req.body  = "**`" + scriptLabel + "`** was moved to **`Scripts (disabled)/`**. Reloading scripts...";
+    }
+    Post(std::move(req));
+}
+
 bool Dismiss(uint64_t id) {
     const bool ok = gToastManager.Dismiss(id);
     if (ok) {
@@ -327,6 +398,51 @@ int ActiveCount() {
     return gToastManager.ActiveCount(static_cast<double>(XPLMGetElapsedTime()));
 }
 
+void ModifyConfig(const std::function<void(ImGui::ToastConfig&)>& mutator, bool persist) {
+    if (!mutator) {
+        return;
+    }
+    EnsureConfigCacheFromIni();
+    mutator(gToastConfigCache);
+
+    const uint64_t epoch = gShutdownEpoch;
+    ImgWindow::DeferAction([epoch, persist]() {
+        if (epoch != gShutdownEpoch) return;
+        if (ImgToastWindow* win = gToastWindow.get()) {
+            const bool prevShowCfg = win->GetConfig().show_config_button;
+            const bool prevCfgOpen = win->GetConfig().config_open;
+            win->GetConfig() = gToastConfigCache;
+            win->GetConfig().show_config_button = prevShowCfg;
+            win->GetConfig().config_open = prevCfgOpen;
+            if (persist) {
+                PersistToastState(win);
+            }
+        } else if (persist) {
+            if (ImgToastWindow* created = EnsureToastWindowOnFlightLoop()) {
+                PersistToastState(created);
+            }
+        }
+    });
+}
+
+ImGui::ToastConfig GetConfigCopy() {
+    EnsureConfigCacheFromIni();
+    return gToastConfigCache;
+}
+
+void SetAllowUserQuickConfig(bool enable) {
+    gDesiredAllowQuickConfig = enable;
+    ScheduleToastWindowSync(false);
+}
+
+bool GetAllowUserQuickConfig() {
+    return gDesiredAllowQuickConfig;
+}
+
+bool IsQuickConfigOpen() {
+    return gToastWindow ? gToastWindow->IsQuickConfigOpen() : false;
+}
+
 void SetPlacementPreview(bool enable, const std::string& title, const std::string& body) {
     gDesiredPreviewEnabled = enable;
     gDesiredPreviewTitle   = title;
@@ -347,7 +463,8 @@ void ResetPosition() {
     ImgWindow::DeferAction([epoch]() {
         if (epoch != gShutdownEpoch || !gToastWindow) return;
         gToastWindow->ResetToScreenAnchor();
-        flywithlua::scu::UpdatePrefInIniFile("ToastState", gToastWindow->ExportStateString());
+        gToastConfigCache = gToastWindow->GetConfig();
+        PersistToastState(gToastWindow.get());
     });
 }
 
@@ -380,6 +497,8 @@ void Shutdown() {
     gPendingBringToFront = false;
     gPendingPreviewUpdate = false;
     gDesiredPreviewEnabled = false;
+    gDesiredAllowQuickConfig = true;
+    gConfigInitializedFromIni = false;
     if (gToastWindow) {
         ImGuiContext* prevCtx = ImGui::GetCurrentContext();
         gToastWindow.reset();

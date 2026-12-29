@@ -496,6 +496,13 @@ FWLLuiGeeWindow::FWLLuiGeeWindow(const LuiGeeWindowConfig& cfg)
         GetWindowGeometry(mLastPersistedL, mLastPersistedT, mLastPersistedR, mLastPersistedB);
     }
 
+    // Persist appearance/zoom edits triggered via ImgWindowChrome OS-modifier wheel shortcuts
+    // (Ctrl/Cmd+Wheel zoom, Alt/Option+Wheel Glass opacity) or core move/resize commits.
+    SetOnUserStateChangedCallback([this]() {
+        mPrefsDirty = true;
+        savePrefsNow();
+    });
+
     applyThemeToCurrentContext();
     if (cfg.visible) {
         moveFromOrToVR();

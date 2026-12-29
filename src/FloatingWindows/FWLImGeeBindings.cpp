@@ -5475,6 +5475,63 @@ static int LuaToastResetPosition(lua_State* /*L*/) {
     return 0;
 }
 
+static int LuaToastConfigure(lua_State* L) {
+    if (lua_gettop(L) < 1 || !lua_istable(L, 1)) {
+        return 0;
+    }
+    bool persist = true;
+    ReadOptBoolField(L, 1, "persist", nullptr, persist);
+
+    flywithlua::toast::ModifyConfig([L](ImGui::ToastConfig& cfg) {
+        ReadOptIntField(L, 1, "max_visible", "max_toasts", cfg.max_visible);
+        ReadOptFloatField(L, 1, "min_width", nullptr, cfg.min_width);
+        ReadOptFloatField(L, 1, "max_width", nullptr, cfg.max_width);
+        ReadOptFloatField(L, 1, "fade_in_sec", nullptr, cfg.fade_in_sec);
+        ReadOptFloatField(L, 1, "fade_out_sec", nullptr, cfg.fade_out_sec);
+        ReadOptBoolField(L, 1, "force_opaque_backdrop", "opaque", cfg.force_opaque_backdrop);
+        ReadOptBoolField(L, 1, "show_progress_bar", "progress_bar", cfg.show_progress_bar);
+        ReadOptBoolField(L, 1, "show_dismiss_button", "dismiss_button", cfg.show_dismiss_button);
+        ReadOptBoolField(L, 1, "allow_body_consume", nullptr, cfg.allow_body_consume);
+        ReadOptBoolField(L, 1, "grow_upward", nullptr, cfg.grow_upward);
+        ReadOptBoolField(L, 1, "pause_all_on_hover", nullptr, cfg.pause_all_on_hover);
+        ReadOptFloatField(L, 1, "vr_duration_multiplier", nullptr, cfg.vr_duration_multiplier);
+        ReadOptBoolField(L, 1, "show_vr_hold_button", nullptr, cfg.show_vr_hold_button);
+        ReadOptFloatField(L, 1, "zoom_scale", "zoom", cfg.zoom_scale);
+    }, persist);
+    return 0;
+}
+
+static int LuaToastGetConfig(lua_State* L) {
+    const ImGui::ToastConfig cfg = flywithlua::toast::GetConfigCopy();
+    lua_newtable(L);
+    lua_pushinteger(L, cfg.max_visible);                   lua_setfield(L, -2, "max_visible");
+    lua_pushnumber(L, cfg.min_width);                      lua_setfield(L, -2, "min_width");
+    lua_pushnumber(L, cfg.max_width);                      lua_setfield(L, -2, "max_width");
+    lua_pushnumber(L, cfg.fade_in_sec);                    lua_setfield(L, -2, "fade_in_sec");
+    lua_pushnumber(L, cfg.fade_out_sec);                   lua_setfield(L, -2, "fade_out_sec");
+    lua_pushboolean(L, cfg.force_opaque_backdrop ? 1 : 0); lua_setfield(L, -2, "force_opaque_backdrop");
+    lua_pushboolean(L, cfg.show_progress_bar ? 1 : 0);     lua_setfield(L, -2, "show_progress_bar");
+    lua_pushboolean(L, cfg.show_dismiss_button ? 1 : 0);   lua_setfield(L, -2, "show_dismiss_button");
+    lua_pushboolean(L, cfg.allow_body_consume ? 1 : 0);    lua_setfield(L, -2, "allow_body_consume");
+    lua_pushboolean(L, cfg.grow_upward ? 1 : 0);           lua_setfield(L, -2, "grow_upward");
+    lua_pushboolean(L, cfg.pause_all_on_hover ? 1 : 0);    lua_setfield(L, -2, "pause_all_on_hover");
+    lua_pushnumber(L, cfg.vr_duration_multiplier);         lua_setfield(L, -2, "vr_duration_multiplier");
+    lua_pushboolean(L, cfg.show_vr_hold_button ? 1 : 0);   lua_setfield(L, -2, "show_vr_hold_button");
+    lua_pushnumber(L, cfg.zoom_scale);                     lua_setfield(L, -2, "zoom_scale");
+    return 1;
+}
+
+static int LuaToastSetAllowUserQuickConfig(lua_State* L) {
+    const bool enable = (lua_gettop(L) >= 1) ? (lua_toboolean(L, 1) != 0) : true;
+    flywithlua::toast::SetAllowUserQuickConfig(enable);
+    return 0;
+}
+
+static int LuaToastIsQuickConfigOpen(lua_State* L) {
+    lua_pushboolean(L, flywithlua::toast::IsQuickConfigOpen() ? 1 : 0);
+    return 1;
+}
+
 #if defined(IMGUI_TICKER_H)
 // Ephemeral Ticker / Screencast Command Log & ATC Closed Captions Bindings (ImGee v1.8.0 Slice 4B-2)
 static ImGui::TickerLayout ParseTickerLayoutLua(lua_State* L, int idx, ImGui::TickerLayout fallback) {
@@ -5764,6 +5821,17 @@ static int LuaTickerIsPlacementPreview(lua_State* L) {
 static int LuaTickerResetPosition(lua_State* /*L*/) {
     flywithlua::ticker::ResetPosition();
     return 0;
+}
+
+static int LuaTickerSetAllowUserQuickConfig(lua_State* L) {
+    const bool enable = (lua_gettop(L) >= 1) ? (lua_toboolean(L, 1) != 0) : true;
+    flywithlua::ticker::SetAllowUserQuickConfig(enable);
+    return 0;
+}
+
+static int LuaTickerIsQuickConfigOpen(lua_State* L) {
+    lua_pushboolean(L, flywithlua::ticker::IsQuickConfigOpen() ? 1 : 0);
+    return 1;
 }
 #endif // IMGUI_TICKER_H
 
@@ -7196,6 +7264,14 @@ void InitImGeeSupport(lua_State* L) {
     lua_pushcfunction(L, LuaToastIsPlacementPreview);         lua_setfield(L, -2, "is_placement_preview");
     lua_pushcfunction(L, LuaToastResetPosition);              lua_setfield(L, -2, "ResetPosition");
     lua_pushcfunction(L, LuaToastResetPosition);              lua_setfield(L, -2, "reset_position");
+    lua_pushcfunction(L, LuaToastConfigure);                  lua_setfield(L, -2, "Configure");
+    lua_pushcfunction(L, LuaToastConfigure);                  lua_setfield(L, -2, "configure");
+    lua_pushcfunction(L, LuaToastGetConfig);                  lua_setfield(L, -2, "GetConfig");
+    lua_pushcfunction(L, LuaToastGetConfig);                  lua_setfield(L, -2, "get_config");
+    lua_pushcfunction(L, LuaToastSetAllowUserQuickConfig);    lua_setfield(L, -2, "SetAllowUserQuickConfig");
+    lua_pushcfunction(L, LuaToastSetAllowUserQuickConfig);    lua_setfield(L, -2, "set_allow_user_quick_config");
+    lua_pushcfunction(L, LuaToastIsQuickConfigOpen);          lua_setfield(L, -2, "IsQuickConfigOpen");
+    lua_pushcfunction(L, LuaToastIsQuickConfigOpen);          lua_setfield(L, -2, "is_quick_config_open");
     lua_setfield(L, -2, "Toast");
 
     lua_register(L, "luigee_toast", LuaToastPost);
@@ -7243,6 +7319,10 @@ void InitImGeeSupport(lua_State* L) {
     lua_pushcfunction(L, LuaTickerIsPlacementPreview);         lua_setfield(L, -2, "is_placement_preview");
     lua_pushcfunction(L, LuaTickerResetPosition);              lua_setfield(L, -2, "ResetPosition");
     lua_pushcfunction(L, LuaTickerResetPosition);              lua_setfield(L, -2, "reset_position");
+    lua_pushcfunction(L, LuaTickerSetAllowUserQuickConfig);    lua_setfield(L, -2, "SetAllowUserQuickConfig");
+    lua_pushcfunction(L, LuaTickerSetAllowUserQuickConfig);    lua_setfield(L, -2, "set_allow_user_quick_config");
+    lua_pushcfunction(L, LuaTickerIsQuickConfigOpen);          lua_setfield(L, -2, "IsQuickConfigOpen");
+    lua_pushcfunction(L, LuaTickerIsQuickConfigOpen);          lua_setfield(L, -2, "is_quick_config_open");
 
     lua_newtable(L);
     lua_pushinteger(L, static_cast<int>(ImGui::TickerLayout::VerticalStack));   lua_setfield(L, -2, "VerticalStack");

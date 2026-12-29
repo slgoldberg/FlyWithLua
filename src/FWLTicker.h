@@ -30,6 +30,11 @@ size_t HistoryCount();
 void ModifyConfig(const std::function<void(ImGui::TickerConfig&)>& mutator, bool persist = true);
 ImGui::TickerConfig GetConfigCopy();
 
+// User quick-config strip ([Gear] / right-click / Ctrl+Wheel) opt-in/out & state:
+void SetAllowUserQuickConfig(bool enable);
+bool GetAllowUserQuickConfig();
+bool IsQuickConfigOpen();
+
 // Screen anchor & history log drawer controls:
 void SetScreenAnchor(float x, float y, int marginX = 24, int marginY = 24, bool persist = true);
 void SetHistoryLogOpen(bool open);

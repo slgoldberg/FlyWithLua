@@ -46,6 +46,7 @@ std::string gDesiredPreviewBody  = "Drag to reposition ticker / captions, then c
 bool gPendingHistoryOpenUpdate = false;
 bool gDesiredHistoryOpen = false;
 bool gDesiredOpenHistoryOnClick = true;
+bool gDesiredAllowQuickConfig = true;
 std::string gDesiredHistoryTitle = "Ticker History";
 std::vector<std::string> gDesiredHistoryCategories;
 bool gPendingHistoryCategoriesUpdate = false;
@@ -85,6 +86,7 @@ ImgTickerWindow* EnsureTickerWindowOnFlightLoop() {
     win->SetAvoidTopMenuBar(true);
     win->SetAllowRightDragMove(true);
     win->SetAllowLeftDragHandle(true);
+    win->SetAllowUserQuickConfig(gDesiredAllowQuickConfig);
     win->SetOpenHistoryOnStripClick(gDesiredOpenHistoryOnClick);
     win->SetHistoryLogTitle(gDesiredHistoryTitle);
     if (!gDesiredHistoryCategories.empty()) {
@@ -102,7 +104,13 @@ ImgTickerWindow* EnsureTickerWindowOnFlightLoop() {
         win->ImportStateString(savedState.c_str());
     }
     // Re-apply any config edits made before the window was constructed
-    win->GetConfig() = gTickerConfigCache;
+    {
+        const bool prevShowCfg = win->GetConfig().show_config_button;
+        const bool prevCfgOpen = win->GetConfig().config_open;
+        win->GetConfig() = gTickerConfigCache;
+        win->GetConfig().show_config_button = prevShowCfg;
+        win->GetConfig().config_open = prevCfgOpen;
+    }
     // Enforce the VR auto-hide default (overrides any legacy vrp=1 saved by earlier dev builds
     // so idle tickers never leave an invisible VR raycast box floating in the cockpit).
     win->SetVrPersistentIdle(false);
@@ -110,7 +118,14 @@ ImgTickerWindow* EnsureTickerWindowOnFlightLoop() {
     ImgTickerWindow* rawWin = win.get();
     win->SetOnPositionChangedCallback([rawWin](int /*ax*/, int /*ay*/) {
         if (rawWin) {
-            flywithlua::scu::UpdatePrefInIniFile("TickerState", rawWin->ExportStateString());
+            gTickerConfigCache = rawWin->GetConfig();
+            PersistTickerState(rawWin);
+        }
+    });
+    win->SetOnUserStateChangedCallback([rawWin]() {
+        if (rawWin) {
+            gTickerConfigCache = rawWin->GetConfig();
+            PersistTickerState(rawWin);
         }
     });
 
@@ -141,7 +156,14 @@ void FlushTickerWindowSyncOnFlightLoop() {
         return;
     }
 
-    win->GetConfig() = gTickerConfigCache;
+    {
+        const bool prevShowCfg = win->GetConfig().show_config_button;
+        const bool prevCfgOpen = win->GetConfig().config_open;
+        win->GetConfig() = gTickerConfigCache;
+        win->GetConfig().show_config_button = prevShowCfg;
+        win->GetConfig().config_open = prevCfgOpen;
+    }
+    win->SetAllowUserQuickConfig(gDesiredAllowQuickConfig);
     win->SetOpenHistoryOnStripClick(gDesiredOpenHistoryOnClick);
     win->SetHistoryLogTitle(gDesiredHistoryTitle);
     if (applyCategories) {
@@ -231,6 +253,19 @@ void ModifyConfig(const std::function<void(ImGui::TickerConfig&)>& mutator, bool
 ImGui::TickerConfig GetConfigCopy() {
     EnsureConfigCacheFromIni();
     return gTickerConfigCache;
+}
+
+void SetAllowUserQuickConfig(bool enable) {
+    gDesiredAllowQuickConfig = enable;
+    ScheduleTickerWindowSync();
+}
+
+bool GetAllowUserQuickConfig() {
+    return gDesiredAllowQuickConfig;
+}
+
+bool IsQuickConfigOpen() {
+    return gTickerWindow ? gTickerWindow->IsQuickConfigOpen() : false;
 }
 
 void SetScreenAnchor(float x, float y, int marginX, int marginY, bool persist) {
@@ -326,6 +361,7 @@ void Shutdown() {
     gDesiredPreviewEnabled = false;
     gPendingHistoryOpenUpdate = false;
     gDesiredHistoryOpen = false;
+    gDesiredAllowQuickConfig = true;
     gPendingHistoryCategoriesUpdate = false;
     gConfigInitializedFromIni = false;
     if (gTickerWindow) {
