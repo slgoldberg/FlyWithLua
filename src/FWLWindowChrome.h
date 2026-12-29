@@ -152,6 +152,12 @@ inline void LoadWindowChromePrefs(const char* idPrefix, FWLWindowChromeState& st
     }
     state.committedWindowZoom = state.contentZoom;
     wnd.SetCurrentZoomScale(state.contentZoom);
+#if defined(IMGWINDOW_VR_RECENTER_DEFINED)
+    std::string vrfStr = ChromeDetail::ReadPrefFromIni(pfx + "VrFollow");
+    if (!vrfStr.empty()) {
+        wnd.SetVrFollowOnTeleport(std::atoi(vrfStr.c_str()) != 0);
+    }
+#endif
     wnd.GetWindowGeometry(state.lastPersistedL, state.lastPersistedT,
                           state.lastPersistedR, state.lastPersistedB);
 }
@@ -424,7 +430,12 @@ inline bool BeginWindowChromeBody(
         ImDrawList* dl = ImGui::GetWindowDrawList();
 
         const float closeW = 22.0f;
-        const float popW = showPopBtn ? 22.0f : 0.0f;
+#if defined(IMGWINDOW_VR_RECENTER_DEFINED)
+        const bool showVrFollowBtn = inVR;
+#else
+        const bool showVrFollowBtn = false;
+#endif
+        const float popW = (showPopBtn || showVrFollowBtn) ? 22.0f : 0.0f;
 
         // Close [X] button (far left)
         ImGui::SetCursorPos(ImVec2(padX, topBarY));
@@ -459,11 +470,43 @@ inline bool BeginWindowChromeBody(
             ImGui::PopStyleColor(2);
             ImGui::TimedTooltip::TextMD("**Pop Out Window**\n\nDetach into a separate OS desktop window.");
         }
+#if defined(IMGWINDOW_VR_RECENTER_DEFINED)
+        else if (showVrFollowBtn) {
+            // VR-only Row-1 "Follow on Teleport" magnet toggle (matches upstream WindowChrome / ImgDocWindow)
+            const bool vrFollowOn = wnd.GetVrFollowOnTeleport();
+            ImGui::SetCursorPos(ImVec2(std::max(padX + closeW + 24.0f, winW - padX - popW), topBarY));
+            const ImVec4 bgCol = vrFollowOn ? ImVec4(0.18f, 0.48f, 0.78f, 0.85f) : ImVec4(0.32f, 0.34f, 0.38f, 0.38f);
+            const ImVec4 hovCol = vrFollowOn ? ImVec4(0.24f, 0.58f, 0.90f, 0.95f) : ImVec4(0.30f, 0.52f, 0.78f, 0.85f);
+            ImGui::PushStyleColor(ImGuiCol_Button, bgCol);
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, hovCol);
+            ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0.0f, 0.0f));
+            if (ImGui::ButtonLink("##ChromeVrFollow", ImVec2(popW, barItemH))) {
+                const bool nextVal = !vrFollowOn;
+                wnd.SetVrFollowOnTeleport(nextVal);
+                flywithlua::scu::UpdatePrefInIniFile(std::string(cfg.idPrefix) + "VrFollow", nextVal ? "1" : "0");
+            }
+            const ImVec2 btnMin = ImGui::GetItemRectMin();
+            const ImVec2 btnMax = ImGui::GetItemRectMax();
+            const bool hov = ImGui::IsItemHovered();
+            const float iconSz = std::min(btnMax.x - btnMin.x, btnMax.y - btnMin.y) * 0.68f;
+            const ImVec2 iconPos(
+                std::floor(0.5f * (btnMin.x + btnMax.x - iconSz)),
+                std::floor(0.5f * (btnMin.y + btnMax.y - iconSz)));
+            const ImU32 iconCol = (vrFollowOn || hov) ? IM_COL32(255, 255, 255, 255) : IM_COL32(220, 225, 232, 220);
+            ImGui::DrawIconUnified(dl, iconPos, iconSz, iconCol, "magnet");
+            ImGui::PopStyleVar();
+            ImGui::PopStyleColor(2);
+            ImGui::TimedTooltip::TextMD(
+                vrFollowOn
+                    ? "**VR Follow on Teleport: ON**\n\nThis window automatically recenters in front of you after VR seat-hops and external walkarounds.\n\n*Click to unpin and leave parked in place.*"
+                    : "**VR Follow on Teleport: OFF**\n\nThis window stays parked where you placed it in 3D space.\n\n*Click to have it automatically follow you when you teleport in VR.*");
+        }
+#endif
 
-        // Unobstructed full-width title/drag zone between [X] and [Pop Out] (2D drag only; VR uses native 3D handle)
+        // Unobstructed full-width title/drag zone between [X] and [Pop Out / VR Follow] (2D drag only; VR uses native 3D handle)
         const int dragL = static_cast<int>(padX + closeW + 6.0f);
         const int dragR = static_cast<int>(std::max(static_cast<float>(dragL + 24),
-                                                    winW - padX - (showPopBtn ? (popW + 6.0f) : 0.0f)));
+                                                    winW - padX - ((showPopBtn || showVrFollowBtn) ? (popW + 6.0f) : 0.0f)));
         const int dragT = static_cast<int>(topBarY);
         const int dragB = static_cast<int>(topBarY + barItemH);
         if (!inVR) {

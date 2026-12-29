@@ -466,9 +466,13 @@ FWLLuiGeeWindow::FWLLuiGeeWindow(const LuiGeeWindowConfig& cfg)
         if (itCursors != mPrefs.end() && !itCursors->second.empty()) {
             mChromeState.dynamic_cursors = (std::atoi(itCursors->second.c_str()) != 0);
         }
+        auto itVrFollow = mPrefs.find("VrFollow");
+        if (itVrFollow != mPrefs.end() && !itVrFollow->second.empty()) {
+            mConfig.vrFollowOnTeleport = (std::atoi(itVrFollow->second.c_str()) != 0);
+        }
     }
     setImguiCursorHandling(mChromeState.dynamic_cursors);
-    if (cfg.vrFollowOnTeleport) {
+    if (mConfig.vrFollowOnTeleport) {
         setVrFollowOnTeleport(true);
     }
 
@@ -572,6 +576,7 @@ void FWLLuiGeeWindow::savePrefsNow() {
     mPrefs["Saturation"] = std::to_string(static_cast<int>(std::round(mChromeState.opaque_saturation * 100.0f)));
     mPrefs["Zoom"] = std::to_string(static_cast<int>(std::round(mChromeState.GetZoom() * 100.0f)));
     mPrefs["Cursors"] = mChromeState.dynamic_cursors ? "1" : "0";
+    mPrefs["VrFollow"] = getVrFollowOnTeleport() ? "1" : "0";
 
     try {
         std::filesystem::path p(mPrefsPath);

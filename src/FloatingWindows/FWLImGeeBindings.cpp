@@ -534,6 +534,14 @@ void UpdateImGeeMarkdownFonts() {
 #if defined(IMGEE_ATTRIBUTION_BADGE_DEFINED)
     // Register FlyWithLua / LuiGee as the active host attribution for ImGeeStamp / ImGeeBadge
     ImGui::SetImGeeHostAttribution("FlyWithLua / LuiGee", flywithlua::GetPluginVersionNo());
+#if defined(IMGEE_USER_GUIDE_BRANDING_DEFINED)
+    // Brand the built-in plain-English End-User Guide for FlyWithLua / LuiGee
+    ImGui::ImGeeUserGuideBranding guideBrand;
+    guideBrand.display_brand = "LuiGee";
+    guideBrand.product_name  = "FlyWithLua";
+    guideBrand.guide_title   = "LuiGee User Guide";
+    ImGui::SetImGeeUserGuideBranding(guideBrand);
+#endif
 #endif
 }
 
@@ -6113,10 +6121,38 @@ static int LuaGetImGeeUserGuideMarkdown(lua_State* L) {
 
 // imgui.OpenImGeeUserGuide([custom_title])
 static int LuaOpenImGeeUserGuide(lua_State* L) {
-    const char* customTitle = lua_isnoneornil(L, 1) ? "ImGee User Guide" : luaL_checkstring(L, 1);
+    const char* customTitle = lua_isnoneornil(L, 1) ? nullptr : luaL_checkstring(L, 1);
     ImgDocWindow::LaunchImGeeUserGuide(ImGui::GetImGeeUserGuideMarkdown(), customTitle, nullptr);
     return 0;
 }
+
+#if defined(IMGEE_USER_GUIDE_BRANDING_DEFINED)
+// imgui.SetImGeeUserGuideBranding({ display_brand=..., product_name=..., custom_section_md=..., guide_title=... })
+static int LuaSetImGeeUserGuideBranding(lua_State* L) {
+    if (lua_gettop(L) < 1 || !lua_istable(L, 1)) {
+        return 0;
+    }
+    std::string displayBrand, productName, customSection, guideTitle;
+    const bool hasBrand   = ReadOptStringField(L, 1, "display_brand", "brand", displayBrand);
+    const bool hasProduct = ReadOptStringField(L, 1, "product_name", "product", productName);
+    const bool hasCustom  = ReadOptStringField(L, 1, "custom_section_md", "custom_section", customSection);
+    const bool hasTitle   = ReadOptStringField(L, 1, "guide_title", "title", guideTitle);
+
+    ImGui::ImGeeUserGuideBranding b;
+    b.display_brand     = (hasBrand   && !displayBrand.empty())  ? displayBrand.c_str()  : nullptr;
+    b.product_name      = (hasProduct && !productName.empty())   ? productName.c_str()   : nullptr;
+    b.custom_section_md = (hasCustom  && !customSection.empty()) ? customSection.c_str() : nullptr;
+    b.guide_title       = (hasTitle   && !guideTitle.empty())    ? guideTitle.c_str()    : nullptr;
+    ImGui::SetImGeeUserGuideBranding(b);
+    return 0;
+}
+
+// imgui.ClearImGeeUserGuideBranding()
+static int LuaClearImGeeUserGuideBranding(lua_State* /*L*/) {
+    ImGui::ClearImGeeUserGuideBranding();
+    return 0;
+}
+#endif // IMGEE_USER_GUIDE_BRANDING_DEFINED
 #endif // IMGEE_ATTRIBUTION_BADGE_DEFINED
 
 #if defined(IMGWINDOW_VR_RECENTER_DEFINED)
@@ -7404,6 +7440,12 @@ void InitImGeeSupport(lua_State* L) {
     lua_pushcfunction(L, LuaGetImGeeUserGuideMarkdown);       lua_setfield(L, -2, "get_imgee_user_guide_markdown");
     lua_pushcfunction(L, LuaOpenImGeeUserGuide);              lua_setfield(L, -2, "OpenImGeeUserGuide");
     lua_pushcfunction(L, LuaOpenImGeeUserGuide);              lua_setfield(L, -2, "open_imgee_user_guide");
+#if defined(IMGEE_USER_GUIDE_BRANDING_DEFINED)
+    lua_pushcfunction(L, LuaSetImGeeUserGuideBranding);       lua_setfield(L, -2, "SetImGeeUserGuideBranding");
+    lua_pushcfunction(L, LuaSetImGeeUserGuideBranding);       lua_setfield(L, -2, "set_imgee_user_guide_branding");
+    lua_pushcfunction(L, LuaClearImGeeUserGuideBranding);     lua_setfield(L, -2, "ClearImGeeUserGuideBranding");
+    lua_pushcfunction(L, LuaClearImGeeUserGuideBranding);     lua_setfield(L, -2, "clear_imgee_user_guide_branding");
+#endif
 #endif
 
 #if defined(IMGWINDOW_VR_RECENTER_DEFINED)
