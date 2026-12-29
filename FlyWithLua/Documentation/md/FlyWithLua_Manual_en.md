@@ -7,8 +7,8 @@
 
 <img src="../images/manual/FlyWithLua_logo.jpg" align="right" width="270" alt="FlyWithLua Logo" nocaption />
 
-**Version:** FlyWithLua NG+ v2.9.1 (X-Plane 12 & X-Plane 11 -- macOS, Linux, Windows)  
-**Updated:** December 23, 2026  
+**Version:** FlyWithLua NG+ v2.9.2 (X-Plane 12 & X-Plane 11 -- macOS, Linux, Windows)  
+**Updated:** December 29, 2026  
 **Authors:** Carsten Lynker & William R. Good *(with contributions from Steven L. Goldberg and the FlyWithLua community)*
 
 **Companion Guides Included in `FlyWithLua/Documentation/Guides/`:**
@@ -1248,6 +1248,9 @@ Queries the live hardware modifier keys at any time (inside flight loops, comman
 #### 5.6.2 `status = XPLMGetProLicenseStatus()`
 Returns `xplm_ProLicense_Unknown` (0), `xplm_ProLicense_NotLicensed` (1), or `xplm_ProLicense_Licensed` (2) on X-Plane 12.4.4+ (returns `xplm_ProLicense_Unknown` on older X-Plane builds).
 
+#### 5.6.3 `path = XPLMGetSystemPath()`
+Returns the full path to the X-Plane installation root directory (matching `SYSTEM_DIRECTORY`, provided so ported C / FFI code can call `XPLMGetSystemPath()` directly without FFI).
+
 ---
 
 ### 5.7 Display, Screen & Multi-Monitor Queries (`XPLMDisplay`)
@@ -1267,6 +1270,61 @@ Returns a 1-based Lua array of tables describing every OS monitor's bounds in **
 
 #### 5.7.5 `monitors = XPLMGetAllMonitorBoundsGlobal()`
 Returns a 1-based Lua array of tables describing each full-screen X-Plane monitor's bounds in **boxels** within X-Plane's global desktop space (monitors without a full-screen X-Plane display are omitted). Each entry contains `MonitorIndex`, `inLeft`, `inTop`, `inRight`, and `inBottom`.
+
+---
+
+### 5.8 Aircraft & AI / Multiplayer Control (`XPLMPlanes`)
+Starting with FlyWithLua **v2.9.2**, scripts can inspect loaded aircraft models and manage exclusive AI / multiplayer aircraft slots natively without LuaJIT FFI boilerplate. Constant `XPLM_USER_AIRCRAFT` (`0`) identifies the user's aircraft.
+
+| Function | Returns / Behavior |
+| :--- | :--- |
+| `total, active, controller = XPLMCountAircraft()` | Returns total aircraft slots, currently active aircraft count (including the user aircraft), and the controlling `XPLMPluginID`. |
+| `filename, full_path = XPLMGetNthAircraftModel(index)` | Returns the `.acf` filename and full path for aircraft `index` (`0` = user aircraft). Returns `"", ""` safely if `index` is out of range. |
+| `ok = XPLMAcquirePlanes([paths_tbl [, callback]])` | Requests exclusive access to AI / multiplayer planes (`true` if granted immediately). Pass `nil` or a 1-based table of full `.acf` paths (use `""` to skip a slot), plus an optional callback function or global function name invoked if access becomes available later. |
+| `XPLMReleasePlanes()` | Releases exclusive aircraft access and cancels any pending `XPLMAcquirePlanes` callback. FlyWithLua also calls this automatically on `Reload Scripts` and plugin disable. |
+| `XPLMSetActiveAircraftCount(count)` | Sets the number of active aircraft (clamped to `>= 1`; requires exclusive access). |
+| `XPLMSetAircraftModel(index, full_acf_path)` | Loads an `.acf` model into AI slot `index` (`index >= 1`; requires exclusive access). |
+| `XPLMDisableAIForPlane(index)` | Disables X-Plane's AI flight model for slot `index` (`index >= 1`) so your script can drive its position directly. |
+
+<!-- vspace-ui: 8 -->
+```lua
+local total, active, controller = XPLMCountAircraft()
+local acf_file, acf_path = XPLMGetNthAircraftModel(XPLM_USER_AIRCRAFT)
+logMsg(string.format("User aircraft: %s (%d / %d active)", acf_file, active, total))
+```
+<!-- vspace-ui: 8 -->
+
+---
+
+### 5.9 3D Object Instancing (`XPLMScenery` & `XPLMInstance`)
+Starting with FlyWithLua **v2.9.2**, scripts can load `.obj` models and place or animate 3D object instances natively without LuaJIT FFI or legacy OpenGL drawing callbacks. FlyWithLua tracks every Lua-created instance and loaded object handle and **automatically destroys instances and unloads objects** on `Reload Scripts` and plugin disable so scripts never leave orphaned 3D objects floating in the simulator.
+
+| Function | Tier | Returns / Behavior |
+| :--- | :--- | :--- |
+| `obj = XPLMLoadObject(rel_path)` | XPLM 200 | Loads an `.obj` file (path relative to X-Plane's root directory) and returns an opaque `XPLMObjectRef` handle, or `nil` on failure. |
+| `XPLMUnloadObject(obj)` | XPLM 200 | Releases one reference to a loaded `XPLMObjectRef` (safe no-op if `nil` or already unloaded). |
+| `inst = XPLMCreateInstance(obj [, datarefs_tbl])` | XPLM 300 | Creates a managed 3D `XPLMInstanceRef` for `obj`. Pass an optional 1-based table of dataref name strings driven by the object; FlyWithLua builds the required `NULL`-terminated C array automatically. |
+| `XPLMDestroyInstance(inst)` | XPLM 300 | Destroys an `XPLMInstanceRef` (safe no-op if `nil` or already destroyed). |
+| `XPLMInstanceSetPosition(inst, pos [, data_tbl])` | XPLM 300 | Moves `inst` and updates its optional float dataref array (`data_tbl`, 1-based). Accepts either a table `{ x, y, z, pitch, heading, roll }` (or `the`/`psi`/`phi` aliases) or 6 flat numbers `x, y, z, pitch, heading, roll`. Call from a flight loop or UI callback -- never inside a draw callback. |
+| `XPLMInstanceSetPositionDouble(inst, pos [, data_tbl])` | XPLM 420 | Double-precision variant of `XPLMInstanceSetPosition` (dynamically resolved via `DynaXPLM`; falls back cleanly to single-precision `XPLMInstanceSetPosition` on older X-Plane builds). |
+| `ok = XPLMInstanceSetAutoShift(inst)` | XPLM 420 | Tells X-Plane to shift a static instance automatically whenever the local OpenGL coordinate origin shifts (`true` if supported on this X-Plane version, `false` otherwise). |
+| `ok = XPLMInstanceSetCoordinateSpace(inst, space [, acf_idx])` | XPLM 440 | Places `inst` in an alternate coordinate space on X-Plane 12.4.4+ (`xplm_CoordSpace_World` = `0`, `xplm_CoordSpace_AircraftInterior` = `1`, `xplm_CoordSpace_AircraftExterior` = `2`, `xplm_CoordSpace_Camera` = `3`; `acf_idx` defaults to `0`). Returns `true` if supported, `false` otherwise. |
+
+<!-- vspace-ui: 8 -->
+```lua
+local obj  = XPLMLoadObject("Resources/default scenery/sim objects/dynamic/balloon.obj")
+local inst = obj and XPLMCreateInstance(obj) or nil
+
+function update_my_object()
+    if not inst then return end
+    local x = XPLMGetDatad(XPLMFindDataRef("sim/flightmodel/position/local_x"))
+    local y = XPLMGetDatad(XPLMFindDataRef("sim/flightmodel/position/local_y"))
+    local z = XPLMGetDatad(XPLMFindDataRef("sim/flightmodel/position/local_z"))
+    XPLMInstanceSetPositionDouble(inst, { x = x, y = y + 10.0, z = z, pitch = 0, heading = 0, roll = 0 })
+end
+do_every_frame("update_my_object()")
+```
+<!-- vspace-ui: 8 -->
 
 <!-- pagebreak -->
 

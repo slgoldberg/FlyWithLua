@@ -5,8 +5,8 @@
 
 # FlyWithLua Modern XPLM SDK API Guide
 
-**FlyWithLua 2.9.0+ -- Powered by DynaXPLM (XPLM 200 through XPLM 440+)**  
-*Developer Reference for Hardened DataRef Accessors, Reload-Safe Custom Menus, Plugin Queries, Live Weather, and Multi-Device FMS Flight Plans*
+**FlyWithLua 2.9.0+ / 2.9.2+ -- Powered by DynaXPLM (XPLM 200 through XPLM 440+)**  
+*Developer Reference for Hardened DataRef Accessors, Reload-Safe Custom Menus, Plugin & Aircraft Queries, 3D Object Instancing, Live Weather, and Multi-Device FMS Flight Plans*
 
 > **December 2026**  
 > **Authors:** Steven L. Goldberg (`@slgoldberg`) and the FlyWithLua Team  
@@ -16,7 +16,7 @@
 
 ## 1. Overview & Single-Binary Compatibility
 
-FlyWithLua **v2.9.0+** hardens Carsten's classic `XPLMDataAccess` wrappers and adds direct, reload-safe Lua bindings for modern X-Plane SDK entrypoints -- eliminating the need for fragile LuaJIT `ffi` C declarations and raw pointer management for common tasks like custom `Plugins` menus, byte/string DataRefs, DataRef introspection, live METAR/weather queries, multi-device FMS flight plans, and live hardware modifier keys.
+FlyWithLua **v2.9.0+** (expanded in **v2.9.2+**) hardens Carsten's classic `XPLMDataAccess` wrappers and adds direct, reload-safe Lua bindings for modern X-Plane SDK entrypoints -- eliminating the need for fragile LuaJIT `ffi` C declarations and raw pointer management for custom `Plugins` menus, byte/string DataRefs, DataRef introspection, AI/multiplayer aircraft control (`XPLMPlanes`), 3D object instancing (`XPLMInstance`), live METAR/weather queries, multi-device FMS flight plans, and live hardware modifier keys.
 
 All `XPLM 400 - 440+` APIs are resolved dynamically at runtime via **`DynaXPLM`** (`XPLMFindSymbol()`) with zero load-time import-table coupling and version-matched `structSize` handling:
 - **On X-Plane 12:** Every supported `XPLM 400 / 410 / 420 / 440` function activates automatically (including version-extended fields on XP 12.1.4+ and XP 12.4.4+).
@@ -218,5 +218,69 @@ All 13 XP12 multi-device FMS flight-plan functions are dynamically resolved via 
 - **`flags, shift, ctrl, alt, is_live = get_modifier_keys([fall_back])` / `XPLMGetModifierKeys([fall_back])`** -- Queries live hardware modifier keys at any time (flight loops, commands, ImGui callbacks -- not restricted to `do_on_keystroke`), returning the `XPLMKeyFlags` bitmask (`xplm_ShiftFlag` = `1`, `xplm_OptionAltFlag` = `2`, `xplm_ControlFlag` = `4`, `xplm_CapsLockFlag` = `32`) plus convenience booleans (`shift`, `ctrl`, `alt`, `is_live`).
   - `get_modifier_keys([fall_back])` (and `imgui.GetModifierKeys([fall_back])` / `imgui.get_modifier_keys([fall_back])`) defaults to `fall_back = true` (native `XPLMGetModifierKeys()` on XP 12.4.4+ with live OS fallback on older X-Plane builds; pass `false` for strict XPLM 440-only behavior).
   - `XPLMGetModifierKeys([fall_back])` defaults to `fall_back = false` (strict XPLM 440 semantics -- returns `nil` on pre-12.4.4 X-Plane unless `true` is passed).
+- **`path = XPLMGetSystemPath()`** -- Returns the full X-Plane root directory path string (matching `SYSTEM_DIRECTORY`, helpful when porting C or FFI scripts directly).
 - **`status = XPLMGetProLicenseStatus()`** -- Returns `xplm_ProLicense_Unknown` (`0`), `xplm_ProLicense_NotLicensed` (`1`), or `xplm_ProLicense_Licensed` (`2`) (dynamically resolved via `DynaXPLM`; returns `xplm_ProLicense_Unknown` on older X-Plane builds).
-- **AI Aircraft / FFI Reload Hardening:** On `Reload Scripts` and plugin disable, FlyWithLua defensively calls `XPLMReleasePlanes()` before `lua_close()` so any third-party script that called `XPLMAcquirePlanes()` via LuaJIT FFI cannot leave a dangling C callback pointing into a closed Lua VM.
+- **Reload Hardening:** On `Reload Scripts` and plugin disable, FlyWithLua defensively clears Lua callbacks, destroys any remaining Lua-owned `XPLMInstanceRef` handles, unloads Lua-owned `XPLMObjectRef` handles, and calls `XPLMReleasePlanes()` before `lua_close()` so scripts cannot leave orphaned 3D objects or dangling C callbacks pointing into a closed Lua VM.
+
+---
+
+## 8. Aircraft & AI / Multiplayer Control (`XPLMPlanes` -- v2.9.2+)
+
+Inspect loaded user/AI aircraft models and manage exclusive AI/TCAS aircraft control directly from Lua with zero FFI boilerplate (`XPLM_USER_AIRCRAFT` = `0`).
+
+| Function | Returns / Behavior |
+| :--- | :--- |
+| `total, active, controller = XPLMCountAircraft()` | Total aircraft slots, active aircraft count (including the user's aircraft), and controlling `XPLMPluginID`. |
+| `filename, full_path = XPLMGetNthAircraftModel(index)` | `.acf` filename and full path for 0-based `index` (`0` = user aircraft); returns `"", ""` safely if out of range. |
+| `ok = XPLMAcquirePlanes([paths_tbl [, callback]])` | Requests exclusive access (`true` if granted). Pass `nil` or a 1-based table of full `.acf` paths (`""` skips a slot) and an optional Lua function or global function name called if access frees up later. |
+| `XPLMReleasePlanes()` | Releases exclusive aircraft ownership and cancels any pending waiter callback (also called automatically on reload/disable). |
+| `XPLMSetActiveAircraftCount(count)` | Sets active aircraft count (clamped `>= 1`; requires exclusive access). |
+| `XPLMSetAircraftModel(index, full_acf_path)` | Loads an `.acf` model into AI slot `index` (`index >= 1`; requires exclusive access). |
+| `XPLMDisableAIForPlane(index)` | Disables X-Plane AI physics for slot `index` (`index >= 1`). |
+
+```lua
+local total, active, controller = XPLMCountAircraft()
+local acf_file, acf_path = XPLMGetNthAircraftModel(XPLM_USER_AIRCRAFT)
+logMsg(string.format("Loaded %s (%d/%d active, ctrl=%d)", acf_file, active, total, controller))
+```
+
+---
+
+## 9. 3D Object Instancing (`XPLMScenery` & `XPLMInstance` -- v2.9.2+)
+
+Load `.obj` assets and place or animate 3D instances natively across X-Plane 11 and X-Plane 12 (with `DynaXPLM` dynamic resolution for XPLM 420 double-precision positioning, auto-shift, and XPLM 440 coordinate spaces). Every handle created by Lua is tracked and automatically cleaned up (instances destroyed before objects are unloaded) on `Reload Scripts` and plugin disable.
+
+| Function | Tier | Returns / Behavior |
+| :--- | :--- | :--- |
+| `obj = XPLMLoadObject(rel_path)` | XPLM 200 | Loads an `.obj` path relative to X-Plane root -> opaque `XPLMObjectRef` or `nil`. |
+| `XPLMUnloadObject(obj)` | XPLM 200 | Unloads one reference to `obj` (safe no-op if `nil` or already unloaded). |
+| `inst = XPLMCreateInstance(obj [, datarefs_tbl])` | XPLM 300 | Creates a tracked `XPLMInstanceRef` with an optional 1-based list of animated dataref names. |
+| `XPLMDestroyInstance(inst)` | XPLM 300 | Destroys `inst` (safe no-op if `nil` or already destroyed). |
+| `XPLMInstanceSetPosition(inst, pos [, data_tbl])` | XPLM 300 | Updates position & optional 1-based float dataref values. `pos` may be `{ x, y, z, pitch, heading, roll }` (`the`/`psi`/`phi` aliases supported) or 6 flat numbers. Call from a flight loop or UI callback (never inside `do_every_draw`). |
+| `XPLMInstanceSetPositionDouble(inst, pos [, data_tbl])` | XPLM 420 | Double-precision positioning via `DynaXPLM` (automatically falls back to `XPLMInstanceSetPosition` on older X-Plane builds). |
+| `ok = XPLMInstanceSetAutoShift(inst)` | XPLM 420 | Enables automatic OpenGL-origin shift tracking for static instances (`true` if supported, `false` otherwise). |
+| `ok = XPLMInstanceSetCoordinateSpace(inst, space [, acf_idx])` | XPLM 440 | Switches coordinate space on XP 12.4.4+ (`true` if supported, `false` otherwise; `acf_idx` defaults to `0`). |
+
+### Coordinate Space Constants (`XPLM 440`)
+
+| Constant | Value | Meaning |
+| :--- | :---: | :--- |
+| `xplm_CoordSpace_World` | `0` | Standard local OpenGL world coordinates (default). |
+| `xplm_CoordSpace_AircraftInterior` | `1` | Aircraft-local interior space (ideal for 3D cockpit objects/tablets). |
+| `xplm_CoordSpace_AircraftExterior` | `2` | Aircraft-local exterior space (external attachments / ground gear). |
+| `xplm_CoordSpace_Camera` | `3` | Camera-relative space. |
+
+```lua
+-- Zero-FFI 3D object placement using native XPLMInstance + XPLMPlanes
+local sys = XPLMGetSystemPath():gsub("\\", "/")
+local _, acf_path = XPLMGetNthAircraftModel(XPLM_USER_AIRCRAFT)
+local acf_dir = acf_path:gsub("\\", "/"):sub(#sys + 1):match("^(.*[/])") or ""
+
+local obj  = XPLMLoadObject(acf_dir .. "objects/my_prop.obj")
+local inst = obj and XPLMCreateInstance(obj) or nil
+if inst and XPLMHasSymbol("XPLMInstanceSetCoordinateSpace") then
+    -- On XP 12.4.4+, attach directly in aircraft-interior coordinates (no manual trig!)
+    XPLMInstanceSetCoordinateSpace(inst, xplm_CoordSpace_AircraftInterior, XPLM_USER_AIRCRAFT)
+    XPLMInstanceSetPositionDouble(inst, 0.25, -0.05, -0.55, 0.0, -15.0, 0.0)
+end
+```
