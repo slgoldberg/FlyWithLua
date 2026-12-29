@@ -9776,9 +9776,11 @@ void ResetLuaEngine()
     flwnd::deinitFloatingWindowSupport();
 
     // Release any AI/TCAS aircraft ownership (or pending XPLMAcquirePlanes waiter callback) acquired by
-    // Lua FFI scripts BEFORE closing the LuaJIT state, so X-Plane cannot later invoke a dead FFI trampoline.
+    // Lua scripts (native XPLMPlanes or FFI) BEFORE closing the LuaJIT state, so X-Plane cannot later
+    // invoke a dead callback/trampoline.
     if (hadInitializedLuaState)
     {
+        ResetModernXPLMState(FWLLua);
         XPLMReleasePlanes();
     }
 
@@ -11398,6 +11400,7 @@ PLUGIN_API void XPluginDisable(void)
     // close Lua
     if (gLuaStateInitialized)
     {
+        ResetModernXPLMState(FWLLua);
         XPLMReleasePlanes();
     }
     LuaIsRunning = false;

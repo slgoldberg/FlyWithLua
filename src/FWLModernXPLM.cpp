@@ -8,6 +8,9 @@
 #include "ImgWindow/contrib/DynaXPLM/dyna_XPLMUtilities.h"
 #include "ImgWindow/contrib/DynaXPLM/dyna_XPLMWeather.h"
 
+#include "XPLMPlanes.h"
+
+#include <cstdint>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -525,7 +528,221 @@ int LuaXPLMGetProLicenseStatus(lua_State* L) {
     return 1;
 }
 
+// ---------------------------------------------------------------------------
+// XPLMPlanes -- Native AI / Multiplayer Aircraft & TCAS Control API
+// (Eliminates the need for LuaJIT FFI boilerplate to inspect or acquire planes)
+// ---------------------------------------------------------------------------
+
+uint64_t    gPlanesCallbackGen = 1;
+int         gPlanesAvailFnRef  = LUA_NOREF;
+std::string gPlanesAvailFnName;
+
+void ClearPlanesAvailCallback(lua_State* L) {
+    ++gPlanesCallbackGen;
+    if (L != nullptr && gPlanesAvailFnRef != LUA_NOREF) {
+        luaL_unref(L, LUA_REGISTRYINDEX, gPlanesAvailFnRef);
+    }
+    gPlanesAvailFnRef = LUA_NOREF;
+    gPlanesAvailFnName.clear();
+}
+
+void PlanesAvailableTrampoline(void* inRefcon) {
+    const uint64_t expectedGen = static_cast<uint64_t>(reinterpret_cast<uintptr_t>(inRefcon));
+    if (expectedGen != gPlanesCallbackGen) {
+        return;
+    }
+    if (!flywithlua::LuaIsRunning || flywithlua::FWLLua == nullptr) {
+        gPlanesAvailFnRef = LUA_NOREF;
+        gPlanesAvailFnName.clear();
+        return;
+    }
+    lua_State* L = flywithlua::FWLLua;
+    const int fnRef = gPlanesAvailFnRef;
+    const std::string fnName = gPlanesAvailFnName;
+    gPlanesAvailFnRef = LUA_NOREF;
+    gPlanesAvailFnName.clear();
+
+    const int savedTop = lua_gettop(L);
+    bool pushed = false;
+    if (fnRef != LUA_NOREF) {
+        lua_rawgeti(L, LUA_REGISTRYINDEX, fnRef);
+        luaL_unref(L, LUA_REGISTRYINDEX, fnRef);
+        pushed = lua_isfunction(L, -1);
+    } else if (!fnName.empty()) {
+        lua_getglobal(L, fnName.c_str());
+        pushed = lua_isfunction(L, -1);
+    }
+
+    if (pushed) {
+        if (lua_pcall(L, 0, 0, 0) != 0) {
+            const char* err = lua_tostring(L, -1);
+            logMsg(logToDevCon, std::string("FlyWithLua Error: XPLMAcquirePlanes callback failed: ") +
+                                (err ? err : "(unknown error)"));
+        }
+    }
+    lua_settop(L, savedTop);
+}
+
+// XPLMCountAircraft() -> totalAircraft, activeAircraft, controllerPluginID
+int LuaXPLMCountAircraft(lua_State* L) {
+    int total = 0;
+    int active = 0;
+    XPLMPluginID controller = XPLM_NO_PLUGIN_ID;
+    XPLMCountAircraft(&total, &active, &controller);
+    lua_pushinteger(L, total);
+    lua_pushinteger(L, active);
+    lua_pushinteger(L, static_cast<lua_Integer>(controller));
+    return 3;
+}
+
+// XPLMGetNthAircraftModel(index) -> fileName, fullPath  (0 = user aircraft; returns "", "" if out of range)
+int LuaXPLMGetNthAircraftModel(lua_State* L) {
+    if (!lua_isnumber(L, 1)) {
+        logMsg(logToDevCon, "FlyWithLua Error: Wrong argument to function XPLMGetNthAircraftModel.");
+        LuaIsRunning = false;
+        return 0;
+    }
+    const int index = static_cast<int>(lua_tointeger(L, 1));
+    int total = 0;
+    int active = 0;
+    XPLMPluginID controller = XPLM_NO_PLUGIN_ID;
+    XPLMCountAircraft(&total, &active, &controller);
+    if (index < 0 || index >= total) {
+        lua_pushliteral(L, "");
+        lua_pushliteral(L, "");
+        return 2;
+    }
+    char fileName[512] = {};
+    char fullPath[1024] = {};
+    XPLMGetNthAircraftModel(index, fileName, fullPath);
+    fileName[sizeof(fileName) - 1] = '\0';
+    fullPath[sizeof(fullPath) - 1] = '\0';
+    lua_pushstring(L, fileName);
+    lua_pushstring(L, fullPath);
+    return 2;
+}
+
+// XPLMAcquirePlanes([aircraftPathsTable [, callbackFnOrName]]) -> acquired (boolean)
+int LuaXPLMAcquirePlanes(lua_State* L) {
+    std::vector<std::string> pathStorage;
+    std::vector<char*> pathPtrs;
+    char** aircraftArg = nullptr;
+
+    if (!lua_isnoneornil(L, 1)) {
+        if (!lua_istable(L, 1)) {
+            logMsg(logToDevCon, "FlyWithLua Error: XPLMAcquirePlanes arg 1 must be a table of paths or nil.");
+            LuaIsRunning = false;
+            return 0;
+        }
+        const int n = static_cast<int>(lua_objlen(L, 1));
+        pathStorage.reserve(static_cast<size_t>(n));
+        for (int i = 1; i <= n; ++i) {
+            lua_rawgeti(L, 1, i);
+            const char* s = lua_isstring(L, -1) ? lua_tostring(L, -1) : "";
+            pathStorage.emplace_back(s ? s : "");
+            lua_pop(L, 1);
+        }
+        pathPtrs.reserve(pathStorage.size() + 1u);
+        for (std::string& s : pathStorage) {
+            pathPtrs.push_back(s.empty() ? const_cast<char*>("") : &s[0]);
+        }
+        pathPtrs.push_back(nullptr);
+        aircraftArg = pathPtrs.data();
+    }
+
+    XPLMPlanesAvailable_f cbPtr = nullptr;
+    void* refcon = nullptr;
+    ClearPlanesAvailCallback(L);
+
+    if (!lua_isnoneornil(L, 2)) {
+        if (lua_isfunction(L, 2)) {
+            lua_pushvalue(L, 2);
+            gPlanesAvailFnRef = luaL_ref(L, LUA_REGISTRYINDEX);
+            cbPtr = PlanesAvailableTrampoline;
+            refcon = reinterpret_cast<void*>(static_cast<uintptr_t>(gPlanesCallbackGen));
+        } else if (lua_isstring(L, 2)) {
+            const char* fnName = lua_tostring(L, 2);
+            if (fnName && fnName[0] != '\0') {
+                gPlanesAvailFnName = fnName;
+                cbPtr = PlanesAvailableTrampoline;
+                refcon = reinterpret_cast<void*>(static_cast<uintptr_t>(gPlanesCallbackGen));
+            }
+        } else {
+            logMsg(logToDevCon, "FlyWithLua Error: XPLMAcquirePlanes arg 2 must be a function, function name, or nil.");
+            LuaIsRunning = false;
+            return 0;
+        }
+    }
+
+    const int acquired = XPLMAcquirePlanes(aircraftArg, cbPtr, refcon);
+    if (acquired != 0) {
+        // Per XPLMPlanes.h, callback is never invoked when access is granted immediately.
+        ClearPlanesAvailCallback(L);
+    }
+    lua_pushboolean(L, acquired != 0 ? 1 : 0);
+    return 1;
+}
+
+// XPLMReleasePlanes()
+int LuaXPLMReleasePlanes(lua_State* L) {
+    ClearPlanesAvailCallback(L);
+    XPLMReleasePlanes();
+    return 0;
+}
+
+// XPLMSetActiveAircraftCount(count)
+int LuaXPLMSetActiveAircraftCount(lua_State* L) {
+    if (!lua_isnumber(L, 1)) {
+        logMsg(logToDevCon, "FlyWithLua Error: Wrong argument to function XPLMSetActiveAircraftCount.");
+        LuaIsRunning = false;
+        return 0;
+    }
+    int count = static_cast<int>(lua_tointeger(L, 1));
+    if (count < 1) count = 1;
+    XPLMSetActiveAircraftCount(count);
+    return 0;
+}
+
+// XPLMSetAircraftModel(index, fullAcfPath)  (index >= 1; index 0 is user aircraft)
+int LuaXPLMSetAircraftModel(lua_State* L) {
+    if (!lua_isnumber(L, 1) || !lua_isstring(L, 2)) {
+        logMsg(logToDevCon, "FlyWithLua Error: Wrong arguments to function XPLMSetAircraftModel.");
+        LuaIsRunning = false;
+        return 0;
+    }
+    const int index = static_cast<int>(lua_tointeger(L, 1));
+    const char* path = lua_tostring(L, 2);
+    if (index < 1 || path == nullptr || path[0] == '\0') {
+        logMsg(logToDevCon, "FlyWithLua Error: XPLMSetAircraftModel requires index >= 1 and a non-empty .acf path.");
+        LuaIsRunning = false;
+        return 0;
+    }
+    XPLMSetAircraftModel(index, path);
+    return 0;
+}
+
+// XPLMDisableAIForPlane(index)  (index >= 1)
+int LuaXPLMDisableAIForPlane(lua_State* L) {
+    if (!lua_isnumber(L, 1)) {
+        logMsg(logToDevCon, "FlyWithLua Error: Wrong argument to function XPLMDisableAIForPlane.");
+        LuaIsRunning = false;
+        return 0;
+    }
+    const int index = static_cast<int>(lua_tointeger(L, 1));
+    if (index < 1) {
+        logMsg(logToDevCon, "FlyWithLua Error: XPLMDisableAIForPlane requires index >= 1.");
+        LuaIsRunning = false;
+        return 0;
+    }
+    XPLMDisableAIForPlane(index);
+    return 0;
+}
+
 } // namespace
+
+void ResetModernXPLMState(lua_State* L) {
+    ClearPlanesAvailCallback(L);
+}
 
 void RegisterModernXPLMAPI(lua_State* L) {
     // Runtime helpers
@@ -580,6 +797,16 @@ void RegisterModernXPLMAPI(lua_State* L) {
     lua_pushinteger(L, dyna::xplm_ProLicense_Unknown);     lua_setglobal(L, "xplm_ProLicense_Unknown");
     lua_pushinteger(L, dyna::xplm_ProLicense_NotLicensed); lua_setglobal(L, "xplm_ProLicense_NotLicensed");
     lua_pushinteger(L, dyna::xplm_ProLicense_Licensed);    lua_setglobal(L, "xplm_ProLicense_Licensed");
+
+    // XPLMPlanes -- Native AI / Multiplayer Aircraft & TCAS Control API
+    lua_register(L, "XPLMCountAircraft",                    LuaXPLMCountAircraft);
+    lua_register(L, "XPLMGetNthAircraftModel",              LuaXPLMGetNthAircraftModel);
+    lua_register(L, "XPLMAcquirePlanes",                    LuaXPLMAcquirePlanes);
+    lua_register(L, "XPLMReleasePlanes",                    LuaXPLMReleasePlanes);
+    lua_register(L, "XPLMSetActiveAircraftCount",           LuaXPLMSetActiveAircraftCount);
+    lua_register(L, "XPLMSetAircraftModel",                 LuaXPLMSetAircraftModel);
+    lua_register(L, "XPLMDisableAIForPlane",                LuaXPLMDisableAIForPlane);
+    lua_pushinteger(L, XPLM_USER_AIRCRAFT);                 lua_setglobal(L, "XPLM_USER_AIRCRAFT");
 }
 
 } // namespace flywithlua
