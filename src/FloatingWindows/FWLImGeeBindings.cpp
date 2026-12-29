@@ -6103,6 +6103,20 @@ static int LuaOpenAboutImGee(lua_State* L) {
     ImgDocWindow::OpenAboutImGee(customPath);
     return 0;
 }
+
+// imgui.GetImGeeUserGuideMarkdown() -> string
+static int LuaGetImGeeUserGuideMarkdown(lua_State* L) {
+    const char* md = ImGui::GetImGeeUserGuideMarkdown();
+    lua_pushstring(L, md ? md : "");
+    return 1;
+}
+
+// imgui.OpenImGeeUserGuide([custom_title])
+static int LuaOpenImGeeUserGuide(lua_State* L) {
+    const char* customTitle = lua_isnoneornil(L, 1) ? "ImGee User Guide" : luaL_checkstring(L, 1);
+    ImgDocWindow::LaunchImGeeUserGuide(ImGui::GetImGeeUserGuideMarkdown(), customTitle, nullptr);
+    return 0;
+}
 #endif // IMGEE_ATTRIBUTION_BADGE_DEFINED
 
 #if defined(IMGWINDOW_VR_RECENTER_DEFINED)
@@ -7386,6 +7400,10 @@ void InitImGeeSupport(lua_State* L) {
     lua_pushcfunction(L, LuaGetAboutImGeeMarkdown);           lua_setfield(L, -2, "get_about_imgee_markdown");
     lua_pushcfunction(L, LuaOpenAboutImGee);                  lua_setfield(L, -2, "OpenAboutImGee");
     lua_pushcfunction(L, LuaOpenAboutImGee);                  lua_setfield(L, -2, "open_about_imgee");
+    lua_pushcfunction(L, LuaGetImGeeUserGuideMarkdown);       lua_setfield(L, -2, "GetImGeeUserGuideMarkdown");
+    lua_pushcfunction(L, LuaGetImGeeUserGuideMarkdown);       lua_setfield(L, -2, "get_imgee_user_guide_markdown");
+    lua_pushcfunction(L, LuaOpenImGeeUserGuide);              lua_setfield(L, -2, "OpenImGeeUserGuide");
+    lua_pushcfunction(L, LuaOpenImGeeUserGuide);              lua_setfield(L, -2, "open_imgee_user_guide");
 #endif
 
 #if defined(IMGWINDOW_VR_RECENTER_DEFINED)
