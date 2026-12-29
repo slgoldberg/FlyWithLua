@@ -4,15 +4,18 @@
 
 #include "ImgWindow/contrib/DynaXPLM/dyna_XPLMDataAccess.h"
 #include "ImgWindow/contrib/DynaXPLM/dyna_XPLMDisplay.h"
+#include "ImgWindow/contrib/DynaXPLM/dyna_XPLMInstance.h"
 #include "ImgWindow/contrib/DynaXPLM/dyna_XPLMNavigation.h"
 #include "ImgWindow/contrib/DynaXPLM/dyna_XPLMUtilities.h"
 #include "ImgWindow/contrib/DynaXPLM/dyna_XPLMWeather.h"
 
 #include "XPLMPlanes.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace flywithlua {
@@ -528,6 +531,14 @@ int LuaXPLMGetProLicenseStatus(lua_State* L) {
     return 1;
 }
 
+int LuaXPLMGetSystemPath(lua_State* L) {
+    char sysPath[1024] = {};
+    XPLMGetSystemPath(sysPath);
+    sysPath[sizeof(sysPath) - 1] = '\0';
+    lua_pushstring(L, sysPath);
+    return 1;
+}
+
 // ---------------------------------------------------------------------------
 // XPLMPlanes -- Native AI / Multiplayer Aircraft & TCAS Control API
 // (Eliminates the need for LuaJIT FFI boilerplate to inspect or acquire planes)
@@ -738,10 +749,317 @@ int LuaXPLMDisableAIForPlane(lua_State* L) {
     return 0;
 }
 
+// ---------------------------------------------------------------------------
+// XPLMScenery & XPLMInstance -- Native 3D Object Instancing API
+// (Zero LuaJIT FFI needed; reload-safe automatic cleanup of leaked handles)
+// ---------------------------------------------------------------------------
+
+// Track Lua-owned instances (mapping instance -> registered dataref count) and
+// loaded object refs (multiset via vector so duplicate loads balance 1-to-1).
+std::unordered_map<XPLMInstanceRef, size_t> gOwnedInstances;
+std::vector<XPLMObjectRef>                  gOwnedObjects;
+
+void ReleaseAllOwnedInstancesAndObjects() {
+    // Destroy all instances BEFORE unloading objects (required by XPLMInstance.h).
+    for (const auto& kv : gOwnedInstances) {
+        if (kv.first != nullptr) {
+            XPLMDestroyInstance(kv.first);
+        }
+    }
+    gOwnedInstances.clear();
+
+    for (XPLMObjectRef obj : gOwnedObjects) {
+        if (obj != nullptr) {
+            XPLMUnloadObject(obj);
+        }
+    }
+    gOwnedObjects.clear();
+}
+
+// XPLMLoadObject(relPath) -> objRef (lightuserdata) or nil
+int LuaXPLMLoadObject(lua_State* L) {
+    if (!lua_isstring(L, 1)) {
+        logMsg(logToDevCon, "FlyWithLua Error: Wrong argument to function XPLMLoadObject.");
+        LuaIsRunning = false;
+        return 0;
+    }
+    const char* path = lua_tostring(L, 1);
+    if (path == nullptr || path[0] == '\0') {
+        lua_pushnil(L);
+        return 1;
+    }
+    XPLMObjectRef obj = XPLMLoadObject(path);
+    if (obj == nullptr) {
+        lua_pushnil(L);
+        return 1;
+    }
+    gOwnedObjects.push_back(obj);
+    lua_pushlightuserdata(L, obj);
+    return 1;
+}
+
+// XPLMUnloadObject(objRef)
+int LuaXPLMUnloadObject(lua_State* L) {
+    if (lua_isnoneornil(L, 1)) {
+        return 0;
+    }
+    if (!lua_islightuserdata(L, 1)) {
+        logMsg(logToDevCon, "FlyWithLua Error: Wrong argument to function XPLMUnloadObject.");
+        LuaIsRunning = false;
+        return 0;
+    }
+    XPLMObjectRef obj = lua_touserdata(L, 1);
+    if (obj == nullptr) {
+        return 0;
+    }
+    auto it = std::find(gOwnedObjects.begin(), gOwnedObjects.end(), obj);
+    if (it != gOwnedObjects.end()) {
+        gOwnedObjects.erase(it);
+        XPLMUnloadObject(obj);
+    }
+    return 0;
+}
+
+// XPLMCreateInstance(objRef [, datarefsTable]) -> instRef (lightuserdata) or nil
+int LuaXPLMCreateInstance(lua_State* L) {
+    if (lua_isnoneornil(L, 1)) {
+        lua_pushnil(L);
+        return 1;
+    }
+    if (!lua_islightuserdata(L, 1)) {
+        logMsg(logToDevCon, "FlyWithLua Error: Wrong argument to function XPLMCreateInstance.");
+        LuaIsRunning = false;
+        return 0;
+    }
+    XPLMObjectRef obj = lua_touserdata(L, 1);
+    if (obj == nullptr) {
+        lua_pushnil(L);
+        return 1;
+    }
+
+    std::vector<std::string> drefNames;
+    std::vector<const char*> drefPtrs;
+    if (!lua_isnoneornil(L, 2)) {
+        if (!lua_istable(L, 2)) {
+            logMsg(logToDevCon, "FlyWithLua Error: XPLMCreateInstance arg 2 must be a table of dataref names or nil.");
+            LuaIsRunning = false;
+            return 0;
+        }
+        const int n = static_cast<int>(lua_objlen(L, 2));
+        drefNames.reserve(static_cast<size_t>(n));
+        for (int i = 1; i <= n; ++i) {
+            lua_rawgeti(L, 2, i);
+            if (lua_isstring(L, -1)) {
+                const char* s = lua_tostring(L, -1);
+                if (s != nullptr && s[0] != '\0') {
+                    drefNames.emplace_back(s);
+                }
+            }
+            lua_pop(L, 1);
+        }
+    }
+    drefPtrs.reserve(drefNames.size() + 1u);
+    for (const std::string& s : drefNames) {
+        drefPtrs.push_back(s.c_str());
+    }
+    // Per XPLMInstance.h, datarefs must ALWAYS be a valid pointer to a NULL-terminated array.
+    drefPtrs.push_back(nullptr);
+
+    XPLMInstanceRef inst = XPLMCreateInstance(obj, drefPtrs.data());
+    if (inst == nullptr) {
+        lua_pushnil(L);
+        return 1;
+    }
+    gOwnedInstances[inst] = drefNames.size();
+    lua_pushlightuserdata(L, inst);
+    return 1;
+}
+
+// XPLMDestroyInstance(instRef)
+int LuaXPLMDestroyInstance(lua_State* L) {
+    if (lua_isnoneornil(L, 1)) {
+        return 0;
+    }
+    if (!lua_islightuserdata(L, 1)) {
+        logMsg(logToDevCon, "FlyWithLua Error: Wrong argument to function XPLMDestroyInstance.");
+        LuaIsRunning = false;
+        return 0;
+    }
+    XPLMInstanceRef inst = lua_touserdata(L, 1);
+    if (inst == nullptr) {
+        return 0;
+    }
+    auto it = gOwnedInstances.find(inst);
+    if (it != gOwnedInstances.end()) {
+        gOwnedInstances.erase(it);
+        XPLMDestroyInstance(inst);
+    }
+    return 0;
+}
+
+static bool ReadDoubleFieldOpt(lua_State* L, int tblIdx, const char* k1, const char* k2, double& out) {
+    lua_getfield(L, tblIdx, k1);
+    if (lua_isnil(L, -1) && k2 != nullptr) {
+        lua_pop(L, 1);
+        lua_getfield(L, tblIdx, k2);
+    }
+    bool found = false;
+    if (lua_isnumber(L, -1)) {
+        out = lua_tonumber(L, -1);
+        found = true;
+    }
+    lua_pop(L, 1);
+    return found;
+}
+
+// Shared implementation for XPLMInstanceSetPosition / XPLMInstanceSetPositionDouble:
+//   Form 1 (table):   XPLMInstanceSetPosition(inst, { x=.., y=.., z=.., pitch=.., heading=.., roll=.. } [, dataTable])
+//   Form 2 (6 args):  XPLMInstanceSetPosition(inst, x, y, z, pitch, heading, roll [, dataTable])
+static int SetInstancePositionImpl(lua_State* L, bool preferDouble, const char* fnName) {
+    if (lua_isnoneornil(L, 1)) {
+        return 0;
+    }
+    if (!lua_islightuserdata(L, 1)) {
+        logMsg(logToDevCon, std::string("FlyWithLua Error: Wrong argument 1 to function ") + fnName + ".");
+        LuaIsRunning = false;
+        return 0;
+    }
+    XPLMInstanceRef inst = lua_touserdata(L, 1);
+    if (inst == nullptr) {
+        return 0;
+    }
+    auto it = gOwnedInstances.find(inst);
+    if (it == gOwnedInstances.end()) {
+        return 0;
+    }
+
+    double x = 0.0, y = 0.0, z = 0.0, pitch = 0.0, heading = 0.0, roll = 0.0;
+    int dataArgIdx = 0;
+
+    if (lua_istable(L, 2)) {
+        ReadDoubleFieldOpt(L, 2, "x",       nullptr, x);
+        ReadDoubleFieldOpt(L, 2, "y",       nullptr, y);
+        ReadDoubleFieldOpt(L, 2, "z",       nullptr, z);
+        ReadDoubleFieldOpt(L, 2, "pitch",   "the",   pitch);
+        ReadDoubleFieldOpt(L, 2, "heading", "psi",   heading);
+        ReadDoubleFieldOpt(L, 2, "roll",    "phi",   roll);
+        dataArgIdx = 3;
+    } else if (lua_isnumber(L, 2) && lua_isnumber(L, 3) && lua_isnumber(L, 4) &&
+               lua_isnumber(L, 5) && lua_isnumber(L, 6) && lua_isnumber(L, 7)) {
+        x       = lua_tonumber(L, 2);
+        y       = lua_tonumber(L, 3);
+        z       = lua_tonumber(L, 4);
+        pitch   = lua_tonumber(L, 5);
+        heading = lua_tonumber(L, 6);
+        roll    = lua_tonumber(L, 7);
+        dataArgIdx = 8;
+    } else {
+        logMsg(logToDevCon, std::string("FlyWithLua Error: ") + fnName +
+                            " expects (inst, posTable [, data]) or (inst, x, y, z, pitch, heading, roll [, data]).");
+        LuaIsRunning = false;
+        return 0;
+    }
+
+    const size_t expectedDrefs = it->second;
+    std::vector<float> dataBuf;
+    const float* dataPtr = nullptr;
+    if (expectedDrefs > 0u) {
+        dataBuf.assign(expectedDrefs, 0.0f);
+        if (dataArgIdx > 0 && lua_istable(L, dataArgIdx)) {
+            const int n = static_cast<int>(lua_objlen(L, dataArgIdx));
+            const size_t copyCount = (std::min)(expectedDrefs, static_cast<size_t>(n > 0 ? n : 0));
+            for (size_t i = 0; i < copyCount; ++i) {
+                lua_rawgeti(L, dataArgIdx, static_cast<int>(i + 1u));
+                if (lua_isnumber(L, -1)) {
+                    dataBuf[i] = static_cast<float>(lua_tonumber(L, -1));
+                }
+                lua_pop(L, 1);
+            }
+        }
+        dataPtr = dataBuf.data();
+    }
+
+    if (preferDouble && dyna::Has_XPLMInstanceSetPositionDouble()) {
+        dyna::XPLMDrawInfoDouble_t info{};
+        info.structSize = static_cast<int>(sizeof(dyna::XPLMDrawInfoDouble_t));
+        info.x          = x;
+        info.y          = y;
+        info.z          = z;
+        info.pitch      = pitch;
+        info.heading    = heading;
+        info.roll       = roll;
+        dyna::XPLMInstanceSetPositionDouble(inst, &info, dataPtr);
+    } else {
+        XPLMDrawInfo_t info{};
+        info.structSize = static_cast<int>(sizeof(XPLMDrawInfo_t));
+        info.x          = static_cast<float>(x);
+        info.y          = static_cast<float>(y);
+        info.z          = static_cast<float>(z);
+        info.pitch      = static_cast<float>(pitch);
+        info.heading    = static_cast<float>(heading);
+        info.roll       = static_cast<float>(roll);
+        XPLMInstanceSetPosition(inst, &info, dataPtr);
+    }
+    return 0;
+}
+
+int LuaXPLMInstanceSetPosition(lua_State* L) {
+    return SetInstancePositionImpl(L, false, "XPLMInstanceSetPosition");
+}
+
+int LuaXPLMInstanceSetPositionDouble(lua_State* L) {
+    return SetInstancePositionImpl(L, true, "XPLMInstanceSetPositionDouble");
+}
+
+// XPLMInstanceSetAutoShift(instRef) -> bool (true if supported on this X-Plane version)
+int LuaXPLMInstanceSetAutoShift(lua_State* L) {
+    if (lua_isnoneornil(L, 1) || !dyna::Has_XPLMInstanceSetAutoShift()) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    if (!lua_islightuserdata(L, 1)) {
+        logMsg(logToDevCon, "FlyWithLua Error: Wrong argument to function XPLMInstanceSetAutoShift.");
+        LuaIsRunning = false;
+        return 0;
+    }
+    XPLMInstanceRef inst = lua_touserdata(L, 1);
+    if (inst == nullptr || gOwnedInstances.find(inst) == gOwnedInstances.end()) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    dyna::XPLMInstanceSetAutoShift(inst);
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+// XPLMInstanceSetCoordinateSpace(instRef, space [, aircraftIndex]) -> bool (XPLM 440+)
+int LuaXPLMInstanceSetCoordinateSpace(lua_State* L) {
+    if (lua_isnoneornil(L, 1) || !dyna::Has_XPLMInstanceSetCoordinateSpace()) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    if (!lua_islightuserdata(L, 1) || !lua_isnumber(L, 2)) {
+        logMsg(logToDevCon, "FlyWithLua Error: Wrong arguments to function XPLMInstanceSetCoordinateSpace.");
+        LuaIsRunning = false;
+        return 0;
+    }
+    XPLMInstanceRef inst = lua_touserdata(L, 1);
+    if (inst == nullptr || gOwnedInstances.find(inst) == gOwnedInstances.end()) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    const dyna::XPLMCoordinateSpace_t space = static_cast<dyna::XPLMCoordinateSpace_t>(lua_tointeger(L, 2));
+    const int acfIndex = lua_isnumber(L, 3) ? static_cast<int>(lua_tointeger(L, 3)) : 0;
+    dyna::XPLMInstanceSetCoordinateSpace(inst, space, acfIndex);
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
 } // namespace
 
 void ResetModernXPLMState(lua_State* L) {
     ClearPlanesAvailCallback(L);
+    ReleaseAllOwnedInstancesAndObjects();
 }
 
 void RegisterModernXPLMAPI(lua_State* L) {
@@ -792,7 +1110,8 @@ void RegisterModernXPLMAPI(lua_State* L) {
     lua_pushinteger(L, xplm_ControlFlag);                 lua_setglobal(L, "xplm_ControlFlag");
     lua_pushinteger(L, dyna::xplm_CapsLockFlag);          lua_setglobal(L, "xplm_CapsLockFlag");
 
-    // XPLMUtilities (XPLM 440)
+    // XPLMUtilities (XP11/XP12 + XPLM 440)
+    lua_register(L, "XPLMGetSystemPath",                    LuaXPLMGetSystemPath);
     lua_register(L, "XPLMGetProLicenseStatus",              LuaXPLMGetProLicenseStatus);
     lua_pushinteger(L, dyna::xplm_ProLicense_Unknown);     lua_setglobal(L, "xplm_ProLicense_Unknown");
     lua_pushinteger(L, dyna::xplm_ProLicense_NotLicensed); lua_setglobal(L, "xplm_ProLicense_NotLicensed");
@@ -807,6 +1126,20 @@ void RegisterModernXPLMAPI(lua_State* L) {
     lua_register(L, "XPLMSetAircraftModel",                 LuaXPLMSetAircraftModel);
     lua_register(L, "XPLMDisableAIForPlane",                LuaXPLMDisableAIForPlane);
     lua_pushinteger(L, XPLM_USER_AIRCRAFT);                 lua_setglobal(L, "XPLM_USER_AIRCRAFT");
+
+    // XPLMScenery & XPLMInstance -- Native 3D Object Instancing API (XP11/XP12 + XPLM 420/440)
+    lua_register(L, "XPLMLoadObject",                       LuaXPLMLoadObject);
+    lua_register(L, "XPLMUnloadObject",                     LuaXPLMUnloadObject);
+    lua_register(L, "XPLMCreateInstance",                   LuaXPLMCreateInstance);
+    lua_register(L, "XPLMDestroyInstance",                  LuaXPLMDestroyInstance);
+    lua_register(L, "XPLMInstanceSetPosition",              LuaXPLMInstanceSetPosition);
+    lua_register(L, "XPLMInstanceSetPositionDouble",        LuaXPLMInstanceSetPositionDouble);
+    lua_register(L, "XPLMInstanceSetAutoShift",             LuaXPLMInstanceSetAutoShift);
+    lua_register(L, "XPLMInstanceSetCoordinateSpace",       LuaXPLMInstanceSetCoordinateSpace);
+    lua_pushinteger(L, dyna::xplm_CoordSpace_World);            lua_setglobal(L, "xplm_CoordSpace_World");
+    lua_pushinteger(L, dyna::xplm_CoordSpace_AircraftInterior); lua_setglobal(L, "xplm_CoordSpace_AircraftInterior");
+    lua_pushinteger(L, dyna::xplm_CoordSpace_AircraftExterior); lua_setglobal(L, "xplm_CoordSpace_AircraftExterior");
+    lua_pushinteger(L, dyna::xplm_CoordSpace_Camera);           lua_setglobal(L, "xplm_CoordSpace_Camera");
 }
 
 } // namespace flywithlua

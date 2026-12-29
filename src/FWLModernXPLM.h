@@ -14,12 +14,17 @@ namespace flywithlua {
 //   - XPLMPlanes: XPLMCountAircraft, XPLMGetNthAircraftModel, XPLMAcquirePlanes,
 //                 XPLMReleasePlanes, XPLMSetActiveAircraftCount, XPLMSetAircraftModel,
 //                 XPLMDisableAIForPlane + XPLM_USER_AIRCRAFT
-//   - XPLMUtilities (440): XPLMGetProLicenseStatus + xplm_ProLicense_* constants
+//   - XPLMScenery & XPLMInstance (XP11/XP12 + XPLM 420/440 via DynaXPLM):
+//                 XPLMLoadObject, XPLMUnloadObject, XPLMCreateInstance, XPLMDestroyInstance,
+//                 XPLMInstanceSetPosition, XPLMInstanceSetPositionDouble,
+//                 XPLMInstanceSetAutoShift, XPLMInstanceSetCoordinateSpace + xplm_CoordSpace_*
+//   - XPLMUtilities (XP11/XP12 + XPLM 440): XPLMGetSystemPath, XPLMGetProLicenseStatus + xplm_ProLicense_* constants
 //
 // Zero load-time dependency on XPLM 400+ symbols (100% XP11 + XP12 single-binary safe).
 void RegisterModernXPLMAPI(lua_State* L);
 
-// Clears any Lua callback refs held by modern/planes XPLM wrappers before lua_close().
+// Clears Lua callbacks and destroys/unloads any leaked Lua-owned XPLMInstance / XPLMObject handles
+// before lua_close() / plugin disable.
 void ResetModernXPLMState(lua_State* L);
 
 } // namespace flywithlua
