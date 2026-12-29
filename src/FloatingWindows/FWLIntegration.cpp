@@ -1722,6 +1722,46 @@ int LuaFloatingWindowIsMoving(lua_State *L) {
     return 1;
 }
 
+int LuaFloatingWindowRecenterVR(lua_State *L) {
+    if (!IsWindowHandleArg(L, 1)) {
+        flywithlua::logMsg(logToDevCon, "FlyWithLua Error: Wrong parameters passed to float_wnd_recenter_vr");
+        return 0;
+    }
+    FloatingWindow *wnd = UnwrapFloatingWindowFromLua(L, 1);
+    if (wnd) {
+        wnd->recenterInVR();
+    }
+    return 0;
+}
+
+int LuaFloatingWindowSetVrFollowOnTeleport(lua_State *L) {
+    if (!IsWindowHandleArg(L, 1) || (!lua_isboolean(L, 2) && !lua_isnumber(L, 2))) {
+        flywithlua::logMsg(logToDevCon, "FlyWithLua Error: Wrong parameters passed to float_wnd_set_vr_follow_teleport");
+        return 0;
+    }
+    FloatingWindow *wnd = UnwrapFloatingWindowFromLua(L, 1);
+    if (!wnd) return 0;
+
+    bool enable = false;
+    if (lua_isboolean(L, 2)) {
+        enable = (lua_toboolean(L, 2) != 0);
+    } else {
+        enable = (lua_tointeger(L, 2) != 0);
+    }
+    wnd->setVrFollowOnTeleport(enable);
+    return 0;
+}
+
+int LuaFloatingWindowGetVrFollowOnTeleport(lua_State *L) {
+    if (!IsWindowHandleArg(L, 1)) {
+        lua_pushboolean(L, false);
+        return 1;
+    }
+    FloatingWindow *wnd = UnwrapFloatingWindowFromLua(L, 1);
+    lua_pushboolean(L, wnd ? wnd->getVrFollowOnTeleport() : false);
+    return 1;
+}
+
 // Configure live Glass translucency vs. 100% solid opaque mode for self-decorated (decoration=2/3)
 // ImGui windows. Applied cleanly in FlyWithLuaWindow::beforeBegin() before ImGui::Begin() so
 // theme switches never bleed through when Glass is OFF or when popped out into an OS window.
@@ -2222,6 +2262,11 @@ void initFloatingWindowSupport() {
     lua_register(L, "float_wnd_is_front", LuaFloatingWindowIsFront);
     lua_register(L, "float_wnd_bring_to_front", LuaFloatingWindowBringToFront);
     lua_register(L, "float_wnd_is_vr", LuaFloatingWindowIsVR);
+    lua_register(L, "float_wnd_recenter_vr", LuaFloatingWindowRecenterVR);
+    lua_register(L, "float_wnd_set_vr_follow_teleport", LuaFloatingWindowSetVrFollowOnTeleport);
+    lua_register(L, "float_wnd_set_vr_follow_on_teleport", LuaFloatingWindowSetVrFollowOnTeleport);
+    lua_register(L, "float_wnd_get_vr_follow_teleport", LuaFloatingWindowGetVrFollowOnTeleport);
+    lua_register(L, "float_wnd_get_vr_follow_on_teleport", LuaFloatingWindowGetVrFollowOnTeleport);
     lua_register(L, "float_wnd_set_resizing_limits", LuaSetFloatingWindowResizingLimits);
     lua_register(L, "float_wnd_set_positioning_mode", LuaSetFloatingWindowPositioningMode);
     lua_register(L, "float_wnd_set_gravity", LuaSetFloatingWindowGravity);

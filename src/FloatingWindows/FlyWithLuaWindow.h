@@ -53,6 +53,25 @@ public:
     void setWindowGeometryOS(int mleft, int mtop, int mright, int mbot) override;
     void setWindowGeometryVR(int bWidth, int bHeight) override;
     bool isVR() override;
+    void recenterInVR() override {
+#if defined(IMGWINDOW_VR_RECENTER_DEFINED)
+        RecenterInVR();
+#endif
+    }
+    void setVrFollowOnTeleport(bool enable) override {
+#if defined(IMGWINDOW_VR_RECENTER_DEFINED)
+        SetVrFollowOnTeleport(enable);
+#else
+        (void)enable;
+#endif
+    }
+    bool getVrFollowOnTeleport() const override {
+#if defined(IMGWINDOW_VR_RECENTER_DEFINED)
+        return GetVrFollowOnTeleport();
+#else
+        return false;
+#endif
+    }
     void setIsCmdVisible(int fCondition) override;
     bool getIsCmdVisible() override;
 

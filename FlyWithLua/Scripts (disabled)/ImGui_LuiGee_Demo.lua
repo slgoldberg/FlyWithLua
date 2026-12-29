@@ -1748,6 +1748,35 @@ Execute immediately on reaching DA without visual contact, or if lateral deviati
                     end
                 end
 
+                if luigee_demo_wnd and luigee_demo_wnd.get_vr_follow_teleport and luigee_demo_wnd.set_vr_follow_teleport then
+                    local vr_follow_on = luigee_demo_wnd:get_vr_follow_teleport()
+                    local vf_chg, new_vf = imgui.ToggleButton("VR Follow Teleport##v18_vr_follow", vr_follow_on)
+                    if vf_chg then
+                        luigee_demo_wnd:set_vr_follow_teleport(new_vf)
+                    end
+                    if imgui.TimedTooltip and imgui.TimedTooltip.TextMD then
+                        imgui.TimedTooltip.TextMD(
+                            "**Opt-in VR Teleport Follow (`wnd:set_vr_follow_teleport(bool)`)**\n\n" ..
+                            "When enabled, this window automatically recenters in front of your headset after " ..
+                            "**cockpit seat-hops** and **external ramp walkaround teleports** (`ImgWindow` `v2.8.0`).\n\n" ..
+                            "*Note: Toasts and Tickers enable this by default; regular windows opt in per-window.*"
+                        )
+                    end
+                    if luigee_demo_wnd.recenter_vr then
+                        imgui.SameLine()
+                        if imgui.ButtonLink("Recenter in VR##v18_vr_rec") then
+                            luigee_demo_wnd:recenter_vr()
+                        end
+                        if imgui.TimedTooltip and imgui.TimedTooltip.TextMD then
+                            imgui.TimedTooltip.TextMD(
+                                "**Manual VR Recenter (`wnd:recenter_vr()` / `float_wnd_recenter_vr(wnd)`)**\n\n" ..
+                                "Respawns this window directly in front of your current VR headset pose while preserving " ..
+                                "exact VR dimensions and saved 2D geometry. Safe no-op in 2D."
+                            )
+                        end
+                    end
+                end
+
                 if grid_open then
                     imgui.TableSetColumnIndex(1)
                 else

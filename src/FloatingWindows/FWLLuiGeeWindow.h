@@ -44,6 +44,7 @@ struct LuiGeeWindowConfig {
     bool visible = true;
     bool persist = true;                  // true -> read/write <id>_prefs.ini
     bool destroyOnClose = false;          // false -> [X] hides cleanly so command/macro toggles re-show in-place
+    bool vrFollowOnTeleport = false;      // true -> automatically recenter in VR after teleport hops / walkarounds
 
     // First-run appearance defaults (overridden by saved <id>_prefs.ini on subsequent sessions)
     bool initialGlass = true;             // LuiGee default: transparent Glass ON at 95% on first-ever open

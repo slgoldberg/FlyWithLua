@@ -46,6 +46,9 @@ public:
     virtual void setWindowGeometryOS(int mleft, int mtop, int mright, int mbot) = 0;
     virtual void setWindowGeometryVR(int bWidth, int bHeight) = 0;
     virtual bool isVR() = 0;
+    virtual void recenterInVR() {}
+    virtual void setVrFollowOnTeleport(bool /* enable */) {}
+    virtual bool getVrFollowOnTeleport() const { return false; }
     virtual void setIsCmdVisible(int fCondition) = 0;
     virtual bool getIsCmdVisible() = 0;
 

@@ -468,6 +468,9 @@ FWLLuiGeeWindow::FWLLuiGeeWindow(const LuiGeeWindowConfig& cfg)
         }
     }
     setImguiCursorHandling(mChromeState.dynamic_cursors);
+    if (cfg.vrFollowOnTeleport) {
+        setVrFollowOnTeleport(true);
+    }
 
     // Seed Layer-1 ImgWindow two-baseline dimensions cleanly
     const int origW = (std::max)(160, cfg.width);
@@ -1034,6 +1037,32 @@ int LGIsVR(lua_State* L) {
     return 1;
 }
 
+int LGRecenterVR(lua_State* L) {
+    if (auto* w = CheckLuiGeeWindow(L, 1)) {
+        w->recenterInVR();
+    }
+    return 0;
+}
+
+int LGSetVrFollowOnTeleport(lua_State* L) {
+    if (auto* w = CheckLuiGeeWindow(L, 1)) {
+        bool enable = false;
+        if (lua_isboolean(L, 2)) {
+            enable = (lua_toboolean(L, 2) != 0);
+        } else if (lua_isnumber(L, 2)) {
+            enable = (lua_tointeger(L, 2) != 0);
+        }
+        w->setVrFollowOnTeleport(enable);
+    }
+    return 0;
+}
+
+int LGGetVrFollowOnTeleport(lua_State* L) {
+    auto* w = CheckLuiGeeWindow(L, 1);
+    lua_pushboolean(L, w && w->getVrFollowOnTeleport());
+    return 1;
+}
+
 int LGSetTitle(lua_State* L) {
     if (auto* w = CheckLuiGeeWindow(L, 1)) {
         const char* t = luaL_optstring(L, 2, "");
@@ -1394,6 +1423,7 @@ int LuaCreateLuiGeeWindow(lua_State* L) {
         readBool("visible", nullptr, cfg.visible);
         readBool("persist", "save_prefs", cfg.persist);
         readBool("destroy_on_close", nullptr, cfg.destroyOnClose);
+        readBool("vr_follow_teleport", "vr_follow_on_teleport", cfg.vrFollowOnTeleport);
         readBool("scale_on_zoom", nullptr, cfg.scaleOnZoom);
         readBool("fit", "fit_button", cfg.enableFit);
         readBool("cursor_toggle", "cursors_control", cfg.enableCursorToggle);
@@ -1613,6 +1643,14 @@ void RegisterLuiGeeWindowAPI(lua_State* L) {
             {"bring_to_front", LGBringToFront},
             {"is_popped",      LGIsPopped},
             {"is_vr",          LGIsVR},
+            {"recenter_vr",               LGRecenterVR},
+            {"RecenterInVR",              LGRecenterVR},
+            {"set_vr_follow_teleport",    LGSetVrFollowOnTeleport},
+            {"set_vr_follow_on_teleport", LGSetVrFollowOnTeleport},
+            {"SetVrFollowOnTeleport",     LGSetVrFollowOnTeleport},
+            {"get_vr_follow_teleport",    LGGetVrFollowOnTeleport},
+            {"get_vr_follow_on_teleport", LGGetVrFollowOnTeleport},
+            {"GetVrFollowOnTeleport",     LGGetVrFollowOnTeleport},
             {"set_title",      LGSetTitle},
             {"set_position",   LGSetPosition},
             {"set_geometry",   LGSetGeometry},

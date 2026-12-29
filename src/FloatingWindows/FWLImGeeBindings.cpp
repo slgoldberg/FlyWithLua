@@ -6037,6 +6037,30 @@ static int LuaOpenAboutImGee(lua_State* L) {
 }
 #endif // IMGEE_ATTRIBUTION_BADGE_DEFINED
 
+#if defined(IMGWINDOW_VR_RECENTER_DEFINED)
+static int LuaSetVrTeleportDistanceThreshold(lua_State* L) {
+    float meters = static_cast<float>(luaL_checknumber(L, 1));
+    ImgWindow::SetVrTeleportDistanceThreshold(meters);
+    return 0;
+}
+
+static int LuaGetVrTeleportDistanceThreshold(lua_State* L) {
+    lua_pushnumber(L, ImgWindow::GetVrTeleportDistanceThreshold());
+    return 1;
+}
+
+static int LuaSetVrTeleportSettleDelay(lua_State* L) {
+    float seconds = static_cast<float>(luaL_checknumber(L, 1));
+    ImgWindow::SetVrTeleportSettleDelay(seconds);
+    return 0;
+}
+
+static int LuaGetVrTeleportSettleDelay(lua_State* L) {
+    lua_pushnumber(L, ImgWindow::GetVrTeleportSettleDelay());
+    return 1;
+}
+#endif // IMGWINDOW_VR_RECENTER_DEFINED
+
 // Statically embedded 16x16 avionics radio beacon icon (emerald radar pulse rings):
 static const unsigned char s_AvionicsBeaconPng[] = {
     0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
@@ -7282,6 +7306,18 @@ void InitImGeeSupport(lua_State* L) {
     lua_pushcfunction(L, LuaGetAboutImGeeMarkdown);           lua_setfield(L, -2, "get_about_imgee_markdown");
     lua_pushcfunction(L, LuaOpenAboutImGee);                  lua_setfield(L, -2, "OpenAboutImGee");
     lua_pushcfunction(L, LuaOpenAboutImGee);                  lua_setfield(L, -2, "open_about_imgee");
+#endif
+
+#if defined(IMGWINDOW_VR_RECENTER_DEFINED)
+    // VR Teleport Detector Tuners (ImgWindow v2.8.0)
+    lua_pushcfunction(L, LuaSetVrTeleportDistanceThreshold);  lua_setfield(L, -2, "SetVrTeleportDistanceThreshold");
+    lua_pushcfunction(L, LuaSetVrTeleportDistanceThreshold);  lua_setfield(L, -2, "set_vr_teleport_distance_threshold");
+    lua_pushcfunction(L, LuaGetVrTeleportDistanceThreshold);  lua_setfield(L, -2, "GetVrTeleportDistanceThreshold");
+    lua_pushcfunction(L, LuaGetVrTeleportDistanceThreshold);  lua_setfield(L, -2, "get_vr_teleport_distance_threshold");
+    lua_pushcfunction(L, LuaSetVrTeleportSettleDelay);        lua_setfield(L, -2, "SetVrTeleportSettleDelay");
+    lua_pushcfunction(L, LuaSetVrTeleportSettleDelay);        lua_setfield(L, -2, "set_vr_teleport_settle_delay");
+    lua_pushcfunction(L, LuaGetVrTeleportSettleDelay);        lua_setfield(L, -2, "GetVrTeleportSettleDelay");
+    lua_pushcfunction(L, LuaGetVrTeleportSettleDelay);        lua_setfield(L, -2, "get_vr_teleport_settle_delay");
 #endif
 
     // 20. Toolkit Version Constants (so Lua scripts never need to hardcode ImGee/ImgWindow versions)
