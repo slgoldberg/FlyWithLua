@@ -463,6 +463,8 @@ struct DataRefTableStructure
     XPLMDataRef    DataRefId;
     int            Index;
     XPLMDataTypeID DataRefTypeId;
+    double         LastPushedDouble;
+    bool           HasLastPushedDouble;
 };
 
 static DataRefTableStructure DataRefTable[MAXDATAREFS];
@@ -1412,7 +1414,7 @@ XPLMCommandRef MyToggleMacroBrowserCommand = nullptr;
 // so ImGui buttons always trigger canonical X-Plane commands outside draw callbacks
 // and before DO_EVERY_FRAME_CHUNK executes.
 XPLMCommandRef gFollowupCommand = nullptr;
-bool gPendingAirportLoadedReload = false;
+int gPendingAirportLoadedDelayTicks = 0;
 void EnqueueFollowupCommand(XPLMCommandRef cmd)
 {
     gFollowupCommand = cmd;
@@ -2554,7 +2556,8 @@ static int Luahid_get_feature_report(lua_State* L)
 void PushDataRefToLuaVariable(char* VariableWantedCString,
                               XPLMDataRef DataRefIdWanted,
                               XPLMDataTypeID DataRefTypeIdWanted,
-                              int IndexWanted)
+                              int IndexWanted,
+                              double* outDoubleValue = nullptr)
 {
     if (!LuaIsRunning) return;
 
@@ -2569,6 +2572,10 @@ void PushDataRefToLuaVariable(char* VariableWantedCString,
     if (DataRefTypeIdWanted == xplmType_Double)
     {
         double ValueOfDataRef = XPLMGetDatad(DataRefIdWanted);
+        if (outDoubleValue != nullptr)
+        {
+            *outDoubleValue = ValueOfDataRef;
+        }
         lua_pushnumber(FWLLua, ValueOfDataRef);
         lua_setglobal(FWLLua, VariableWantedCString);
         return;
@@ -5173,6 +5180,8 @@ static int LuaDataRef(lua_State* L)
         DataRefTable[DataRefTableLastElement].DataRefTypeId = DataRefTypeIdWanted;
         DataRefTable[DataRefTableLastElement].Index         = IndexWanted;
         DataRefTable[DataRefTableLastElement].IsReadOnly    = ReadOnlyWanted != 0;
+        DataRefTable[DataRefTableLastElement].LastPushedDouble    = 0.0;
+        DataRefTable[DataRefTableLastElement].HasLastPushedDouble = false;
         strncpy(DataRefTable[DataRefTableLastElement].DataRefName, DataRefWanted,
                 sizeof(DataRefTable[DataRefTableLastElement].DataRefName));
         strncpy(DataRefTable[DataRefTableLastElement].LuaVariable, VariableWanted,
@@ -5182,7 +5191,13 @@ static int LuaDataRef(lua_State* L)
                  "%s", callSite.c_str());
     }
 
-    PushDataRefToLuaVariable(VariableWanted, DataRefIdWanted, DataRefTypeIdWanted, IndexWanted);
+    double pushedDouble = 0.0;
+    PushDataRefToLuaVariable(VariableWanted, DataRefIdWanted, DataRefTypeIdWanted, IndexWanted, &pushedDouble);
+    if (DataRefTableLastElement >= 0 && DataRefTypeIdWanted == xplmType_Double)
+    {
+        DataRefTable[DataRefTableLastElement].LastPushedDouble = pushedDouble;
+        DataRefTable[DataRefTableLastElement].HasLastPushedDouble = true;
+    }
 
     return 0;
 }
@@ -9578,10 +9593,17 @@ void CopyDataRefsToLua()
     {
         for (auto i = 0; i <= DataRefTableLastElement; i++)
         {
+            double pushedDouble = 0.0;
             PushDataRefToLuaVariable(DataRefTable[i].LuaVariable,
                                      DataRefTable[i].DataRefId,
                                      DataRefTable[i].DataRefTypeId,
-                                     DataRefTable[i].Index);
+                                     DataRefTable[i].Index,
+                                     &pushedDouble);
+            if (DataRefTable[i].DataRefTypeId == xplmType_Double)
+            {
+                DataRefTable[i].LastPushedDouble = pushedDouble;
+                DataRefTable[i].HasLastPushedDouble = true;
+            }
         }
     }
 }
@@ -9612,7 +9634,22 @@ void CopyDataRefsToXPlane()
                     lua_getglobal(FWLLua, DataRefTable[i].LuaVariable);
                     auto DataRefValue = (double) lua_tonumber(FWLLua, -1);
                     lua_pop(FWLLua, 1);
+                    if (!std::isfinite(DataRefValue))
+                    {
+                        continue;
+                    }
+                    // Every writable xplmType_Double dataref in X-Plane is a 3D aircraft position
+                    // (local_x/y/z or multiplayer plane1..19_x/y/z). Skip redundant XPLMSetDatad()
+                    // writes when Lua did not modify the value -- avoids fighting the flight model
+                    // and avoids X-Plane 12.4.5-r1's spatial-tree freeze on untouched AI slots.
+                    if (DataRefTable[i].HasLastPushedDouble &&
+                        std::memcmp(&DataRefValue, &DataRefTable[i].LastPushedDouble, sizeof(double)) == 0)
+                    {
+                        continue;
+                    }
                     XPLMSetDatad(DataRefTable[i].DataRefId, DataRefValue);
+                    DataRefTable[i].LastPushedDouble = DataRefValue;
+                    DataRefTable[i].HasLastPushedDouble = true;
                 } else if (DataRefTable[i].DataRefTypeId == xplmType_IntArray)
                 {
                     lua_getglobal(FWLLua, DataRefTable[i].LuaVariable);
@@ -9678,7 +9715,7 @@ bool RunLuaChunk(const char* ChunkName)
 
 void ResetLuaEngine()
 {
-    gPendingAirportLoadedReload = false;
+    gPendingAirportLoadedDelayTicks = 0;
     const bool hadInitializedLuaState = gLuaStateInitialized;
     if (LuaResetCount > 0)
     {
@@ -11367,7 +11404,7 @@ PLUGIN_API void XPluginDisable(void)
     gLuaStateInitialized = false;
     gReloadNeedsNextFlightLoop = false;
     gFollowupCommand = nullptr;
-    gPendingAirportLoadedReload = false;
+    gPendingAirportLoadedDelayTicks = 0;
     s_SessionSkippedScripts.clear();
     s_SkipNextReloadOnceKeys.clear();
     lua_close(FWLLua);
@@ -11624,7 +11661,7 @@ PLUGIN_API int XPluginEnable(void)
     // Starting the Lua engine
     /* use the default allocator. */
     gFollowupCommand = nullptr;
-    gPendingAirportLoadedReload = false;
+    gPendingAirportLoadedDelayTicks = 0;
     gLuaStateInitialized = false;
     gReloadNeedsNextFlightLoop = false;
     FWLLua = luaL_newstate();
@@ -11691,8 +11728,10 @@ PLUGIN_API void XPluginReceiveMessage(
         //      during click-triggered situation/save loads (e.g. Felis 747 / SASL EFB).
         //   2. Avoids X-Plane 12.4.5-r1's 100% CPU spatial-tree freeze when a script's
         //      writable position datarefs (e.g. -FormationFlying v1.5.0.lua) trigger
-        //      XPLMSetDatad() during cold-start "Done with pre-loading" with 0 AI aircraft.
-        gPendingAirportLoadedReload = true;
+        //      XPLMSetDatad() during cold-start "Done with pre-loading" / "Finalizing AI"
+        //      with 0 AI aircraft. Waiting 2 ticks on cold boot ensures X-Plane completes
+        //      at least one full BeforeFlightModel -> FlightModel -> AfterFlightModel cycle.
+        gPendingAirportLoadedDelayTicks = (LuaResetCount == 0) ? 2 : 1;
     }
 }
 
@@ -11793,7 +11832,7 @@ float MyFastLoopCallback(
     {
         RunLuaChunk("DO_OFTEN_CHUNK");
     }
-    if (!LuaIsRunning && !CrashReportDisplayed && gLuaStateInitialized && !gPendingAirportLoadedReload)
+    if (!LuaIsRunning && !CrashReportDisplayed && gLuaStateInitialized && gPendingAirportLoadedDelayTicks <= 0)
     {
         // TODO: Reconcile this code with flywithlua::panic()
         CrashReportDisplayed = true;
@@ -12173,13 +12212,16 @@ float MyEveryFrameLoopCallback(
     // newly reloaded scripts always execute their first do_every_frame() before their
     // first do_every_draw() (matching Plugins-menu command dispatch timing).
     const int resetsBeforeTick = LuaResetCount;
-    if (gPendingAirportLoadedReload)
+    if (gPendingAirportLoadedDelayTicks > 0)
     {
-        gPendingAirportLoadedReload = false;
-        logMsg(logToDevCon,
-               "FlyWithLua: User switched to a new airport (or changed the plane). Script files have to be reloaded.");
-        ReadPrefFile();
-        ReadAllScriptFiles();
+        --gPendingAirportLoadedDelayTicks;
+        if (gPendingAirportLoadedDelayTicks == 0)
+        {
+            logMsg(logToDevCon,
+                   "FlyWithLua: User switched to a new airport (or changed the plane). Script files have to be reloaded.");
+            ReadPrefFile();
+            ReadAllScriptFiles();
+        }
     }
     if (gFollowupCommand != nullptr)
     {
