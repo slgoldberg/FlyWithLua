@@ -72,7 +72,7 @@ jobs:
         run: cmake -B ${{ github.workspace }}/build -DCMAKE_BUILD_TYPE=${{ env.BUILD_TYPE }}
       - name: Build
         working-directory: ${{ github.workspace }}/src
-        run: cmake --build ${{ github.workspace }}/build --config ${{ env.BUILD_TYPE }}
+        run: cmake --build ${{ github.workspace }}/build --config ${{ env.BUILD_TYPE }} --parallel
       - uses: actions/upload-artifact@v7
         with:
           name: binaries-win
@@ -80,17 +80,26 @@ jobs:
           if-no-files-found: error
 
   build-mac:
-    runs-on: macos-26-intel
+    runs-on: ${{ (github.event_name != 'pull_request' && vars.MACOS_RUNNER != '') && vars.MACOS_RUNNER || 'macos-26-intel' }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
         with:
           submodules: recursive
+      - name: Clean build dir on self-hosted runner
+        if: runner.environment == 'self-hosted'
+        run: rm -rf "${{ github.workspace }}/build"
       - name: Configure CMake
         working-directory: ${{ github.workspace }}/src
         run: cmake -B ${{ github.workspace }}/build -DCMAKE_BUILD_TYPE=${{ env.BUILD_TYPE }}
       - name: Build
         working-directory: ${{ github.workspace }}/src
-        run: cmake --build ${{ github.workspace }}/build --config ${{ env.BUILD_TYPE }}
+        run: |
+          if [[ "${{ runner.environment }}" == "self-hosted" ]]; then
+            nice -n 15 cmake --build ${{ github.workspace }}/build --config ${{ env.BUILD_TYPE }} -j4
+          else
+            cmake --build ${{ github.workspace }}/build --config ${{ env.BUILD_TYPE }} --parallel
+          fi
       - name: Verify Universal 2 macOS architectures
         run: |
           LIPO_OUT=$(lipo -info "${{ github.workspace }}/build/mac_x64/FlyWithLua.xpl")
