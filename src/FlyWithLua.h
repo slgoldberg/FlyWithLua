@@ -124,7 +124,9 @@ struct LoadedScriptSummary {
     std::string key;
     std::string fullPath;
     std::string displayName;
-    std::string stubTargetPath; // Non-empty when this Scripts/ file is a run_script() launcher stub
+    std::string uiDisplayName;  // Semantic display label (e.g. "CockpitNotes/CockpitNotes.lua" for subfolder proxies)
+    std::string addonFolder;    // Non-empty 1-level subfolder name when origin == SubfolderAddon
+    std::string stubTargetPath; // Non-empty when this Scripts/ file proxies a canonical file in Scripts (disabled)/
     ScriptOrigin origin = ScriptOrigin::UserScript;
     int loadOrder = 0;
     std::vector<std::string> macros;
@@ -144,6 +146,9 @@ struct SkippedScriptSummary {
     std::string key;
     std::string fullPath;
     std::string displayName;
+    std::string uiDisplayName;  // Semantic display label (e.g. "CockpitNotes/CockpitNotes.lua")
+    std::string addonFolder;    // Non-empty 1-level subfolder name when isSubfolder == true
+    std::string stubTargetPath; // Canonical target in Scripts (disabled)/ when this entry is a proxy
     ScriptOrigin origin = ScriptOrigin::UserScript;
     bool isSubfolder = false;
     bool hadOpenAction = false;
@@ -177,6 +182,13 @@ void SkipScriptForSessionAndReload(const std::string& key);
 void UnskipScriptForSessionAndReload(const std::string& key);
 void ClearAllSessionSkippedScriptsAndReload();
 bool IsPathInsideScriptsDir(const std::string& pathOrRel);
+bool IsPathInsideScriptsDisabledDir(const std::string& pathOrRel);
+bool MoveScriptOrAddonToDisabledAndReload(const std::string& keyOrPath,
+                                          std::string* outMovedLabel = nullptr,
+                                          std::string* outError = nullptr);
+bool MoveDisabledScriptOrAddonToScriptsAndReload(const std::string& pathOrRel,
+                                                 std::string* outMovedLabel = nullptr,
+                                                 std::string* outError = nullptr);
 std::vector<std::string> GetQuarantinedScriptPaths();
 bool MoveScriptOrSubfolderToQuarantine(const std::string& pathOrRel, std::string* outMovedDest = nullptr);
 bool ReturnQuarantinedScriptOrSubfolder(const std::string& relPath, std::string* outMovedDest = nullptr);

@@ -922,6 +922,42 @@ static int FindOpenActionMacroForScript(const std::string& key, bool& outIsSwitc
     return -1;
 }
 
+static std::string ComputeSemanticSubfolderLabel(const std::string& displayName,
+                                                 const std::string& stubTargetPath,
+                                                 ScriptOrigin origin,
+                                                 std::string* outAddonFolder)
+{
+    if (outAddonFolder) outAddonFolder->clear();
+    std::string label = displayName;
+    if (origin == ScriptOrigin::SubfolderAddon && !stubTargetPath.empty() && !pluginMainDir.empty())
+    {
+        std::error_code ec;
+        std::filesystem::path pDisabled = std::filesystem::weakly_canonical(
+            std::filesystem::path(pluginMainDir) / "Scripts (disabled)", ec);
+        if (pDisabled.empty()) pDisabled = std::filesystem::path(pluginMainDir) / "Scripts (disabled)";
+        std::filesystem::path pTarget = std::filesystem::weakly_canonical(std::filesystem::path(stubTargetPath), ec);
+        if (pTarget.empty()) pTarget = std::filesystem::path(stubTargetPath).lexically_normal();
+        std::filesystem::path rel = std::filesystem::relative(pTarget, pDisabled, ec);
+        if (!ec && !rel.empty())
+        {
+            const std::string relStr = rel.generic_string();
+            if (!relStr.empty() && relStr != "." && relStr.rfind("..", 0) != 0 && relStr.find('/') != std::string::npos)
+            {
+                label = relStr;
+            }
+        }
+    }
+    if (origin == ScriptOrigin::SubfolderAddon)
+    {
+        const size_t slashPos = label.find('/');
+        if (slashPos != std::string::npos && outAddonFolder)
+        {
+            *outAddonFolder = label.substr(0, slashPos);
+        }
+    }
+    return label;
+}
+
 std::vector<LoadedScriptSummary> GetLoadedScriptSummaries()
 {
     std::vector<LoadedScriptSummary> out;
@@ -937,6 +973,7 @@ std::vector<LoadedScriptSummary> GetLoadedScriptSummaries()
         s.displayName = rec.displayName;
         s.stubTargetPath = rec.stubTargetPath;
         s.origin = rec.origin;
+        s.uiDisplayName = ComputeSemanticSubfolderLabel(rec.displayName, rec.stubTargetPath, rec.origin, &s.addonFolder);
         s.loadOrder = rec.loadOrder;
         s.macros = rec.macros;
         s.commands = rec.commands;
@@ -964,7 +1001,8 @@ std::vector<LoadedScriptSummary> GetLoadedScriptSummaries()
             };
             return rank(a.origin) < rank(b.origin);
         }
-        std::string al = a.displayName, bl = b.displayName;
+        std::string al = a.uiDisplayName.empty() ? a.displayName : a.uiDisplayName;
+        std::string bl = b.uiDisplayName.empty() ? b.displayName : b.uiDisplayName;
         std::transform(al.begin(), al.end(), al.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
         std::transform(bl.begin(), bl.end(), bl.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
         if (al != bl) return al < bl;
@@ -979,10 +1017,16 @@ std::vector<SkippedScriptSummary> GetSessionSkippedScripts()
     out.reserve(s_SessionSkippedScripts.size());
     for (const auto& kv : s_SessionSkippedScripts)
     {
-        out.push_back(kv.second);
+        SkippedScriptSummary s = kv.second;
+        if (s.uiDisplayName.empty())
+        {
+            s.uiDisplayName = ComputeSemanticSubfolderLabel(s.displayName, s.stubTargetPath, s.origin, &s.addonFolder);
+        }
+        out.push_back(std::move(s));
     }
     std::sort(out.begin(), out.end(), [](const SkippedScriptSummary& a, const SkippedScriptSummary& b) {
-        std::string al = a.displayName, bl = b.displayName;
+        std::string al = a.uiDisplayName.empty() ? a.displayName : a.uiDisplayName;
+        std::string bl = b.uiDisplayName.empty() ? b.displayName : b.uiDisplayName;
         std::transform(al.begin(), al.end(), al.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
         std::transform(bl.begin(), bl.end(), bl.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
         return al < bl;
@@ -10366,6 +10410,31 @@ bool IsPathInsideScriptsDir(const std::string& pathOrRel)
     return !relStr.empty() && relStr != "." && relStr.rfind("..", 0) != 0;
 }
 
+bool IsPathInsideScriptsDisabledDir(const std::string& pathOrRel)
+{
+    if (pathOrRel.empty() || pluginMainDir.empty())
+    {
+        return false;
+    }
+    std::error_code ec;
+    std::filesystem::path pDisabled = std::filesystem::weakly_canonical(
+        std::filesystem::path(pluginMainDir) / "Scripts (disabled)", ec);
+    if (pDisabled.empty()) pDisabled = std::filesystem::path(pluginMainDir) / "Scripts (disabled)";
+
+    std::filesystem::path pInput(pathOrRel);
+    std::filesystem::path pFull = pInput.is_absolute() ? pInput : (pDisabled / pInput);
+    std::filesystem::path pCanon = std::filesystem::weakly_canonical(pFull, ec);
+    if (pCanon.empty()) pCanon = pFull.lexically_normal();
+
+    std::filesystem::path rel = std::filesystem::relative(pCanon, pDisabled, ec);
+    if (ec || rel.empty())
+    {
+        return false;
+    }
+    const std::string relStr = rel.generic_string();
+    return !relStr.empty() && relStr != "." && relStr.rfind("..", 0) != 0;
+}
+
 bool MoveScriptOrSubfolderToQuarantine(const std::string& pathOrRel, std::string* outMovedDest)
 {
     const std::string effectivePath = ResolveQuarantinePathForStub(pathOrRel);
@@ -10778,7 +10847,338 @@ void EnsureManagedBundledScriptStubs()
     }
 }
 
+bool IsSmallProxyStubTargetingDisabled(const std::filesystem::path& filePath)
+{
+    std::error_code ec;
+    if (!std::filesystem::exists(filePath, ec) || !std::filesystem::is_regular_file(filePath, ec))
+    {
+        return false;
+    }
+    const auto sz = std::filesystem::file_size(filePath, ec);
+    if (ec || sz == 0 || sz > 4096)
+    {
+        return false;
+    }
+    std::ifstream in(filePath, std::ios::in | std::ios::binary);
+    if (!in.is_open()) return false;
+    std::string content((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    return (content.find("run_script(") != std::string::npos) &&
+           (content.find("SCRIPTS_DISABLED_DIRECTORY") != std::string::npos ||
+            content.find("Scripts (disabled)") != std::string::npos);
+}
+
 } // namespace
+
+bool MoveScriptOrAddonToDisabledAndReload(const std::string& keyOrPath,
+                                          std::string* outMovedLabel,
+                                          std::string* outError)
+{
+    if (keyOrPath.empty() || scriptDir.empty() || pluginMainDir.empty())
+    {
+        if (outError) *outError = "Scripts directory is unavailable.";
+        return false;
+    }
+
+    std::string fullPath = keyOrPath;
+    std::string stubTarget;
+    std::string semanticLabel;
+    if (auto it = s_LoadedScripts.find(keyOrPath); it != s_LoadedScripts.end())
+    {
+        fullPath = it->second.fullPath;
+        stubTarget = it->second.stubTargetPath;
+        semanticLabel = ComputeSemanticSubfolderLabel(it->second.displayName, it->second.stubTargetPath, it->second.origin, nullptr);
+    }
+    else if (auto itSk = s_SessionSkippedScripts.find(keyOrPath); itSk != s_SessionSkippedScripts.end())
+    {
+        fullPath = itSk->second.fullPath;
+        stubTarget = itSk->second.stubTargetPath;
+        semanticLabel = itSk->second.uiDisplayName.empty() ? itSk->second.displayName : itSk->second.uiDisplayName;
+    }
+
+    std::error_code ec;
+    std::filesystem::path pScripts = std::filesystem::weakly_canonical(std::filesystem::path(scriptDir), ec);
+    if (pScripts.empty()) pScripts = std::filesystem::path(scriptDir);
+    std::filesystem::path pDisabled = std::filesystem::path(pluginMainDir) / "Scripts (disabled)";
+    std::filesystem::create_directories(pDisabled, ec);
+
+    std::filesystem::path pInput(fullPath);
+    std::filesystem::path pFull = pInput.is_absolute() ? pInput : (pScripts / pInput);
+    std::filesystem::path pCanon = std::filesystem::weakly_canonical(pFull, ec);
+    if (pCanon.empty()) pCanon = pFull.lexically_normal();
+
+    std::filesystem::path rel = std::filesystem::relative(pCanon, pScripts, ec);
+    if (ec || rel.empty())
+    {
+        if (outError) *outError = "Script is not located inside Scripts/.";
+        return false;
+    }
+    const std::string relStr = rel.generic_string();
+    if (relStr.empty() || relStr == "." || relStr.rfind("..", 0) == 0)
+    {
+        if (outError) *outError = "Script is not located inside Scripts/.";
+        return false;
+    }
+
+    const size_t slashPos = relStr.find('/');
+    const bool isRealSubfolder = (slashPos != std::string::npos);
+    const std::string subFolderName = isRealSubfolder ? relStr.substr(0, slashPos) : std::string();
+
+    // Check if this Scripts/ file is an internal proxy pointing to a canonical file/folder already in Scripts (disabled)/
+    bool isProxyToDisabled = false;
+    if (!isRealSubfolder)
+    {
+        if (!stubTarget.empty() && IsPathInsideScriptsDisabledDir(stubTarget))
+        {
+            isProxyToDisabled = true;
+        }
+        else if (IsSmallProxyStubTargetingDisabled(pCanon))
+        {
+            isProxyToDisabled = true;
+        }
+        else
+        {
+            const std::string normRel = LowerAsciiCopy(NormalizePersistentScriptDisplayKey(relStr));
+            for (const auto& spec : kManagedBundledStubs)
+            {
+                if (LowerAsciiCopy(NormalizePersistentScriptDisplayKey(spec.id)) == normRel)
+                {
+                    const std::filesystem::path canonicalPath = pDisabled / spec.disabledRelPath;
+                    if (std::filesystem::exists(canonicalPath, ec))
+                    {
+                        isProxyToDisabled = true;
+                        if (semanticLabel.empty()) semanticLabel = spec.disabledRelPath;
+                    }
+                    break;
+                }
+            }
+        }
+    }
+
+    if (semanticLabel.empty())
+    {
+        semanticLabel = isRealSubfolder ? (subFolderName + "/") : relStr;
+    }
+
+    bool ok = false;
+    if (isProxyToDisabled)
+    {
+        // Canonical copy already lives cleanly in Scripts (disabled)/ (for SkunkCrafts Updater):
+        // remove only the Scripts/ proxy and mark it seeded so EnsureManagedBundledScriptStubs()
+        // permanently respects the user's choice.
+        ok = std::filesystem::remove(pCanon, ec);
+        if (ok)
+        {
+            const std::string normKey = LowerAsciiCopy(NormalizePersistentScriptDisplayKey(relStr));
+            if (s_BundledStubsSeeded.find(normKey) == s_BundledStubsSeeded.end())
+            {
+                s_BundledStubsSeeded[normKey] = NormalizePersistentScriptDisplayKey(relStr);
+                SaveBundledStubsSeededToPref();
+            }
+        }
+        else if (outError)
+        {
+            *outError = "Could not remove script from Scripts/: " + ec.message();
+        }
+    }
+    else if (isRealSubfolder)
+    {
+        const std::filesystem::path srcFolder = pScripts / subFolderName;
+        const std::filesystem::path dstFolder = pDisabled / subFolderName;
+        ok = MoveFileOrDirectoryWithMerge(srcFolder, dstFolder);
+        if (!ok && outError)
+        {
+            *outError = "Could not move subfolder " + subFolderName + "/ to Scripts (disabled)/.";
+        }
+    }
+    else
+    {
+        const std::filesystem::path srcFile = pScripts / relStr;
+        const std::filesystem::path dstFile = pDisabled / relStr;
+        ok = MoveFileOrDirectoryWithMerge(srcFile, dstFile);
+        if (!ok && outError)
+        {
+            *outError = "Could not move " + relStr + " to Scripts (disabled)/.";
+        }
+    }
+
+    if (!ok)
+    {
+        return false;
+    }
+
+    // Prune any DisabledScripts / SkipOnce / RunOnce tracking for the moved script or subfolder
+    const std::string movedKey = NormalizeLoadedScriptKey(pCanon.string());
+    s_SessionSkippedScripts.erase(movedKey);
+    s_SkipNextReloadOnceKeys.erase(movedKey);
+    s_RunOnceRestoreSkipped.erase(movedKey);
+
+    bool persChanged = false;
+    const std::string lowerRel = LowerAsciiCopy(NormalizePersistentScriptDisplayKey(relStr));
+    const std::string lowerPrefix = isRealSubfolder ? (LowerAsciiCopy(subFolderName) + "/") : std::string();
+    for (auto it = s_PersistentDisabledDisplayNames.begin(); it != s_PersistentDisabledDisplayNames.end(); )
+    {
+        const bool match = (it->first == lowerRel) ||
+                           (!lowerPrefix.empty() && it->first.rfind(lowerPrefix, 0) == 0);
+        if (match)
+        {
+            it = s_PersistentDisabledDisplayNames.erase(it);
+            persChanged = true;
+        }
+        else
+        {
+            ++it;
+        }
+    }
+    if (persChanged)
+    {
+        SavePersistentDisabledScriptsToPref();
+    }
+
+    if (outMovedLabel) *outMovedLabel = semanticLabel;
+    logMsg(logToDevCon, "FlyWithLua Info: Moved \"" + semanticLabel + "\" to Scripts (disabled)/.");
+    flywithlua::toast::PostScriptMoved(semanticLabel, false);
+
+    EnqueueFollowupCommand(MyReloadScriptsCommand);
+    return true;
+}
+
+bool MoveDisabledScriptOrAddonToScriptsAndReload(const std::string& pathOrRel,
+                                                 std::string* outMovedLabel,
+                                                 std::string* outError)
+{
+    if (pathOrRel.empty() || scriptDir.empty() || pluginMainDir.empty())
+    {
+        if (outError) *outError = "Scripts directories are unavailable.";
+        return false;
+    }
+
+    std::error_code ec;
+    std::filesystem::path pDisabled = std::filesystem::weakly_canonical(
+        std::filesystem::path(pluginMainDir) / "Scripts (disabled)", ec);
+    if (pDisabled.empty()) pDisabled = std::filesystem::path(pluginMainDir) / "Scripts (disabled)";
+    std::filesystem::path pScripts = std::filesystem::weakly_canonical(std::filesystem::path(scriptDir), ec);
+    if (pScripts.empty()) pScripts = std::filesystem::path(scriptDir);
+    std::filesystem::create_directories(pScripts, ec);
+
+    std::filesystem::path pInput(pathOrRel);
+    std::filesystem::path pFull = pInput.is_absolute() ? pInput : (pDisabled / pInput);
+    std::filesystem::path pCanon = std::filesystem::weakly_canonical(pFull, ec);
+    if (pCanon.empty()) pCanon = pFull.lexically_normal();
+
+    std::filesystem::path rel = std::filesystem::relative(pCanon, pDisabled, ec);
+    if (ec || rel.empty())
+    {
+        if (outError) *outError = "Selected file is not inside Scripts (disabled)/.";
+        return false;
+    }
+    const std::string relStr = rel.generic_string();
+    if (relStr.empty() || relStr == "." || relStr.rfind("..", 0) == 0)
+    {
+        if (outError) *outError = "Selected file is not inside Scripts (disabled)/.";
+        return false;
+    }
+
+    const size_t slashPos = relStr.find('/');
+    const bool inSubfolder = (slashPos != std::string::npos);
+    const std::string subFolderName = inSubfolder ? relStr.substr(0, slashPos) : std::string();
+    const std::string lowerRel = LowerAsciiCopy(relStr);
+    const std::string lowerSub = LowerAsciiCopy(subFolderName);
+
+    // 1. Check if this matches a SkunkCrafts-managed bundled item (e.g. ImGui_LuiGee_Demo.lua or CockpitNotes/):
+    // keep the canonical files in Scripts (disabled)/ and seed the clean proxy in Scripts/.
+    const ManagedBundledStubSpec* matchedSpec = nullptr;
+    for (const auto& spec : kManagedBundledStubs)
+    {
+        if (LowerAsciiCopy(spec.disabledRelPath) == lowerRel ||
+            (spec.legacySubfolder != nullptr && spec.legacySubfolder[0] != '\0' &&
+             LowerAsciiCopy(spec.legacySubfolder) == lowerSub))
+        {
+            matchedSpec = &spec;
+            break;
+        }
+    }
+
+    std::string movedLabel;
+    std::string clearPrefRel;
+    bool ok = false;
+
+    if (matchedSpec != nullptr)
+    {
+        const std::filesystem::path stubPath = pScripts / matchedSpec->id;
+        ok = WriteManagedLauncherStubFile(stubPath, *matchedSpec);
+        if (!ok && outError)
+        {
+            *outError = "Could not enable " + std::string(matchedSpec->disabledRelPath) + " in Scripts/.";
+        }
+        movedLabel = matchedSpec->disabledRelPath;
+        clearPrefRel = LowerAsciiCopy(NormalizePersistentScriptDisplayKey(matchedSpec->id));
+    }
+    else if (inSubfolder && lowerSub != "legacy_opengl")
+    {
+        // Real subfolder add-on: move the entire 1-level subfolder cleanly into Scripts/
+        const std::filesystem::path srcFolder = pDisabled / subFolderName;
+        const std::filesystem::path dstFolder = pScripts / subFolderName;
+        ok = MoveFileOrDirectoryWithMerge(srcFolder, dstFolder);
+        if (!ok && outError)
+        {
+            *outError = "Could not move subfolder " + subFolderName + "/ to Scripts/.";
+        }
+        movedLabel = subFolderName + "/";
+        clearPrefRel = lowerSub + "/";
+    }
+    else
+    {
+        // Single flat script (or an individual file picked out of Legacy_OpenGL/)
+        const std::string fname = pCanon.filename().string();
+        if (fname.empty())
+        {
+            if (outError) *outError = "Invalid script filename.";
+            return false;
+        }
+        const std::filesystem::path dstFile = pScripts / fname;
+        ok = MoveFileOrDirectoryWithMerge(pCanon, dstFile);
+        if (!ok && outError)
+        {
+            *outError = "Could not move " + fname + " to Scripts/.";
+        }
+        movedLabel = fname;
+        clearPrefRel = LowerAsciiCopy(fname);
+    }
+
+    if (!ok)
+    {
+        return false;
+    }
+
+    // Ensure the newly moved script/addon isn't suppressed in DisabledScripts
+    bool persChanged = false;
+    for (auto it = s_PersistentDisabledDisplayNames.begin(); it != s_PersistentDisabledDisplayNames.end(); )
+    {
+        const bool match = (!clearPrefRel.empty()) &&
+                           ((clearPrefRel.back() == '/' && it->first.rfind(clearPrefRel, 0) == 0) ||
+                            (it->first == clearPrefRel));
+        if (match)
+        {
+            it = s_PersistentDisabledDisplayNames.erase(it);
+            persChanged = true;
+        }
+        else
+        {
+            ++it;
+        }
+    }
+    if (persChanged)
+    {
+        SavePersistentDisabledScriptsToPref();
+    }
+
+    if (outMovedLabel) *outMovedLabel = movedLabel;
+    logMsg(logToDevCon, "FlyWithLua Info: Moved \"" + movedLabel + "\" to Scripts/ and reloading.");
+    flywithlua::toast::PostScriptMoved(movedLabel, true);
+
+    EnqueueFollowupCommand(MyReloadScriptsCommand);
+    return true;
+}
 
 bool ReadAllScriptFiles()
 {
@@ -11011,16 +11411,23 @@ bool ReadAllScriptFiles()
                 const std::string normDisp = LowerAsciiCopy(NormalizePersistentScriptDisplayKey(FileToLoad));
                 for (const auto& spec : kManagedBundledStubs)
                 {
-                    if (spec.legacySubfolder != nullptr && spec.legacySubfolder[0] != '\0' &&
-                        LowerAsciiCopy(NormalizePersistentScriptDisplayKey(spec.id)) == normDisp)
+                    if (LowerAsciiCopy(NormalizePersistentScriptDisplayKey(spec.id)) == normDisp)
                     {
-                        stubIsSubfolderAddon = true;
+                        if (!pluginMainDir.empty())
+                        {
+                            entry.stubTargetPath = (std::filesystem::path(pluginMainDir) / "Scripts (disabled)" / spec.disabledRelPath).generic_string();
+                        }
+                        if (spec.legacySubfolder != nullptr && spec.legacySubfolder[0] != '\0')
+                        {
+                            stubIsSubfolderAddon = true;
+                        }
                         break;
                     }
                 }
             }
             entry.origin = stubIsSubfolderAddon ? ScriptOrigin::SubfolderAddon : ScriptOrigin::UserScript;
-            entry.isSubfolder = isSubfolder;
+            entry.isSubfolder = stubIsSubfolderAddon;
+            entry.uiDisplayName = ComputeSemanticSubfolderLabel(entry.displayName, entry.stubTargetPath, entry.origin, &entry.addonFolder);
             entry.hadOpenAction = false;
             entry.isPersistent = isPers;
             entry.skippedOnce = isSkipOnce;
