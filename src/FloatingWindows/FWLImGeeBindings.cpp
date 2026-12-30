@@ -5688,6 +5688,9 @@ static int LuaTickerConfigure(lua_State* L) {
         lua_pop(L, 1);
 
         ReadOptFloatField(L, 1, "max_width", nullptr, cfg.max_width);
+#if defined(IMGEE_TICKER_MIN_WIDTH_DEFINED)
+        ReadOptFloatField(L, 1, "min_width", nullptr, cfg.min_width);
+#endif
         ReadOptFloatField(L, 1, "max_height", nullptr, cfg.max_height);
         ReadOptIntField(L, 1, "max_visible_items", "max_items", cfg.max_visible_items);
         ReadOptIntField(L, 1, "caption_max_lines", "max_lines", cfg.caption_max_lines);
@@ -5718,6 +5721,9 @@ static int LuaTickerGetConfig(lua_State* L) {
     lua_pushstring(L, modeStr);                        lua_setfield(L, -2, "motion_mode");
     lua_pushnumber(L, cfg.visible_categories);         lua_setfield(L, -2, "visible_categories");
     lua_pushnumber(L, cfg.max_width);                  lua_setfield(L, -2, "max_width");
+#if defined(IMGEE_TICKER_MIN_WIDTH_DEFINED)
+    lua_pushnumber(L, cfg.min_width);                  lua_setfield(L, -2, "min_width");
+#endif
     lua_pushnumber(L, cfg.max_height);                 lua_setfield(L, -2, "max_height");
     lua_pushinteger(L, cfg.max_visible_items);         lua_setfield(L, -2, "max_visible_items");
     lua_pushinteger(L, cfg.caption_max_lines);         lua_setfield(L, -2, "caption_max_lines");

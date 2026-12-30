@@ -1615,7 +1615,7 @@ Execute immediately on reaching DA without visual contact, or if lateral deviati
                         severity    = sev,
                         priority    = prio,
                         duration    = 5.0,
-                        action_hint = "Click body to increment counter  |  <icon close /> Dismiss",
+                        action_hint = "Click alert to test action (+1)  |  <icon close /> Dismiss",
                         on_click    = function()
                             ui_state.toast_clicks = ui_state.toast_clicks + 1
                             logMsg("LuiGee Demo: Toast body clicked! Total clicks = " .. tostring(ui_state.toast_clicks))
