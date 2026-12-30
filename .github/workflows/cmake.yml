@@ -72,7 +72,7 @@ jobs:
         run: cmake -B ${{ github.workspace }}/build -DCMAKE_BUILD_TYPE=${{ env.BUILD_TYPE }}
       - name: Build
         working-directory: ${{ github.workspace }}/src
-        run: cmake --build ${{ github.workspace }}/build --config ${{ env.BUILD_TYPE }} --parallel
+        run: cmake --build ${{ github.workspace }}/build --config ${{ env.BUILD_TYPE }} --parallel 4
       - uses: actions/upload-artifact@v7
         with:
           name: binaries-win
@@ -96,9 +96,9 @@ jobs:
         working-directory: ${{ github.workspace }}/src
         run: |
           if [[ "${{ runner.environment }}" == "self-hosted" ]]; then
-            nice -n 15 cmake --build ${{ github.workspace }}/build --config ${{ env.BUILD_TYPE }} -j4
+            nice -n 15 cmake --build ${{ github.workspace }}/build --config ${{ env.BUILD_TYPE }} --parallel 4
           else
-            cmake --build ${{ github.workspace }}/build --config ${{ env.BUILD_TYPE }} --parallel
+            cmake --build ${{ github.workspace }}/build --config ${{ env.BUILD_TYPE }} --parallel 4
           fi
       - name: Verify Universal 2 macOS architectures
         run: |
