@@ -150,6 +150,8 @@ private:
     float mBaseChildAlpha = 0.0f;
     bool mNeedInitialZoomScale = false;
     bool mMinLimitsSynced = false;
+    bool mHadSavedRect = false;
+    bool mChromeBaselineSynced = false;
 
     ImGui::WindowChromeConfig mChromeConfig;
     ImGui::WindowChromeState mChromeState;

@@ -477,6 +477,7 @@ FWLLuiGeeWindow::FWLLuiGeeWindow(const LuiGeeWindowConfig& cfg)
     }
 
     // Seed Layer-1 ImgWindow two-baseline dimensions cleanly
+    mHadSavedRect = hadSavedRect;
     const int origW = (std::max)(160, cfg.width);
     const int origH = (std::max)(100, cfg.height);
     const int estChromeW = 34;
@@ -856,7 +857,17 @@ void FWLLuiGeeWindow::buildInterface() {
     const float bodyH = (std::max)(24.0f, availBeforeBody.y - footerReserve);
     const int measuredChromeW = static_cast<int>(std::round((std::max)(8.0f, winSz.x - availBeforeBody.x)));
     const int measuredChromeH = static_cast<int>(std::round((std::max)(24.0f, winSz.y - bodyH)));
-    if (measuredChromeW != GetUnscaledChromeWidth() || measuredChromeH != GetUnscaledChromeHeight()) {
+    if (!mChromeBaselineSynced) {
+        mChromeBaselineSynced = true;
+        SetUnscaledChrome(measuredChromeW, measuredChromeH);
+        if (!mHadSavedRect) {
+            // Re-seed authoritative 1.0x baseline with exact Frame-1 measured chrome (incl. footer)
+            // so a brand-new un-resized window starts with 0px drift and CanFitToBaseline() == false.
+            const int origW = (std::max)(160, mConfig.width);
+            const int origH = (std::max)(100, mConfig.height);
+            SetBaselineWindowSize(origW, origH);
+        }
+    } else if (measuredChromeW != GetUnscaledChromeWidth() || measuredChromeH != GetUnscaledChromeHeight()) {
         SetUnscaledChrome(measuredChromeW, measuredChromeH);
     }
 
