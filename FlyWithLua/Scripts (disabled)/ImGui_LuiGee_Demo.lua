@@ -16,10 +16,10 @@ if not SUPPORTS_FLOATING_WINDOWS or not create_luigee_window then
     return
 end
 
-local baseline_w   = 860
-local baseline_h   = 670
-local min_header_w = 540
-local min_header_h = 360
+local baseline_w   = 876
+local baseline_h   = 716
+local min_header_w = 556
+local min_header_h = 406
 
 local luigee_demo_wnd = nil
 local content_zoom    = 1.0
@@ -46,7 +46,14 @@ local ui_state = {
     search_query         = "",
     ticker_mode_idx      = 0, -- 0=ChipShift, 1=SmoothSweep, 2=CaptionRoll, 3=VerticalStack
     ticker_atc_idx       = 0,
+    ticker_atis_idx      = 0,
     ticker_cats_init     = false,
+    ticker_info_open     = false,
+    ticker_auto_on       = false,
+    ticker_auto_next_t   = 0.0,
+    ticker_auto_hold_end = 0.0,
+    ticker_auto_hold_idx = 1,
+    ticker_auto_step     = 0,
     radio_demo_idx       = 0,
     radio_scale_val      = 0.85,
 }
@@ -1192,7 +1199,12 @@ if qnh < 29.92 then set_altimeter_std() end
                 if imgui.SetWindowFontScale then
                     imgui.SetWindowFontScale(content_zoom)
                 end
-                imgui.Spacing()
+                if imgui.GetCursorPosY and imgui.SetCursorPosY then
+                    imgui.SetCursorPosY(imgui.GetCursorPosY() + 6)
+                else
+                    imgui.Spacing()
+                end
+                if imgui.Indent then imgui.Indent(6) end
             imgui.MD.TextWrapped("### Phase 3: Directional Popups, SelectPulldown & StyledText Engine")
             imgui.MD.TextWrapped("Introduced in ImgWindow v2.3 Phase 3 and exposed to FlyWithLua via native LuiGee C++ bindings.")
             imgui.Separator()
@@ -1518,6 +1530,7 @@ Execute immediately on reaching DA without visual contact, or if lateral deviati
                 end
             end
 
+            if imgui.Unindent then imgui.Unindent(6) end
             if imgui.EndChild then imgui.EndChild() end
             end
             imgui.EndTabItem()
@@ -1536,11 +1549,23 @@ Execute immediately on reaching DA without visual contact, or if lateral deviati
                         imgui.TimedTooltip.TextMD(text)
                     end
                 end
+                local function vgap(px)
+                    if imgui.GetCursorPosY and imgui.SetCursorPosY then
+                        imgui.SetCursorPosY(imgui.GetCursorPosY() + px)
+                    else
+                        imgui.Spacing()
+                    end
+                end
+
+                vgap(6)
+                if imgui.Indent then imgui.Indent(6) end
 
                 local wheel_ok  = (imgui.IsMouseWheelControlActive and imgui.IsMouseWheelControlActive()) or false
                 local wheel_inh = (imgui.IsMouseWheelInhibited and imgui.IsMouseWheelInhibited()) or false
+                imgui.MD.Text("### ImGee v1.8.0 & ImgWindow v2.8.0 Showcase")
+                imgui.SameLine()
                 imgui.MD.Text(
-                    "**ImGee v1.8.0 & ImgWindow v2.8.0 Showcase**  --  Mouse-Wheel: %s  `inhibited=%s`",
+                    "  --  Mouse-Wheel: %s  `inhibited=%s`",
                     wheel_ok and "<badge success>ACTIVE</badge>" or "<badge warning>SCROLL-DEFEATED</badge>",
                     tostring(wheel_inh)
                 )
@@ -1550,14 +1575,14 @@ Execute immediately on reaching DA without visual contact, or if lateral deviati
                     "Shrink the window height slightly or bump zoom to **115%+** to watch it flip live to **SCROLL-DEFEATED**!"
                 )
                 imgui.Separator()
-                imgui.Spacing()
+                vgap(6)
 
                 local use_grid = (imgui.BeginTable and imgui.TableNextRow and imgui.TableSetColumnIndex and imgui.EndTable)
                 local grid_open = use_grid and imgui.BeginTable("##v18_grid", 2, 640) -- BordersInnerH (128) | BordersInnerV (512)
 
                 local preset_gesture = wheel_ok
-                    and "**Spin the mouse wheel** directly over this dropdown (or click to choose)"
-                    or "**Click to open this dropdown** and choose a palette *(mouse-wheel cycling is currently auto-defeated because this panel has a scrollbar)*"
+                    and "**Click to open** (then spin the mouse wheel inside to test Lens UI focus-latched tooltips!) or **spin the wheel directly** over this button"
+                    or "**Click to open this menu** and choose a palette *(spin the mouse wheel while open to cycle & preview per-option tooltips)*"
 
                 -- ============================================================
                 -- ROW 1: (1) Interactive InfoBox  |  (2) Cockpit Toasts
@@ -1569,16 +1594,27 @@ Execute immediately on reaching DA without visual contact, or if lateral deviati
 
                 imgui.MD.Text("**1. Interactive InfoBox & Presets**")
                 local preset_names = { "Auto (Theme)", "InfoNote (Light)", "IdeInspector (Dark)", "StickyNote (Yellow)" }
+                local preset_tooltips = {
+                    "**Auto (Theme)**\n\nAutomatically picks **InfoNote (Light)** on dark cockpit themes and **IdeInspector (Dark)** on Paper Light for maximum contrast.\n\n*Toggle either InfoBox ON below to compare all 4 palettes live!*",
+                    "**InfoNote (Light)** (`InfoCardPreset::InfoNote`)\n\nCool ice-slate light card (`#E8F2FD`) with steel-blue border and deep navy ink -- ideal for structured inspectors and legends.",
+                    "**IdeInspector (Dark)** (`InfoCardPreset::IdeInspector`)\n\nDeep navy-slate dark card (`#1B2432`) with crisp off-white ink -- great for low-glare night flights or contrast over light UI.",
+                    "**StickyNote (Yellow)** (`InfoCardPreset::StickyNote`)\n\nClassic warm Post-it yellow (`#FFF299`) with dark ink -- unmistakable for quick callouts and reminders.",
+                }
                 local preset_keys  = { nil, "info_note", "ide_inspector", "sticky_note" }
-                if imgui.MouseWheelCombo then
-                    imgui.SetNextItemWidth(-1)
-                    local chg, new_idx = imgui.MouseWheelCombo("##v18_preset", ui_state.infobox_preset_idx, preset_names, true)
+                if imgui.SelectPulldown then
+                    local anchor_dn = (imgui.PopupAnchor and imgui.PopupAnchor.BelowItem) or 1
+                    local align_l   = (imgui.PopupAlign and imgui.PopupAlign.Left) or 0
+                    local chg, new_idx = imgui.SelectPulldown("##v18_preset", ui_state.infobox_preset_idx, preset_names, preset_tooltips, -6, anchor_dn, align_l, true, true)
                     if chg then ui_state.infobox_preset_idx = new_idx end
                     tip_md(
-                        "**InfoBox Style Preset (`InfoCardPreset`)**\n\n" ..
+                        "**InfoBox Style Preset (`SelectPulldown` + `InfoCardPreset`)**\n\n" ..
                         preset_gesture .. " to switch between **Auto (Theme)**, **InfoNote (Light)**, **IdeInspector (Dark)**, and **StickyNote (Yellow)**.\n\n" ..
-                        "**Try it live:** Toggle ON either InfoBox below (one stays open at a time) and switch presets right here to compare all 4 palettes **in-place** without closing and reopening!"
+                        "**Try it live:** Toggle ON either InfoBox below (one stays open at a time) and cycle presets right here to compare all 4 palettes **in-place**!"
                     )
+                elseif imgui.MouseWheelCombo then
+                    imgui.SetNextItemWidth(-6)
+                    local chg, new_idx = imgui.MouseWheelCombo("##v18_preset", ui_state.infobox_preset_idx, preset_names, true)
+                    if chg then ui_state.infobox_preset_idx = new_idx end
                 end
 
                 local active_preset = preset_keys[ui_state.infobox_preset_idx + 1]
@@ -1657,12 +1693,13 @@ Execute immediately on reaching DA without visual contact, or if lateral deviati
                         dismiss_on_outside_click = false,
                     })
                 end
-                imgui.Spacing()
+                vgap(8)
 
                 if grid_open then
                     imgui.TableSetColumnIndex(1)
                 else
                     imgui.Separator()
+                    vgap(8)
                 end
 
                 local active_toasts = (imgui.Toast and imgui.Toast.ActiveCount and imgui.Toast.ActiveCount()) or 0
@@ -1721,7 +1758,7 @@ Execute immediately on reaching DA without visual contact, or if lateral deviati
                     end
                     tip_md("**Dismiss All Active Toasts**\n\nImmediately clears every currently visible cockpit toast.")
                 end
-                imgui.Spacing()
+                vgap(8)
 
                 -- ============================================================
                 -- ROW 2: (3) ConfirmDialog & Dirty Guard | (4) Bubble & (5) MinSize/Icons
@@ -1729,10 +1766,10 @@ Execute immediately on reaching DA without visual contact, or if lateral deviati
                 if grid_open then
                     imgui.TableNextRow()
                     imgui.TableSetColumnIndex(0)
-                    imgui.Spacing()
+                    vgap(8)
                 else
                     imgui.Separator()
-                    imgui.Spacing()
+                    vgap(8)
                 end
 
                 imgui.MD.Text("**3. `ConfirmDialog` & Dirty-Popover Guard**")
@@ -1827,14 +1864,14 @@ Execute immediately on reaching DA without visual contact, or if lateral deviati
                         ui_state.dirty_reopen_popover = true
                     end
                 end
-                imgui.Spacing()
+                vgap(8)
 
                 if grid_open then
                     imgui.TableSetColumnIndex(1)
-                    imgui.Spacing()
+                    vgap(8)
                 else
                     imgui.Separator()
-                    imgui.Spacing()
+                    vgap(8)
                 end
 
                 imgui.MD.Text("**4. Clickable HUD Bubble** (<badge info>%d</badge>) & **5. MinSize / Icons**", ui_state.bubble_clicks)
@@ -1857,18 +1894,18 @@ Execute immediately on reaching DA without visual contact, or if lateral deviati
                         tostring(found_tex and has_beacon), tw, th
                     )
                 end
-                imgui.Spacing()
+                vgap(8)
 
                 -- ============================================================
-                -- ROW 3: (6) Ephemeral Ticker  |  (7) SearchFilterBar + (8) RadioButton Parity
+                -- ROW 3: (6) Ephemeral Ticker Lab  |  (7) SearchFilterBar + (8) RadioButton Parity
                 -- ============================================================
                 if grid_open then
                     imgui.TableNextRow()
                     imgui.TableSetColumnIndex(0)
-                    imgui.Spacing()
+                    vgap(8)
                 else
                     imgui.Separator()
-                    imgui.Spacing()
+                    vgap(8)
                 end
 
                 if imgui.Ticker and luigee_ticker then
@@ -1893,10 +1930,48 @@ Execute immediately on reaching DA without visual contact, or if lateral deviati
                         end
                     end
 
+                    local sec6_sx, sec6_sy = 0, 0
+                    local sec6_avail_w = 400
+                    if imgui.GetCursorScreenPos then
+                        sec6_sx, sec6_sy = imgui.GetCursorScreenPos()
+                    end
+                    if imgui.GetContentRegionAvail then
+                        sec6_avail_w = imgui.GetContentRegionAvail()
+                    end
+
                     local live_cnt = (imgui.Ticker.LiveCount and imgui.Ticker.LiveCount()) or 0
                     local hist_cnt = (imgui.Ticker.HistoryCount and imgui.Ticker.HistoryCount()) or 0
-                    imgui.MD.Text("**6. Ephemeral Ticker & ATC Captions** -- Live: <badge info>%d</badge> | Hist: <badge>%d</badge>",
+                    imgui.MD.Text("**6. Ephemeral Ticker & ATC** -- Live: <badge info>%d</badge> | Hist: <badge>%d</badge>",
                         live_cnt, hist_cnt)
+
+                    -- Right-aligned (i) Guide InfoBox trigger on Section 6 header row
+                    if imgui.GetCursorPosX and imgui.SetCursorPosX then
+                        imgui.SameLine()
+                        local avail_after = (imgui.GetContentRegionAvail and imgui.GetContentRegionAvail()) or 24
+                        local info_btn_w = 22
+                        if avail_after > info_btn_w + 6 then
+                            imgui.SetCursorPosX(imgui.GetCursorPosX() + avail_after - info_btn_w - 6)
+                        end
+                    else
+                        imgui.SameLine()
+                    end
+                    local info_clicked = false
+                    if imgui.IconButton then
+                        if ui_state.ticker_info_open then
+                            info_clicked = imgui.IconButton("##v18_tk_info_btn", "info", 20, 20, nil, "#38bdf8")
+                        else
+                            info_clicked = imgui.IconButton("##v18_tk_info_btn", "info", 20, 20)
+                        end
+                    else
+                        info_clicked = imgui.SmallButton("i##v18_tk_info_btn")
+                    end
+                    if info_clicked then
+                        ui_state.ticker_info_open = not ui_state.ticker_info_open
+                    end
+                    tip_md(
+                        "**Ephemeral Ticker & ATC Captions Guide**\n\n" ..
+                        "Click to open a side-by-side infographic over the right column explaining what the Ticker does, how all 4 modes work, and how to test coalescing & **Auto Demo** without covering these controls."
+                    )
 
                     local ticker_modes = {
                         "ChipShift (Command Log Chips)",
@@ -1904,34 +1979,83 @@ Execute immediately on reaching DA without visual contact, or if lateral deviati
                         "CaptionRoll (ATC Closed Captions)",
                         "VerticalStack (Compact Event Rows)",
                     }
-                    if imgui.MouseWheelCombo then
-                        imgui.SetNextItemWidth(-1)
+                    local ticker_mode_tooltips = {
+                        "**ChipShift (Command Log Chips)**\n\nHorizontal strip of compact, color-accented chips that slide in and fade out automatically.\n\n**Best for:** Live cockpit command / key-press logs showing repeat counters (`x 2`, `x 3`) and continuous hold timers (`0.8s`).",
+                        "**SmoothSweep (ATIS Marquee)**\n\nContinuous right-to-left scrolling marquee across a single clean strip.\n\n**Best for:** Long weather/ATIS broadcasts, SIGMET alerts, and multi-field status bulletins without wrapping into tall boxes.",
+                        "**CaptionRoll (ATC Closed Captions)**\n\nStatic wrapped caption lines (up to 3 lines) that roll upward like broadcast closed captions.\n\n**Best for:** Live Tower / Approach / Ground ATC transcriptions with color-coded speaker tags.",
+                        "**VerticalStack (Compact Event Rows)**\n\nTight vertical stack of recent event rows that auto-expire independently.\n\n**Best for:** Multi-event avionics telemetry, checklist confirmations, or stacked command/ATC feeds.",
+                    }
+                    local function apply_ticker_mode(tm_idx)
+                        if tm_idx == 0 then
+                            imgui.Ticker.Configure({ layout = "horizontal", motion_mode = "chip_shift", max_width = 680 })
+                        elseif tm_idx == 1 then
+                            imgui.Ticker.Configure({ layout = "horizontal", motion_mode = "smooth_sweep", max_width = 680, scroll_px_per_sec = 72 })
+                        elseif tm_idx == 2 then
+                            imgui.Ticker.Configure({ layout = "horizontal", motion_mode = "caption_roll", max_width = 640, caption_max_lines = 3 })
+                        else
+                            imgui.Ticker.Configure({ layout = "vertical", motion_mode = "chip_shift", max_width = 520, max_height = 200 })
+                        end
+                    end
+
+                    if imgui.SelectPulldown then
+                        local anchor_dn = (imgui.PopupAnchor and imgui.PopupAnchor.BelowItem) or 1
+                        local align_l   = (imgui.PopupAlign and imgui.PopupAlign.Left) or 0
+                        local tm_chg, tm_idx = imgui.SelectPulldown("##v18_ticker_mode", ui_state.ticker_mode_idx, ticker_modes, ticker_mode_tooltips, -6, anchor_dn, align_l, true, true)
+                        if tm_chg then
+                            ui_state.ticker_mode_idx = tm_idx
+                            apply_ticker_mode(tm_idx)
+                            ui_state.ticker_auto_next_t = 0.0
+                            ui_state.ticker_auto_hold_end = 0.0
+                        end
+                        tip_md(
+                            "**Ticker Display Mode (`SelectPulldown` + `imgui.Ticker.Configure`)**\n\n" ..
+                            (wheel_ok
+                                and "**Click to open** (and spin the mouse wheel inside to preview each mode's description!) or spin directly over this button."
+                                or "**Click to choose** a display mode and inspect each mode's tooltip.")
+                        )
+                    elseif imgui.MouseWheelCombo then
+                        imgui.SetNextItemWidth(-6)
                         local tm_chg, tm_idx = imgui.MouseWheelCombo("##v18_ticker_mode", ui_state.ticker_mode_idx, ticker_modes, true)
                         if tm_chg then
                             ui_state.ticker_mode_idx = tm_idx
-                            if tm_idx == 0 then
-                                imgui.Ticker.Configure({ layout = "horizontal", motion_mode = "chip_shift", max_width = 680 })
-                            elseif tm_idx == 1 then
-                                imgui.Ticker.Configure({ layout = "horizontal", motion_mode = "smooth_sweep", max_width = 680, scroll_px_per_sec = 72 })
-                            elseif tm_idx == 2 then
-                                imgui.Ticker.Configure({ layout = "horizontal", motion_mode = "caption_roll", max_width = 640, caption_max_lines = 3 })
-                            else
-                                imgui.Ticker.Configure({ layout = "vertical", motion_mode = "chip_shift", max_width = 520, max_height = 200 })
-                            end
+                            apply_ticker_mode(tm_idx)
                         end
-                        tip_md(
-                            "**Ticker Display Mode (`imgui.Ticker.Configure`)**\n\n" ..
-                            (wheel_ok
-                                and "**Spin the mouse wheel** over this dropdown (or click) to switch modes live:\n"
-                                or "**Click to choose** a display mode *(mouse-wheel cycling is auto-defeated while scrollable)*:\n") ..
-                            "- **ChipShift:** Horizontal command-log pills (`x 2`, `0.8s`)\n" ..
-                            "- **SmoothSweep:** Continuous right-to-left ATIS marquee\n" ..
-                            "- **CaptionRoll:** Static wrapped lines ideal for ATC closed captions\n" ..
-                            "- **VerticalStack:** Compact stacked event rows"
-                        )
                     end
 
-                    if imgui.ButtonLink("Cmd: Flaps +1 (Count)##v18_tk_cmd") then
+                    -- Reusable event pushers (shared by manual buttons & mode-aware Auto Demo)
+                    local function push_atc_caption()
+                        local atc_lines = {
+                            { "<badge bg=#1F4E79 fg=#FFFFFF>TWR</badge> N172SP, wind 280 at 12, runway 28R cleared for takeoff.", "KSFO Tower 120.500" },
+                            { "<badge bg=#6B21A8 fg=#FFFFFF>APP</badge> N172SP, radar contact, climb and maintain 5,000, turn left heading 250.", "NorCal Approach 135.100" },
+                            { "<badge bg=#0F766E fg=#FFFFFF>GND</badge> N172SP, taxi to runway 28R via Bravo, Alpha, hold short runway 28L.", "KSFO Ground 121.800" },
+                            { "<badge bg=#374151 fg=#FFFFFF>CTR</badge> N172SP, contact Oakland Center on 127.95, good day.", "Oakland Center 127.950" },
+                        }
+                        ui_state.ticker_atc_idx = (ui_state.ticker_atc_idx % #atc_lines) + 1
+                        local entry = atc_lines[ui_state.ticker_atc_idx]
+                        luigee_ticker(entry[1], entry[2], {
+                            ttl           = 7.0,
+                            category_mask = 2,
+                            accent        = "#22c55e",
+                        })
+                    end
+
+                    local function push_atis_bulletin()
+                        local atis_lines = {
+                            { "<badge bg=#B45309 fg=#FFFFFF>ATIS</badge> KSFO Info BRAVO 1956Z -- Wind 280/12G18KT, Vis 10SM, FEW025, Temp 18/11, Altimeter 29.94, ILS RWY 28R in use.", "KSFO ATIS 118.850" },
+                            { "<badge bg=#B45309 fg=#FFFFFF>ATIS</badge> KJFK Info DELTA 2051Z -- Wind 310/15KT, Vis 10SM, SCT040, Temp 12/04, Altimeter 30.12, Visual RWY 31L in use.", "KJFK ATIS 128.725" },
+                            { "<badge bg=#B45309 fg=#FFFFFF>METAR</badge> KSEA 2053Z 19009KT 8SM -RA BKN018 OVC026 09/07 A2986 RMK AO2 RAB24.", "KSEA Weather" },
+                        }
+                        ui_state.ticker_atis_idx = (ui_state.ticker_atis_idx % #atis_lines) + 1
+                        local entry = atis_lines[ui_state.ticker_atis_idx]
+                        luigee_ticker(entry[1], entry[2], {
+                            ttl           = 12.0,
+                            category_mask = 4,
+                            accent        = "#f59e0b",
+                        })
+                    end
+
+                    -- Row A: Discrete (Count) & Continuous (Hold) command buttons
+                    if imgui.ButtonLink("Flaps +1##v18_tk_cmd") then
                         luigee_ticker("<kbd>F</kbd> Flaps Notch +1", {
                             detail        = "sim/flight_controls/flaps_down",
                             ttl           = 5.0,
@@ -1941,7 +2065,20 @@ Execute immediately on reaching DA without visual contact, or if lateral deviati
                             accent        = "#38bdf8",
                         })
                     end
-                    tip_md("**Count Coalescing (`repeat_style = \"count\"`)**\n\nClick rapidly to watch repeated presses coalesce into a single chip with a live counter (`x 2`, `x 3`).")
+                    tip_md("**Discrete Count Command (`repeat_style = \"count\"`)**\n\nClick rapidly to watch repeated presses coalesce into one chip with a live repeat counter (`x 2`, `x 3`).")
+
+                    imgui.SameLine()
+                    if imgui.ButtonLink("Ldg Lights##v18_tk_ldg") then
+                        luigee_ticker("<kbd>L</kbd> Landing Lights Toggle", {
+                            detail        = "sim/lights/landing_lights_toggle",
+                            ttl           = 5.0,
+                            category_mask = 1,
+                            coalesce_key  = "demo_ldg_lights",
+                            repeat_style  = "count",
+                            accent        = "#a78bfa",
+                        })
+                    end
+                    tip_md("**One-Off Toggle Command (`repeat_style = \"count\"`)**\n\nFires a discrete avionics toggle command into the ticker (clicking repeatedly increments its count badge).")
 
                     imgui.SameLine()
                     imgui.ButtonLink("Hold: Trim Up##v18_tk_hold")
@@ -1955,35 +2092,111 @@ Execute immediately on reaching DA without visual contact, or if lateral deviati
                             accent        = "#fbbf24",
                         })
                     end
-                    tip_md("**Hold-Duration Coalescing (`repeat_style = \"hold\"`)**\n\nClick and **hold** to watch continuous input coalesce into a live hold-duration badge (`0.4s`, `0.8s`, `1.2s`).")
+                    tip_md("**Continuous Hold Command (`repeat_style = \"hold\"`)**\n\nClick and **hold** down to watch continuous input coalesce into a live duration badge (`0.4s`, `0.8s`, `1.2s`).")
 
-                    if imgui.ButtonLink("Push ATC Caption##v18_tk_atc") then
-                        local atc_lines = {
-                            { "<badge bg=#1F4E79 fg=#FFFFFF>TWR</badge> N172SP, wind 280 at 12, runway 28R cleared for takeoff.", "KSFO Tower 120.500" },
-                            { "<badge bg=#6B21A8 fg=#FFFFFF>APP</badge> N172SP, radar contact, climb and maintain 5,000, turn left heading 250.", "NorCal Approach 135.100" },
-                            { "<badge bg=#0F766E fg=#FFFFFF>GND</badge> N172SP, taxi to runway 28R via Bravo, Alpha, hold short runway 28L.", "KSFO Ground 121.800" },
-                        }
-                        ui_state.ticker_atc_idx = (ui_state.ticker_atc_idx % #atc_lines) + 1
-                        local entry = atc_lines[ui_state.ticker_atc_idx]
-                        luigee_ticker(entry[1], entry[2], {
-                            ttl           = 7.0,
-                            category_mask = 2,
-                            accent        = "#22c55e",
+                    imgui.SameLine()
+                    imgui.ButtonLink("Hold: SpdBrk##v18_tk_spdb")
+                    if imgui.IsItemActive and imgui.IsItemActive() then
+                        luigee_ticker("<icon chevron-down /> Speedbrake Extend", {
+                            detail        = "sim/flight_controls/speed_brakes_down_one",
+                            ttl           = 4.5,
+                            category_mask = 1,
+                            coalesce_key  = "demo_speedbrake",
+                            repeat_style  = "hold",
+                            accent        = "#fb923c",
                         })
                     end
-                    tip_md("**Push ATC Closed Caption**\n\nCycles realistic Tower / Approach / Ground transmissions with styled `<badge>` speaker tags (best viewed in **CaptionRoll** mode).")
+                    tip_md("**Continuous Hold Command (`repeat_style = \"hold\"`)**\n\nA second continuous hold example -- press and **hold** to watch its live duration badge tick up while held.")
+
+                    -- Row B: ATC, ATIS & Mode-Aware Auto Demo toggle
+                    if imgui.ButtonLink("ATC Caption##v18_tk_atc") then
+                        push_atc_caption()
+                    end
+                    tip_md("**Push ATC Closed Caption**\n\nCycles realistic Tower / Approach / Ground / Center calls with speaker `<badge>` tags (best in **CaptionRoll** mode).")
 
                     imgui.SameLine()
                     if imgui.ButtonLink("ATIS Marquee##v18_tk_atis") then
-                        luigee_ticker("<badge bg=#B45309 fg=#FFFFFF>ATIS</badge> KSFO Info BRAVO 1956Z -- Wind 280/12G18KT, Vis 10SM, FEW025, Temp 18/11, Altimeter 29.94, ILS RWY 28R in use.", {
-                            detail        = "KSFO ATIS 118.850",
-                            ttl           = 12.0,
-                            category_mask = 4,
-                            accent        = "#f59e0b",
-                        })
+                        push_atis_bulletin()
                     end
-                    tip_md("**Push ATIS Broadcast**\n\nSends a long weather/runway bulletin -- switch the mode dropdown above to **SmoothSweep** to watch it scroll smoothly as a marquee.")
+                    tip_md("**Push ATIS / METAR Broadcast**\n\nCycles long weather & runway bulletins -- switch the mode above to **SmoothSweep** to watch them scroll smoothly.")
 
+                    imgui.SameLine()
+                    local auto_chg, auto_val = imgui.ToggleButton("Auto Demo##v18_tk_auto", ui_state.ticker_auto_on)
+                    if auto_chg then
+                        ui_state.ticker_auto_on = auto_val
+                        ui_state.ticker_auto_next_t = 0.0
+                        ui_state.ticker_auto_hold_end = 0.0
+                    end
+                    tip_md(
+                        "**Mode-Aware Auto Demo**\n\n" ..
+                        "Automatically streams realistic events matched to whichever **Ticker Mode** is selected above:\n" ..
+                        "- **ChipShift / VerticalStack:** Mixes discrete repeating commands (`x 2`, `x 3`) and simulated continuous holds (`0.6s`, `1.0s`)\n" ..
+                        "- **CaptionRoll:** Cycles Tower / Approach / Ground / Center ATC captions\n" ..
+                        "- **SmoothSweep:** Streams ATIS & METAR marquee bulletins"
+                    )
+
+                    -- Mode-aware Auto Demo driver (runs cleanly inside draw loop using imgui.GetTime())
+                    if ui_state.ticker_auto_on then
+                        local now_t = (imgui.GetTime and imgui.GetTime()) or os.clock()
+                        local mode_i = ui_state.ticker_mode_idx
+                        if (mode_i == 0 or mode_i == 3) and ui_state.ticker_auto_hold_end > now_t then
+                            -- Continue simulated continuous hold command until hold window expires
+                            if ui_state.ticker_auto_hold_idx == 1 then
+                                luigee_ticker("<icon chevron-up /> Pitch Trim Up", {
+                                    detail = "sim/flight_controls/pitch_trim_up", ttl = 4.5, category_mask = 1,
+                                    coalesce_key = "demo_pitch_trim_up", repeat_style = "hold", accent = "#fbbf24",
+                                })
+                            else
+                                luigee_ticker("<icon chevron-down /> Speedbrake Extend", {
+                                    detail = "sim/flight_controls/speed_brakes_down_one", ttl = 4.5, category_mask = 1,
+                                    coalesce_key = "demo_speedbrake", repeat_style = "hold", accent = "#fb923c",
+                                })
+                            end
+                        elseif now_t >= ui_state.ticker_auto_next_t then
+                            ui_state.ticker_auto_step = ui_state.ticker_auto_step + 1
+                            if mode_i == 1 then
+                                -- SmoothSweep: ATIS / METAR marquee bulletins
+                                push_atis_bulletin()
+                                ui_state.ticker_auto_next_t = now_t + 5.5
+                            elseif mode_i == 2 then
+                                -- CaptionRoll: ATC closed captions
+                                push_atc_caption()
+                                ui_state.ticker_auto_next_t = now_t + 2.6
+                            else
+                                -- ChipShift / VerticalStack: mix discrete repeating commands & simulated holds
+                                local pattern = (ui_state.ticker_auto_step - 1) % 6
+                                if pattern == 0 or pattern == 1 then
+                                    luigee_ticker("<kbd>F</kbd> Flaps Notch +1", {
+                                        detail = "sim/flight_controls/flaps_down", ttl = 5.0, category_mask = 1,
+                                        coalesce_key = "demo_flaps_down", repeat_style = "count", accent = "#38bdf8",
+                                    })
+                                    ui_state.ticker_auto_next_t = now_t + (pattern == 0 and 0.45 or 1.4)
+                                elseif pattern == 2 then
+                                    ui_state.ticker_auto_hold_idx = 1
+                                    ui_state.ticker_auto_hold_end = now_t + 0.9
+                                    ui_state.ticker_auto_next_t   = now_t + 2.1
+                                elseif pattern == 3 then
+                                    luigee_ticker("<kbd>L</kbd> Landing Lights Toggle", {
+                                        detail = "sim/lights/landing_lights_toggle", ttl = 5.0, category_mask = 1,
+                                        coalesce_key = "demo_ldg_lights", repeat_style = "count", accent = "#a78bfa",
+                                    })
+                                    ui_state.ticker_auto_next_t = now_t + 1.5
+                                elseif pattern == 4 then
+                                    luigee_ticker("<kbd>B</kbd> Baro Set STD (29.92)", {
+                                        detail = "sim/instruments/barometer_2992", ttl = 5.0, category_mask = 1,
+                                        coalesce_key = "demo_baro_std", repeat_style = "count", accent = "#34d399",
+                                    })
+                                    ui_state.ticker_auto_next_t = now_t + 1.5
+                                else
+                                    ui_state.ticker_auto_hold_idx = 2
+                                    ui_state.ticker_auto_hold_end = now_t + 0.75
+                                    ui_state.ticker_auto_next_t   = now_t + 2.1
+                                end
+                            end
+                        end
+                    end
+
+                    -- Row C: History drawer, placement preview, reset & clear
                     local hist_open = imgui.Ticker.IsHistoryLogOpen()
                     local h_chg, new_hist = imgui.ToggleButton("History##v18_tk_hist", hist_open)
                     if h_chg then imgui.Ticker.SetHistoryLogOpen(new_hist) end
@@ -2002,18 +2215,57 @@ Execute immediately on reaching DA without visual contact, or if lateral deviati
                     tip_md("**Reset Ticker Position**\n\nRestores the Ticker overlay to its default screen anchor and zoom scale.")
                     imgui.SameLine()
                     if imgui.ButtonLink("Clear##v18_tk_clrl") then
+                        ui_state.ticker_auto_on = false
+                        ui_state.ticker_auto_hold_end = 0.0
                         imgui.Ticker.ClearLive()
                         imgui.Ticker.ClearHistory()
                     end
-                    tip_md("**Clear Live & History**\n\nImmediately hides the active Ticker strip and empties its History log.")
+                    tip_md("**Clear Live & History**\n\nStops Auto Demo, immediately hides the active Ticker strip, and empties its History log.")
+
+                    -- Side-by-side Infographic InfoBox anchored to Section 6's right edge (opens over Col 2)
+                    local sec6_bot_sy = sec6_sy + 140
+                    if imgui.GetCursorScreenPos then
+                        local _, by = imgui.GetCursorScreenPos()
+                        if by > sec6_sy then sec6_bot_sy = by end
+                    end
+                    if imgui.ShowInfoBoxMD and ui_state.ticker_info_open then
+                        local ticker_guide_md =
+                            "### What Is the Ephemeral Ticker?\n" ..
+                            "A lightweight, auto-hiding cockpit strip (`luigee_ticker()`) for **high-frequency events** that would spam normal Toast cards -- command feedback, ATC closed captions, and scrolling ATIS weather.\n\n" ..
+                            "### The 4 Display Modes\n" ..
+                            "- **ChipShift:** Horizontal command chips that slide in and fade out\n" ..
+                            "- **SmoothSweep:** Continuous right-to-left ATIS marquee\n" ..
+                            "- **CaptionRoll:** Static wrapped lines for ATC closed captions\n" ..
+                            "- **VerticalStack:** Compact stacked rows for multi-event feeds\n\n" ..
+                            "### Smart Repeat Coalescing\n" ..
+                            "- **Discrete (`count`):** Rapid taps on **Flaps +1** or **Ldg Lights** merge into one chip with a live counter (`x 2`, `x 3`).\n" ..
+                            "- **Continuous (`hold`):** Holding **Hold: Trim Up** or **Hold: SpdBrk** shows a live duration timer (`0.4s`, `0.8s`, `1.2s`).\n\n" ..
+                            "### Quick Ways to Test\n" ..
+                            "1. Pick any mode in the dropdown on the left and flip **Auto Demo** ON to watch mode-matched events stream live.\n" ..
+                            "2. Hover the live strip to pause fade-out, **right-drag** anywhere on it to move, or click **`[Gear]`** (or right-click / `Ctrl+Wheel`) to resize.\n" ..
+                            "3. Toggle **History** to search and filter past messages by category (`Commands`, `ATC`, `ATIS`)."
+                        local _tshown
+                        _tshown, ui_state.ticker_info_open = imgui.ShowInfoBoxMD("##v18_ticker_info_ib", ui_state.ticker_info_open, ticker_guide_md, {
+                            preset                   = active_preset,
+                            title                    = "Ephemeral Ticker & ATC Captions",
+                            badge                    = "GUIDE",
+                            icon                     = "info",
+                            status                   = "LIVE LAB",
+                            status_subtext           = "Test controls on the left!",
+                            wrap_width               = 400,
+                            dismiss_on_outside_click = false,
+                            anchor_min               = { sec6_sx, math.max(20, sec6_sy - 200) },
+                            anchor_max               = { sec6_sx + sec6_avail_w, sec6_bot_sy },
+                        })
+                    end
                 end
 
                 if grid_open then
                     imgui.TableSetColumnIndex(1)
-                    imgui.Spacing()
+                    vgap(8)
                 else
                     imgui.Separator()
-                    imgui.Spacing()
+                    vgap(8)
                 end
 
                 if imgui.SearchFilterBar and imgui.PassesSearchFilter then
@@ -2034,7 +2286,7 @@ Execute immediately on reaching DA without visual contact, or if lateral deviati
                     end
                     local s_chg, new_q = imgui.SearchFilterBar("##v18_search_bar", ui_state.search_query, {
                         placeholder = "Filter avionics (e.g. nav 284, gear)...",
-                        width       = -1,
+                        width       = -6,
                         match_count = #matched,
                         total_count = #sample_items,
                     })
@@ -2056,9 +2308,9 @@ Execute immediately on reaching DA without visual contact, or if lateral deviati
                 end
 
                 if imgui.SetDefaultRadioButtonScale and imgui.GetDefaultRadioButtonScale and imgui.RadioButtonLink then
-                    imgui.Spacing()
+                    vgap(8)
                     imgui.Separator()
-                    imgui.Spacing()
+                    vgap(8)
                     imgui.MD.Text("**8. Proportional `RadioButtonLink` (0.85x Parity)**")
                     local cur_scale = imgui.GetDefaultRadioButtonScale()
                     ui_state.radio_scale_val = cur_scale
@@ -2090,6 +2342,7 @@ Execute immediately on reaching DA without visual contact, or if lateral deviati
                     imgui.EndTable()
                 end
 
+                if imgui.Unindent then imgui.Unindent(6) end
                 if imgui.EndChild then imgui.EndChild() end
             end
             imgui.EndTabItem()

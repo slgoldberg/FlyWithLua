@@ -102,7 +102,7 @@ WindowGeometry MakeDefaultBrowserGeometry() {
 
 class FWLMacroBrowserWindow : public ImgWindow {
 public:
-    static constexpr int kMinBrowserW = 380;
+    static constexpr int kMinBrowserW = 428;
     static constexpr int kMinBrowserH = 220;
     static constexpr int kMaxBrowserW = 1200;
 
@@ -116,6 +116,8 @@ public:
         flywithlua::DisableImGuiIniPersistence();
         SetWindowResizingLimits(kMinBrowserW, kMinBrowserH, kMaxBrowserW, 1400);
         SetUnscaledChrome(46, 141);
+        const WindowGeometry defGeom = MakeDefaultBrowserGeometry();
+        SetBaselineWindowSize(defGeom.Width(), defGeom.Height());
         // Only capture keyboard while actively typing in the Search box -- never steal sim hotkeys on hover.
         SetCaptureKeyboardOnMouseFocus(false);
         std::snprintf(mSearchBuf, sizeof(mSearchBuf), "%s", gPersistedSearchBuf);

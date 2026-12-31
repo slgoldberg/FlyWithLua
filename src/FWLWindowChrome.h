@@ -685,6 +685,22 @@ inline bool BeginWindowChromeBody(
                     ? "**Restore Previous Zoom**\n\nReturn to your previous custom zoom level."
                     : "**Reset Zoom to `100%%`**\n\nClick once to reset to `100%%`; click again to restore your previous zoom.");
 
+#if defined(IMGUI_WINDOW_CHROME_H)
+            {
+                ImGui::SameLine(0.0f, 3.0f);
+                ImGui::WindowChromeHost fitHost;
+                fitHost.can_fit      = wnd.CanFitToBaseline();
+                fitHost.has_fit_undo = wnd.HasFitUndo();
+                ImGui::WindowChromeState fitState;
+                fitState.dynamic_cursors = (flywithlua::imgui_mouse_cursors != 0);
+                if (ImGui::WindowChromeDetail::DrawChromeFitButton("FwlFit", fitHost, fitState,
+                                                                   ImGui::GetStyle().FramePadding.x, btnSz)) {
+                    wnd.FitToBaselineOrUndo();
+                    SaveWindowGeometryNow(cfg.idPrefix, state, wnd);
+                }
+            }
+#endif
+
             if (newZoomPct != zoomPct) {
                 const float newZoom = static_cast<float>(newZoomPct) / 100.0f;
                 if (newZoomPct != 100) {

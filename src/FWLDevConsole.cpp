@@ -1493,7 +1493,7 @@ static std::string BuildRunScriptReplCommand(const std::string& chosenPath) {
 
 class FWLDevConsoleWindow : public ImgWindow {
 public:
-    static constexpr int kMinConsoleWidth = 760;
+    static constexpr int kMinConsoleWidth = 804;
 
     FWLDevConsoleWindow()
         : ImgWindow(
@@ -1505,6 +1505,7 @@ public:
         flywithlua::DisableImGuiIniPersistence();
         SetWindowResizingLimits(kMinConsoleWidth, 320, 2400, 1600);
         SetUnscaledChrome(46, 187);
+        SetBaselineWindowSize(900, 520);
         // Only capture keyboard inside focused InputText boxes (lua>, Filter) or modal FileDialog --
         // never steal simulator hotkeys (like Quit X-Plane) merely on hover or popover open.
         SetCaptureKeyboardOnMouseFocus(false);
@@ -2341,7 +2342,7 @@ protected:
                                 }
                                 if (totalCmds > showN) {
                                     st << "\n| <i>... (+" << (totalCmds - showN)
-                                       << " more)</i> | <i>click </i><b>Cmds</b><i> for all " << totalCmds << "</i> |";
+                                       << " more)</i> | <i>click </i><b>Cmds</b><i> for all " << totalCmds << " commands</i> |";
                                 }
                             } else {
                                 addGap();
@@ -2350,7 +2351,7 @@ protected:
                                     st << "\n* <big><badge bg=#273952 fg=#E6F1FF mono>" << escapeMd(s.commandInfos[ci].name, false) << "</badge></big>";
                                 }
                                 if (totalCmds > showN) {
-                                    st << "\n* <i>... (click </i><b>Cmds</b><i> for all " << totalCmds << ")</i>";
+                                    st << "\n* <i>... (click </i><b>Cmds</b><i> for all " << totalCmds << " commands)</i>";
                                 }
                             }
                         } else if (!s.commands.empty()) {
@@ -2362,15 +2363,12 @@ protected:
                                 st << "\n* <big><badge bg=#273952 fg=#E6F1FF mono>" << escapeMd(s.commands[ci], false) << "</badge></big>";
                             }
                             if (totalCmds > showN) {
-                                st << "\n* <i>... (click </i><b>Cmds</b><i> for all " << totalCmds << ")</i>";
+                                st << "\n* <i>... (click </i><b>Cmds</b><i> for all " << totalCmds << " commands)</i>";
                             }
                         }
                         if (s.movedToDisabled) {
                             addGap();
                             st << "<color=#FBBF24><b>Moved to Scripts (disabled)/</b></color> <i>(still running in this session until next </i><b>Reload Scripts</b><i>)</i>.";
-                            if (!s.movedDisabledPath.empty()) {
-                                st << "\n\n*Right-click row to move back to* <badge bg=#2563EB fg=#FFFFFF>Scripts/</badge>";
-                            }
                         } else if (allowSkipHint) {
                             addGap();
                             if (isEnabled) {
@@ -2380,22 +2378,25 @@ protected:
                             } else {
                                 st << "<color=#FBBF24><b>Disabled in settings</b></color> <i>(still running until next </i><b>Reload Scripts</b><i>; script file itself is untouched)</i>.\n\nRe-check to keep auto-loading, or flip **Skip Once** ON to skip the next **Reload Scripts** only.";
                             }
-                            st << "\n\n*Right-click row to move to* <badge bg=#B45309 fg=#FFFFFF>Scripts (disabled)/</badge>";
                         } else if (s.runningOnce) {
                             addGap();
-                            st << "**Running once (until next Reload Scripts)** -- stays **Disabled** in settings <i>(check the box to re-enable auto-load immediately, or click </i><b>Reload Scripts</b><i> to unload now)</i>.\n\n*Right-click row to move to* <badge bg=#B45309 fg=#FFFFFF>Scripts (disabled)/</badge>";
+                            st << "**Running once (until next Reload Scripts)** -- stays **Disabled** in settings <i>(check the box to re-enable auto-load immediately, or click </i><b>Reload Scripts</b><i> to unload now)</i>.";
                         } else if (s.origin == flywithlua::ScriptOrigin::ManualRun) {
                             addGap();
                             st << "**Run manually (until next Reload Scripts)** -- lives outside <badge bg=#2563EB fg=#FFFFFF>Scripts/</badge> and does not auto-load on restart.";
-                            if (flywithlua::IsPathInsideScriptsDisabledDir(s.fullPath)) {
-                                st << "\n\n*Right-click row to move to* <badge bg=#2563EB fg=#FFFFFF>Scripts/</badge>";
-                            }
                         } else if (!hasPrior) {
                             st << (s.origin == flywithlua::ScriptOrigin::Internal
                                        ? "*Core FlyWithLua internal module (`Internals/` -- read-only; loaded automatically at startup).*"
                                        : "*Loaded script (no registered macros or commands).*");
                         }
                         return st.str();
+                    };
+
+                    enum class RightClickMoveHint {
+                        None = 0,
+                        ToDisabled,
+                        ToScripts,
+                        BackToScripts
                     };
 
                     // Upstream ImGee v1.8.0 InfoCard + filleted folder-tab InfoCardHeader + Markdown body
@@ -2406,9 +2407,16 @@ protected:
                                                           int visibleWins, int totalWins,
                                                           const std::string& bodyMd,
                                                           const ImGui::TimedTooltip::TooltipConfig* tipCfg,
-                                                          bool /*isLightCard*/) {
+                                                          bool /*isLightCard*/,
+                                                          RightClickMoveHint rcHint = RightClickMoveHint::None) {
                         ImGui::TimedTooltip::TooltipConfig localCfg =
                             tipCfg ? *tipCfg : ImGui::TimedTooltip::GetConfig();
+                        // Deliberate 2.5x dwell threshold strictly for these heavy-weight Loaded Scripts
+                        // inspector cards so casual pointer transit doesn't pop large infographics immediately.
+                        if (localCfg.hover_delay_cycles >= 0) {
+                            localCfg.hover_delay_cycles = std::max(
+                                6, static_cast<int>(std::lround(static_cast<double>(localCfg.hover_delay_cycles) * 2.5)));
+                        }
                         localCfg.header.title = cardTitle;
 
                         // Origin folder badge inside the filleted folder tab
@@ -2432,7 +2440,10 @@ protected:
                         }
                         localCfg.header.badge_fg = ImVec4(1.0f, 1.0f, 1.0f, 1.0f);
 
-                        // Top-right cohesive window status pill + tucked italic caption
+                        // Top-right cohesive header slot: show WINDOW OPEN / HIDDEN when applicable;
+                        // otherwise tuck the Right-Click Move hint neatly into the freed top-right space
+                        // (saving 2 bottom rows on windowless scripts!).
+                        bool rcHintPlacedInHeader = false;
                         if (visibleWins > 0) {
                             localCfg.header.right_status_badge = "WINDOW OPEN";
                             localCfg.header.right_status_bg    = ImVec4(0.13f, 0.55f, 0.30f, 1.0f);
@@ -2442,6 +2453,20 @@ protected:
                             localCfg.header.right_status_bg      = ImVec4(0.333f, 0.357f, 0.400f, 1.0f);
                             localCfg.header.right_status_fg      = ImVec4(0.96f, 0.98f, 1.00f, 1.0f);
                             localCfg.header.right_status_subtext = "Hidden by script";
+                        } else if (rcHint == RightClickMoveHint::ToDisabled) {
+                            localCfg.header.right_status_badge   = "Right-click: Move";
+                            localCfg.header.right_status_bg      = ImVec4(0.800f, 0.450f, 0.040f, 1.0f); // Warm amber
+                            localCfg.header.right_status_fg      = ImVec4(1.0f, 1.0f, 1.0f, 1.0f);
+                            localCfg.header.right_status_subtext = "-> Scripts (disabled)/";
+                            rcHintPlacedInHeader = true;
+                        } else if (rcHint == RightClickMoveHint::ToScripts || rcHint == RightClickMoveHint::BackToScripts) {
+                            localCfg.header.right_status_badge   = (rcHint == RightClickMoveHint::BackToScripts)
+                                ? "Right-click: Undo Move"
+                                : "Right-click: Move";
+                            localCfg.header.right_status_bg      = ImVec4(0.145f, 0.388f, 0.922f, 1.0f); // #2563EB Scripts/
+                            localCfg.header.right_status_fg      = ImVec4(1.0f, 1.0f, 1.0f, 1.0f);
+                            localCfg.header.right_status_subtext = "-> Scripts/";
+                            rcHintPlacedInHeader = true;
                         }
 
                         std::string fullBodyMd;
@@ -2453,6 +2478,16 @@ protected:
                             }
                         } else {
                             fullBodyMd = bodyMd;
+                        }
+                        if (!rcHintPlacedInHeader && rcHint != RightClickMoveHint::None) {
+                            if (!fullBodyMd.empty()) fullBodyMd += "\n\n";
+                            if (rcHint == RightClickMoveHint::ToDisabled) {
+                                fullBodyMd += "<small><i>Right-click row to move to</i> <badge bg=#CC730A fg=#FFFFFF>Scripts (disabled)/</badge></small>";
+                            } else if (rcHint == RightClickMoveHint::BackToScripts) {
+                                fullBodyMd += "<small><i>Right-click row to move back to</i> <badge bg=#2563EB fg=#FFFFFF>Scripts/</badge></small>";
+                            } else {
+                                fullBodyMd += "<small><i>Right-click row to move to</i> <badge bg=#2563EB fg=#FFFFFF>Scripts/</badge></small>";
+                            }
                         }
 
                         ImGui::TimedTooltip::TextMDProxy(
@@ -2678,7 +2713,8 @@ protected:
                                         chkHov && !rowCtxOpen,
                                         false, false,
                                         rowUiName, shortPath, s.origin, s.visibleWindowCount, s.totalWindowCount,
-                                        tipBody, pickRowTipCfg(s, useLightCard), useLightCard);
+                                        tipBody, pickRowTipCfg(s, useLightCard), useLightCard,
+                                        RightClickMoveHint::ToDisabled);
                                 } else {
                                     const float nameAvail = std::max(40.0f, ImGui::GetContentRegionAvail().x - onceTagW - winTagW);
                                     const std::string shownName = ellipsizeToWidth(rawName, nameAvail);
@@ -2726,10 +2762,18 @@ protected:
                                     }
                                     const std::string tipBody = buildScriptTooltipBody(s, false, true);
                                     const std::string shortPath = flywithlua::ShortenPluginPathsInMessage(rowSemanticPath);
+                                    const RightClickMoveHint rowRcHint =
+                                        (s.movedToDisabled && !s.movedDisabledPath.empty())
+                                            ? RightClickMoveHint::BackToScripts
+                                            : ((s.origin == flywithlua::ScriptOrigin::ManualRun &&
+                                                flywithlua::IsPathInsideScriptsDisabledDir(s.fullPath))
+                                                   ? RightClickMoveHint::ToScripts
+                                                   : RightClickMoveHint::None);
                                     renderInspectorCardTooltip(
                                         ImGui::GetID("##ScIntTip"), intHov && !manualCtxOpen, intClk && !manualCtxOpen, true,
                                         rowUiName, shortPath, s.origin, s.visibleWindowCount, s.totalWindowCount,
-                                        tipBody, pickRowTipCfg(s, !s.movedToDisabled), !s.movedToDisabled);
+                                        tipBody, pickRowTipCfg(s, !s.movedToDisabled), !s.movedToDisabled,
+                                        rowRcHint);
                                 }
                                 if (s.runningOnce) {
                                     ImGui::SameLine(0.0f, 5.0f);
@@ -2771,10 +2815,20 @@ protected:
                                         const bool useLightCard = enabled || s.runningOnce;
                                         const std::string tipBody = buildScriptTooltipBody(s, allowCheckbox && !s.runningOnce, enabled);
                                         const std::string shortPath = flywithlua::ShortenPluginPathsInMessage(rowSemanticPath);
+                                        const RightClickMoveHint descRcHint =
+                                            (s.movedToDisabled && !s.movedDisabledPath.empty())
+                                                ? RightClickMoveHint::BackToScripts
+                                                : ((allowCheckbox || s.runningOnce)
+                                                       ? RightClickMoveHint::ToDisabled
+                                                       : ((s.origin == flywithlua::ScriptOrigin::ManualRun &&
+                                                           flywithlua::IsPathInsideScriptsDisabledDir(s.fullPath))
+                                                              ? RightClickMoveHint::ToScripts
+                                                              : RightClickMoveHint::None));
                                         renderInspectorCardTooltip(
                                             ImGui::GetID("##ScDescTip"), descHov, descClk, true,
                                             rowUiName, shortPath, s.origin, s.visibleWindowCount, s.totalWindowCount,
-                                            tipBody, pickRowTipCfg(s, useLightCard), useLightCard);
+                                            tipBody, pickRowTipCfg(s, useLightCard), useLightCard,
+                                            descRcHint);
                                     }
                                 }
 
@@ -3157,14 +3211,15 @@ protected:
                                         const std::string shortSk = flywithlua::ShortenPluginPathsInMessage(skSemanticPath);
                                         const std::string skBody =
                                             sk.skippedOnce
-                                                ? "<color=#38BDF8><b>Skipped once (not running)</b></color> -- Auto-load is **ON**, so this script will **load normally on the next Reload Scripts** (or X-Plane restart).\n\nClick **Load Now** to load it immediately, or uncheck to mark it **Disabled** in settings.\n\n*Right-click row to move to* <badge bg=#B45309 fg=#FFFFFF>Scripts (disabled)/</badge>"
-                                                : "<color=#FBBF24><b>Disabled in settings</b></color> *(stays off across Reload Scripts and X-Plane restarts; script file itself is untouched)*.\n\nCheck the box to **re-enable and load immediately**, or click **Run Once** to load until the next **Reload Scripts**.\n\n*Right-click row to move to* <badge bg=#B45309 fg=#FFFFFF>Scripts (disabled)/</badge>";
+                                                ? "<color=#38BDF8><b>Skipped once (not running)</b></color> -- Auto-load is **ON**, so this script will **load normally on the next Reload Scripts** (or X-Plane restart).\n\nClick **Load Now** to load it immediately, or uncheck to mark it **Disabled** in settings."
+                                                : "<color=#FBBF24><b>Disabled in settings</b></color> *(stays off across Reload Scripts and X-Plane restarts; script file itself is untouched)*.\n\nCheck the box to **re-enable and load immediately**, or click **Run Once** to load until the next **Reload Scripts**.";
                                         renderInspectorCardTooltip(
                                             skItemId,
                                             skHov && !skCtxOpen,
                                             false, false,
                                             skUiName, shortSk, sk.origin, 0, 0,
-                                            skBody, &darkCardTipCfg, false);
+                                            skBody, &darkCardTipCfg, false,
+                                            RightClickMoveHint::ToDisabled);
 
                                         if (sk.skippedOnce) {
                                             ImGui::SameLine(0.0f, 5.0f);
