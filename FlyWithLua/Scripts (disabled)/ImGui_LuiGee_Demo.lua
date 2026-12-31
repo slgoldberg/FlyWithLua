@@ -1194,8 +1194,8 @@ if qnh < 29.92 then set_altimeter_std() end
                 if imgui.SetWindowFontScale then
                     imgui.SetWindowFontScale(content_zoom)
                 end
-                if imgui.GetCursorPosY and imgui.SetCursorPosY then
-                    imgui.SetCursorPosY(imgui.GetCursorPosY() + 6)
+                if imgui.Dummy then
+                    imgui.Dummy(0, 6)
                 else
                     imgui.Spacing()
                 end
@@ -1545,8 +1545,8 @@ Execute immediately on reaching DA without visual contact, or if lateral deviati
                     end
                 end
                 local function vgap(px)
-                    if imgui.GetCursorPosY and imgui.SetCursorPosY then
-                        imgui.SetCursorPosY(imgui.GetCursorPosY() + px)
+                    if imgui.Dummy then
+                        imgui.Dummy(0, px)
                     else
                         imgui.Spacing()
                     end

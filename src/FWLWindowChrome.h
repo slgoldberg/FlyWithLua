@@ -160,6 +160,24 @@ inline void LoadWindowChromePrefs(const char* idPrefix, FWLWindowChromeState& st
 #endif
     wnd.GetWindowGeometry(state.lastPersistedL, state.lastPersistedT,
                           state.lastPersistedR, state.lastPersistedB);
+    // Sync ImgWindow's logical content size from the actual restored geometry (without moving
+    // the window) so CanFitToBaseline() immediately reflects custom persisted sizes on Frame 1.
+    const int curW = state.lastPersistedR - state.lastPersistedL;
+    const int curH = state.lastPersistedT - state.lastPersistedB;
+    if (curW > 0 && curH > 0 && state.contentZoom > 0.05f) {
+        WindowPersistenceState ws = wnd.ExportWindowState();
+        ws.zoomScale = state.contentZoom;
+        ws.hasGeom   = false;
+        ws.vrWidth   = 0;
+        ws.vrHeight  = 0;
+        const int cw = wnd.GetUnscaledChromeWidth();
+        const int ch = wnd.GetUnscaledChromeHeight();
+        ws.logicalContentW = std::max(1, static_cast<int>(std::lround(
+            static_cast<double>(std::max(1, curW - cw)) / static_cast<double>(state.contentZoom))));
+        ws.logicalContentH = std::max(1, static_cast<int>(std::lround(
+            static_cast<double>(std::max(1, curH - ch)) / static_cast<double>(state.contentZoom))));
+        wnd.ImportWindowState(ws);
+    }
 }
 
 inline void SaveWindowGeometryNow(const char* idPrefix, FWLWindowChromeState& state, ImgWindow& wnd) {
