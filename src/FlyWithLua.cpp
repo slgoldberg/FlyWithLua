@@ -618,7 +618,7 @@ static std::string s_CurrentlyExecutingMacroScriptKey;
 static std::unordered_map<std::string, SkippedScriptSummary> s_SessionSkippedScripts;
 static std::unordered_map<std::string, SkippedScriptSummary> s_RunOnceRestoreSkipped;
 static std::unordered_set<std::string> s_SkipNextReloadOnceKeys;
-static std::unordered_set<std::string> s_MovedToDisabledKeys;
+static std::unordered_map<std::string, std::string> s_MovedToDisabledPaths;
 static std::unordered_set<std::string> s_ActiveLoadingScriptKeys;
 static std::unordered_map<std::string, std::string> s_StubAliasToOwnerKey;
 static std::unordered_map<std::string, std::string> s_PersistentDisabledDisplayNames; // lowercase key -> original relative displayName
@@ -834,7 +834,7 @@ void EraseDataRefTable()
     s_LoadedScriptOrderCounter = 0;
     s_ActiveLoadingScriptKeys.clear();
     s_StubAliasToOwnerKey.clear();
-    s_MovedToDisabledKeys.clear();
+    s_MovedToDisabledPaths.clear();
 }
 
 std::string ResolveScriptOwnerKeyForLua(lua_State* L)
@@ -985,7 +985,11 @@ std::vector<LoadedScriptSummary> GetLoadedScriptSummaries()
         s.persistentDisabled = IsDisplayNamePersistentDisabled(rec.displayName);
         s.skipNextReloadOnce = (s_SkipNextReloadOnceKeys.find(key) != s_SkipNextReloadOnceKeys.end());
         s.runningOnce = (s_RunOnceRestoreSkipped.find(key) != s_RunOnceRestoreSkipped.end());
-        s.movedToDisabled = (s_MovedToDisabledKeys.find(key) != s_MovedToDisabledKeys.end());
+        if (auto mvIt = s_MovedToDisabledPaths.find(key); mvIt != s_MovedToDisabledPaths.end())
+        {
+            s.movedToDisabled = true;
+            s.movedDisabledPath = mvIt->second;
+        }
         out.push_back(std::move(s));
     }
 
@@ -10964,6 +10968,7 @@ bool MoveScriptOrAddonToDisabled(const std::string& keyOrPath,
     }
 
     bool ok = false;
+    std::string movedDisabledDestPath;
     if (isProxyToDisabled)
     {
         // Canonical copy already lives cleanly in Scripts (disabled)/ (for SkunkCrafts Updater):
@@ -10972,6 +10977,22 @@ bool MoveScriptOrAddonToDisabled(const std::string& keyOrPath,
         ok = std::filesystem::remove(pCanon, ec);
         if (ok)
         {
+            if (!stubTarget.empty() && IsPathInsideScriptsDisabledDir(stubTarget))
+            {
+                movedDisabledDestPath = stubTarget;
+            }
+            else
+            {
+                const std::string normRel = LowerAsciiCopy(NormalizePersistentScriptDisplayKey(relStr));
+                for (const auto& spec : kManagedBundledStubs)
+                {
+                    if (LowerAsciiCopy(NormalizePersistentScriptDisplayKey(spec.id)) == normRel)
+                    {
+                        movedDisabledDestPath = (pDisabled / spec.disabledRelPath).string();
+                        break;
+                    }
+                }
+            }
             const std::string normKey = LowerAsciiCopy(NormalizePersistentScriptDisplayKey(relStr));
             if (s_BundledStubsSeeded.find(normKey) == s_BundledStubsSeeded.end())
             {
@@ -10989,7 +11010,11 @@ bool MoveScriptOrAddonToDisabled(const std::string& keyOrPath,
         const std::filesystem::path srcFolder = pScripts / subFolderName;
         const std::filesystem::path dstFolder = pDisabled / subFolderName;
         ok = MoveFileOrDirectoryWithMerge(srcFolder, dstFolder);
-        if (!ok && outError)
+        if (ok)
+        {
+            movedDisabledDestPath = dstFolder.string();
+        }
+        else if (outError)
         {
             *outError = "Could not move subfolder " + subFolderName + "/ to Scripts (disabled)/.";
         }
@@ -10999,7 +11024,11 @@ bool MoveScriptOrAddonToDisabled(const std::string& keyOrPath,
         const std::filesystem::path srcFile = pScripts / relStr;
         const std::filesystem::path dstFile = pDisabled / relStr;
         ok = MoveFileOrDirectoryWithMerge(srcFile, dstFile);
-        if (!ok && outError)
+        if (ok)
+        {
+            movedDisabledDestPath = dstFile.string();
+        }
+        else if (outError)
         {
             *outError = "Could not move " + relStr + " to Scripts (disabled)/.";
         }
@@ -11085,7 +11114,7 @@ bool MoveScriptOrAddonToDisabled(const std::string& keyOrPath,
     {
         for (const auto& rk : affectedRunningKeys)
         {
-            s_MovedToDisabledKeys.insert(rk);
+            s_MovedToDisabledPaths[rk] = movedDisabledDestPath;
         }
         logMsg(logToDevCon, "FlyWithLua Info: Moved \"" + semanticLabel + "\" to Scripts (disabled)/ (kept running until next Reload Scripts).");
     }
@@ -11250,6 +11279,14 @@ bool MoveDisabledScriptOrAddonToScriptsAndRun(const std::string& pathOrRel,
                                            const std::string& newSubfolderDir,
                                            const std::string& newStubTarget,
                                            ScriptOrigin newOrigin) -> bool {
+        // Case 1: Undo of a "Move Only (Keep Running)" -- script is STILL running under newKey in Scripts/!
+        if (s_LoadedScripts.find(newKey) != s_LoadedScripts.end())
+        {
+            s_MovedToDisabledPaths.erase(oldKey);
+            s_MovedToDisabledPaths.erase(newKey);
+            return true;
+        }
+        // Case 2: Script was running via Run Once from Scripts (disabled)/ under oldKey -- promote in place.
         auto it = s_LoadedScripts.find(oldKey);
         if (it == s_LoadedScripts.end())
         {
@@ -11257,8 +11294,8 @@ bool MoveDisabledScriptOrAddonToScriptsAndRun(const std::string& pathOrRel,
         }
         LoadedScriptRecord rec = std::move(it->second);
         s_LoadedScripts.erase(it);
-        s_MovedToDisabledKeys.erase(oldKey);
-        s_MovedToDisabledKeys.erase(newKey);
+        s_MovedToDisabledPaths.erase(oldKey);
+        s_MovedToDisabledPaths.erase(newKey);
         rec.fullPath       = newFullPath;
         rec.displayName    = newDisplayName;
         rec.subfolderDir   = newSubfolderDir;

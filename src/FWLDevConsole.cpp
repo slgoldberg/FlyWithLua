@@ -2368,6 +2368,9 @@ protected:
                         if (s.movedToDisabled) {
                             addGap();
                             st << "<color=#FBBF24><b>Moved to Scripts (disabled)/</b></color> <i>(still running in this session until next </i><b>Reload Scripts</b><i>)</i>.";
+                            if (!s.movedDisabledPath.empty()) {
+                                st << "\n\n*Right-click row to move back to* <badge bg=#2563EB fg=#FFFFFF>Scripts/</badge>";
+                            }
                         } else if (allowSkipHint) {
                             addGap();
                             if (isEnabled) {
@@ -2691,9 +2694,23 @@ protected:
                                         ImGui::TimedTooltip::MarkItemInteracted(ImGui::GetItemID());
                                     }
                                     bool manualCtxOpen = false;
-                                    if (s.origin == flywithlua::ScriptOrigin::ManualRun &&
-                                        flywithlua::IsPathInsideScriptsDisabledDir(s.fullPath) &&
-                                        ImGui::BeginPopupContextItem("##ScManualCtx")) {
+                                    if (s.movedToDisabled && !s.movedDisabledPath.empty() &&
+                                        ImGui::BeginPopupContextItem("##ScMovedUndoCtx")) {
+                                        manualCtxOpen = true;
+                                        if (bodyFont) pushMenuFont(bodyFont);
+                                        ImGui::TextDisabled("%s", !s.addonFolder.empty() ? (s.addonFolder + "/").c_str() : rowUiName.c_str());
+                                        ImGui::Separator();
+                                        if (drawMoveToFolderMenuItem("##ScMoveBackEn", "Move back to", "Scripts/", nullptr,
+                                                                     ImVec4(0.145f, 0.388f, 0.922f, 1.0f))) {
+                                            gPendingScriptAction = PendingScriptAction::MoveDisabledToScripts;
+                                            gPendingScriptKey = s.movedDisabledPath;
+                                            ImGui::CloseCurrentPopup();
+                                        }
+                                        if (bodyFont) ImGui::PopFont();
+                                        ImGui::EndPopup();
+                                    } else if (s.origin == flywithlua::ScriptOrigin::ManualRun &&
+                                               flywithlua::IsPathInsideScriptsDisabledDir(s.fullPath) &&
+                                               ImGui::BeginPopupContextItem("##ScManualCtx")) {
                                         manualCtxOpen = true;
                                         if (bodyFont) pushMenuFont(bodyFont);
                                         ImGui::TextDisabled("%s", rowUiName.c_str());

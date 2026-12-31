@@ -141,6 +141,7 @@ struct LoadedScriptSummary {
     bool skipNextReloadOnce = false; // True when script is latched Skip Once for the next Reload Scripts only
     bool runningOnce = false;        // True when loaded via Run Once (returns to Disabled on next Reload Scripts)
     bool movedToDisabled = false;    // True when moved to Scripts (disabled)/ without reloading yet (still running)
+    std::string movedDisabledPath;   // Destination path in Scripts (disabled)/ when movedToDisabled == true
 };
 
 struct SkippedScriptSummary {
