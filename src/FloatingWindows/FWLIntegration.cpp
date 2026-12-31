@@ -2174,6 +2174,7 @@ void LuaSetImguiBuilder(sol::light<FloatingWindow> fwnd, CallbackProvider const&
             ? (iwnd.getExplicitMarkdownBaseDir().empty() ? "" : iwnd.getExplicitMarkdownBaseDir().c_str())
             : nullptr;
         flywithlua::ScopedMarkdownWindowBaseDir mdBaseDirScope(auto_base_dir, explicit_base_dir);
+        flywithlua::ScopedLuaScriptTooltipConfig ttScope(iwnd.getOwnerScriptKey());
 
         int left, top, right, bottom;
         XPLMGetWindowGeometry(iwnd.getXWindow(), &left, &top, &right, &bottom);
@@ -2358,6 +2359,7 @@ void deinitFloatingWindowSupport() {
     }
 #endif
     DeinitLuiGeeWindows(flywithlua::FWLLua);
+    flywithlua::ClearPerScriptTooltipConfigs();
     floatingWindows.clear();
     for (auto texId : textureIDs) {
         ImgWindow::DeleteTexture(texId);

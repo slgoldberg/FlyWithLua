@@ -184,11 +184,6 @@ function open_luigee_user_guide()
     end
 end
 
--- Configure responsive tooltips (~0.4s delay at 60fps instead of 1.1s)
-if imgui.TimedTooltip and imgui.TimedTooltip.SetHoverDelay then
-    imgui.TimedTooltip.SetHoverDelay(25)
-end
-
 -- State variables for interactive widgets
 local avionics_master_state = true
 local deice_mode            = 1  -- 0 = OFF, 1 = AUTO, 2 = MAX
@@ -771,8 +766,8 @@ if qnh < 29.92 then set_altimeter_std() end
 
             imgui.Spacing()
             imgui.Separator()
-            imgui.MD.TextWrapped("Dwell timing configuration methods:\n" ..
-                          "* `imgui.TimedTooltip.SetHoverDelay(cycles)` -- Delay before appearing (e.g. 25 cycles = ~0.4s)\n" ..
+            imgui.MD.TextWrapped("Dwell timing configuration methods *(scoped per-script -- never affects other scripts or FlyWithLua windows)*:\n" ..
+                          "* `imgui.TimedTooltip.SetHoverDelay(cycles)` -- Delay before appearing (default `34` = `~0.57s`)\n" ..
                           "* `imgui.TimedTooltip.SetMaxDisplay(cycles)` -- Maximum display timeout\n" ..
                           "* `imgui.TimedTooltip.SetMaxWidth(pixels)`   -- Maximum text wrap width")
 

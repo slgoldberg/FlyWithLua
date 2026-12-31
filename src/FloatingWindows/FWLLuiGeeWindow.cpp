@@ -830,6 +830,7 @@ void FWLLuiGeeWindow::buildInterface() {
         ? (getExplicitMarkdownBaseDir().empty() ? "" : getExplicitMarkdownBaseDir().c_str())
         : nullptr;
     flywithlua::ScopedMarkdownWindowBaseDir mdScope(autoBase, explicitBase);
+    flywithlua::ScopedLuaScriptTooltipConfig ttScope(getOwnerScriptKey());
 
     mChromeConfig.title = mSavedTitle.empty() ? nullptr : mSavedTitle.c_str();
     const ImGui::WindowChromeHost host = ImgWindowChrome::MakeHost(

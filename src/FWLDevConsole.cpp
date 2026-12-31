@@ -2411,11 +2411,11 @@ protected:
                                                           RightClickMoveHint rcHint = RightClickMoveHint::None) {
                         ImGui::TimedTooltip::TooltipConfig localCfg =
                             tipCfg ? *tipCfg : ImGui::TimedTooltip::GetConfig();
-                        // Deliberate 2.5x dwell threshold strictly for these heavy-weight Loaded Scripts
-                        // inspector cards so casual pointer transit doesn't pop large infographics immediately.
+                        // Deliberate 3500ms (3.5s wall-clock = 210 DeltaTime-normalized 60Hz cycles) dwell
+                        // strictly for these heavy-weight Loaded Scripts inspector cards so casual pointer
+                        // transit never flashes large infographics prematurely.
                         if (localCfg.hover_delay_cycles >= 0) {
-                            localCfg.hover_delay_cycles = std::max(
-                                6, static_cast<int>(std::lround(static_cast<double>(localCfg.hover_delay_cycles) * 2.5)));
+                            localCfg.hover_delay_cycles = 210;
                         }
                         localCfg.header.title = cardTitle;
 

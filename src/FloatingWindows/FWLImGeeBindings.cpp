@@ -379,6 +379,8 @@ static void FWLMarkdownTooltipCallback(ImGui::MarkdownTooltipCallbackData data) 
 
 static ImGui::TimedTooltip::TooltipConfig s_FWLTooltipConfig;
 static bool s_FWLTooltipConfigInitialized = false;
+static std::unordered_map<std::string, ImGui::TimedTooltip::TooltipConfig> s_PerScriptTooltipConfigs;
+static std::string s_ActiveWindowScriptKey;
 static ImGui::MarkdownConfig s_FWLMarkdownConfig;
 static std::string s_FWLMarkdownLinkIcon;
 static std::string s_GlobalMarkdownBaseDir;
@@ -427,6 +429,82 @@ static ImGui::TimedTooltip::TooltipConfig& GetFWLTooltipConfig() {
         ImGui::TimedTooltip::SetDefaultTooltipConfig(&s_FWLTooltipConfig);
     }
     return s_FWLTooltipConfig;
+}
+
+static std::string ResolveTooltipOwnerKeyForLua(lua_State* L) {
+    if (!s_ActiveWindowScriptKey.empty()) {
+        return s_ActiveWindowScriptKey;
+    }
+    if (L != nullptr) {
+        std::string key = flywithlua::ResolveScriptOwnerKeyForLua(L);
+        if (!key.empty()) {
+            return key;
+        }
+    }
+    return "__lua_repl__";
+}
+
+static ImGui::TimedTooltip::TooltipConfig& GetScriptTooltipConfigForLua(lua_State* L, bool createIfMissing = true) {
+    auto& hostCfg = GetFWLTooltipConfig();
+    const std::string key = ResolveTooltipOwnerKeyForLua(L);
+    auto it = s_PerScriptTooltipConfigs.find(key);
+    if (it != s_PerScriptTooltipConfigs.end()) {
+        it->second.font = hostCfg.font;
+        return it->second;
+    }
+    if (!createIfMissing) {
+        return hostCfg;
+    }
+    auto inserted = s_PerScriptTooltipConfigs.emplace(key, hostCfg);
+    if (!s_ActiveWindowScriptKey.empty() && key == s_ActiveWindowScriptKey) {
+        ImGui::TimedTooltip::SetDefaultTooltipConfig(&inserted.first->second);
+    }
+    return inserted.first->second;
+}
+
+static void SyncActiveWindowTooltipPolicy(lua_State* L, const ImGui::TimedTooltip::TooltipConfig& cfg) {
+    const std::string key = ResolveTooltipOwnerKeyForLua(L);
+    if (!s_ActiveWindowScriptKey.empty() && key == s_ActiveWindowScriptKey) {
+        ImGui::TimedTooltip::SetDefaultTooltipConfig(&cfg);
+        ImGui::TimedTooltip::SetDefaultFontScalePolicy(cfg.font_scale_policy);
+    }
+}
+
+void ClearPerScriptTooltipConfigs() {
+    s_PerScriptTooltipConfigs.clear();
+    s_ActiveWindowScriptKey.clear();
+    if (s_FWLTooltipConfigInitialized) {
+        ImGui::TimedTooltip::SetDefaultTooltipConfig(&s_FWLTooltipConfig);
+        ImGui::TimedTooltip::SetDefaultFontScalePolicy(s_FWLTooltipConfig.font_scale_policy);
+    }
+}
+
+ScopedLuaScriptTooltipConfig::ScopedLuaScriptTooltipConfig(const std::string& owner_script_key)
+    : m_prev_script_key(s_ActiveWindowScriptKey)
+    , m_prev_default_cfg(static_cast<const void*>(ImGui::TimedTooltip::GetDefaultTooltipConfig()))
+    , m_prev_font_policy(static_cast<int>(ImGui::TimedTooltip::GetDefaultFontScalePolicy()))
+{
+    auto& hostCfg = GetFWLTooltipConfig();
+    s_ActiveWindowScriptKey = owner_script_key;
+    if (!owner_script_key.empty()) {
+        auto it = s_PerScriptTooltipConfigs.find(owner_script_key);
+        if (it != s_PerScriptTooltipConfigs.end()) {
+            it->second.font = hostCfg.font;
+            ImGui::TimedTooltip::SetDefaultTooltipConfig(&it->second);
+            ImGui::TimedTooltip::SetDefaultFontScalePolicy(it->second.font_scale_policy);
+            return;
+        }
+    }
+    ImGui::TimedTooltip::SetDefaultTooltipConfig(&hostCfg);
+    ImGui::TimedTooltip::SetDefaultFontScalePolicy(hostCfg.font_scale_policy);
+}
+
+ScopedLuaScriptTooltipConfig::~ScopedLuaScriptTooltipConfig() {
+    s_ActiveWindowScriptKey = std::move(m_prev_script_key);
+    const auto* prevCfg = static_cast<const ImGui::TimedTooltip::TooltipConfig*>(m_prev_default_cfg);
+    ImGui::TimedTooltip::SetDefaultTooltipConfig(prevCfg ? prevCfg : &GetFWLTooltipConfig());
+    ImGui::TimedTooltip::SetDefaultFontScalePolicy(
+        static_cast<ImGui::TimedTooltip::TooltipFontScalePolicy>(m_prev_font_policy));
 }
 
 void UpdateImGeeMarkdownFonts() {
@@ -523,6 +601,9 @@ void UpdateImGeeMarkdownFonts() {
 
     auto& tt_cfg = GetFWLTooltipConfig();
     tt_cfg.font = regular;
+    for (auto& kv : s_PerScriptTooltipConfigs) {
+        kv.second.font = regular;
+    }
 
     // Configure global ImGee pulldown caret defaults to merged FontAwesome 5 solid carets
     // (honored globally across SelectPulldown -- and MenuStrip once upstream supports it;
@@ -1079,7 +1160,7 @@ static int LuaTimedTooltipText(lua_State* L) {
     FWL_REQUIRE_IMGUI_WINDOW(L, "imgui.TimedTooltip.Text");
     bool shown = false;
     if (lua_istable(L, 1)) {
-        ImGui::TimedTooltip::TooltipConfig cfg = GetFWLTooltipConfig();
+        ImGui::TimedTooltip::TooltipConfig cfg = GetScriptTooltipConfigForLua(L, false);
         ApplyLuaTooltipConfigTable(L, 1, cfg);
         std::string s = FormatLuaStringFrom(L, 2);
         shown = ImGui::TimedTooltip::Text(&cfg, "%s", s.c_str());
@@ -1095,7 +1176,7 @@ static int LuaTimedTooltipTextMD(lua_State* L) {
     FWL_REQUIRE_IMGUI_WINDOW(L, "imgui.TimedTooltip.TextMD");
     bool shown = false;
     if (lua_istable(L, 1)) {
-        ImGui::TimedTooltip::TooltipConfig cfg = GetFWLTooltipConfig();
+        ImGui::TimedTooltip::TooltipConfig cfg = GetScriptTooltipConfigForLua(L, false);
         ApplyLuaTooltipConfigTable(L, 1, cfg);
         std::string s = FormatLuaStringFrom(L, 2);
         shown = ImGui::TimedTooltip::TextMD(&cfg, "%s", s.c_str());
@@ -1111,7 +1192,7 @@ static int LuaTimedTooltipTextUnformatted(lua_State* L) {
     FWL_REQUIRE_IMGUI_WINDOW(L, "imgui.TimedTooltip.TextUnformatted");
     bool shown = false;
     if (lua_istable(L, 1)) {
-        ImGui::TimedTooltip::TooltipConfig cfg = GetFWLTooltipConfig();
+        ImGui::TimedTooltip::TooltipConfig cfg = GetScriptTooltipConfigForLua(L, false);
         ApplyLuaTooltipConfigTable(L, 1, cfg);
         const char* s = luaL_checkstring(L, 2);
         shown = ImGui::TimedTooltip::TextUnformatted(s ? s : "", &cfg);
@@ -1127,7 +1208,7 @@ static int LuaTimedTooltipTextMDUnformatted(lua_State* L) {
     FWL_REQUIRE_IMGUI_WINDOW(L, "imgui.TimedTooltip.TextMDUnformatted");
     bool shown = false;
     if (lua_istable(L, 1)) {
-        ImGui::TimedTooltip::TooltipConfig cfg = GetFWLTooltipConfig();
+        ImGui::TimedTooltip::TooltipConfig cfg = GetScriptTooltipConfigForLua(L, false);
         ApplyLuaTooltipConfigTable(L, 1, cfg);
         const char* s = luaL_checkstring(L, 2);
         shown = ImGui::TimedTooltip::TextMDUnformatted(s ? s : "", &cfg);
@@ -1143,7 +1224,7 @@ static int LuaTimedTooltipTextLink(lua_State* L) {
     FWL_REQUIRE_IMGUI_WINDOW(L, "imgui.TimedTooltip.TextLink");
     bool shown = false;
     if (lua_istable(L, 1)) {
-        ImGui::TimedTooltip::TooltipConfig cfg = GetFWLTooltipConfig();
+        ImGui::TimedTooltip::TooltipConfig cfg = GetScriptTooltipConfigForLua(L, false);
         ApplyLuaTooltipConfigTable(L, 1, cfg);
         std::string s = FormatLuaStringFrom(L, 2);
         shown = ImGui::TimedTooltip::TextLinkContrib(&cfg, "%s", s.c_str());
@@ -1159,7 +1240,7 @@ static int LuaTimedTooltipTextMDLink(lua_State* L) {
     FWL_REQUIRE_IMGUI_WINDOW(L, "imgui.TimedTooltip.TextMDLink");
     bool shown = false;
     if (lua_istable(L, 1)) {
-        ImGui::TimedTooltip::TooltipConfig cfg = GetFWLTooltipConfig();
+        ImGui::TimedTooltip::TooltipConfig cfg = GetScriptTooltipConfigForLua(L, false);
         ApplyLuaTooltipConfigTable(L, 1, cfg);
         std::string s = FormatLuaStringFrom(L, 2);
         shown = ImGui::TimedTooltip::TextMDLink(&cfg, "%s", s.c_str());
@@ -1204,53 +1285,53 @@ static int LuaTimedTooltipToggleOnClick(lua_State* L) {
 
 static int LuaTimedTooltipSetDelay(lua_State* L) {
     int cycles = static_cast<int>(luaL_checkinteger(L, 1));
-    auto& cfg = GetFWLTooltipConfig();
+    auto& cfg = GetScriptTooltipConfigForLua(L);
     cfg.hover_delay_cycles = cycles;
     return 0;
 }
 
 static int LuaTimedTooltipSetMaxDisplay(lua_State* L) {
     int cycles = static_cast<int>(luaL_checkinteger(L, 1));
-    auto& cfg = GetFWLTooltipConfig();
+    auto& cfg = GetScriptTooltipConfigForLua(L);
     cfg.max_display_cycles = cycles;
     return 0;
 }
 
 static int LuaTimedTooltipSetGracePeriod(lua_State* L) {
     int cycles = static_cast<int>(luaL_checkinteger(L, 1));
-    auto& cfg = GetFWLTooltipConfig();
+    auto& cfg = GetScriptTooltipConfigForLua(L);
     cfg.grace_period_cycles = cycles;
     return 0;
 }
 
 static int LuaTimedTooltipSetWiggleLatch(lua_State* L) {
     bool enable = (lua_gettop(L) >= 1) ? (lua_toboolean(L, 1) != 0) : true;
-    auto& cfg = GetFWLTooltipConfig();
+    auto& cfg = GetScriptTooltipConfigForLua(L);
     cfg.enable_wiggle_latch = enable;
     return 0;
 }
 
 static int LuaTimedTooltipSetSuppressAfterInteraction(lua_State* L) {
     bool enable = (lua_gettop(L) >= 1 && !lua_isnil(L, 1)) ? (lua_toboolean(L, 1) != 0) : true;
-    GetFWLTooltipConfig().suppress_after_interaction = enable;
+    GetScriptTooltipConfigForLua(L).suppress_after_interaction = enable;
     return 0;
 }
 
 static int LuaTimedTooltipSetDismissCooldown(lua_State* L) {
     float sec = static_cast<float>(luaL_checknumber(L, 1));
-    GetFWLTooltipConfig().dismiss_cooldown_sec = sec;
+    GetScriptTooltipConfigForLua(L).dismiss_cooldown_sec = sec;
     return 0;
 }
 
 static int LuaTimedTooltipSetPinClickToggled(lua_State* L) {
     bool enable = (lua_gettop(L) >= 1 && !lua_isnil(L, 1)) ? (lua_toboolean(L, 1) != 0) : true;
-    GetFWLTooltipConfig().pin_click_toggled_tooltips = enable;
+    GetScriptTooltipConfigForLua(L).pin_click_toggled_tooltips = enable;
     return 0;
 }
 
 static int LuaTimedTooltipSetClickPinTimeoutMultiplier(lua_State* L) {
     float mult = static_cast<float>(luaL_checknumber(L, 1));
-    GetFWLTooltipConfig().click_pin_timeout_multiplier = mult;
+    GetScriptTooltipConfigForLua(L).click_pin_timeout_multiplier = mult;
     return 0;
 }
 
@@ -1274,7 +1355,7 @@ static int LuaTimedTooltipMarkItemInteracted(lua_State* L) {
         cfg_idx = 2;
     }
     if (cfg_idx != 0) {
-        ImGui::TimedTooltip::TooltipConfig cfg = GetFWLTooltipConfig();
+        ImGui::TimedTooltip::TooltipConfig cfg = GetScriptTooltipConfigForLua(L, false);
         ApplyLuaTooltipConfigTable(L, cfg_idx, cfg);
         ImGui::TimedTooltip::MarkItemInteracted(id, &cfg);
     } else {
@@ -1285,27 +1366,27 @@ static int LuaTimedTooltipMarkItemInteracted(lua_State* L) {
 
 static int LuaTimedTooltipSetDefaultWrapWidth(lua_State* L) {
     float w = static_cast<float>(luaL_checknumber(L, 1));
-    auto& cfg = GetFWLTooltipConfig();
+    auto& cfg = GetScriptTooltipConfigForLua(L);
     cfg.default_wrap_width = w;
     return 0;
 }
 
 static int LuaTimedTooltipSetMaxWidth(lua_State* L) {
     float w = static_cast<float>(luaL_checknumber(L, 1));
-    auto& cfg = GetFWLTooltipConfig();
+    auto& cfg = GetScriptTooltipConfigForLua(L);
     cfg.max_wrap_width = w;
     return 0;
 }
 
 static int LuaTimedTooltipSetMinWidth(lua_State* L) {
     float w = static_cast<float>(luaL_checknumber(L, 1));
-    auto& cfg = GetFWLTooltipConfig();
+    auto& cfg = GetScriptTooltipConfigForLua(L);
     cfg.min_wrap_width = w;
     return 0;
 }
 
 static int LuaTimedTooltipSetColors(lua_State* L) {
-    auto& cfg = GetFWLTooltipConfig();
+    auto& cfg = GetScriptTooltipConfigForLua(L);
     ImVec4 c(0.0f, 0.0f, 0.0f, 0.0f);
     if (ParseLuaColorVec4(L, 1, c)) cfg.bg_color = c;
     if (ParseLuaColorVec4(L, 2, c)) cfg.border_color = c;
@@ -1315,25 +1396,26 @@ static int LuaTimedTooltipSetColors(lua_State* L) {
 
 static int LuaTimedTooltipSetFontScalePolicy(lua_State* L) {
     ImGui::TimedTooltip::TooltipFontScalePolicy policy = ParseLuaTooltipFontScalePolicy(L, 1);
-    ImGui::TimedTooltip::SetDefaultFontScalePolicy(policy);
-    GetFWLTooltipConfig().font_scale_policy = policy;
+    auto& cfg = GetScriptTooltipConfigForLua(L);
+    cfg.font_scale_policy = policy;
+    SyncActiveWindowTooltipPolicy(L, cfg);
     return 0;
 }
 
 static int LuaTimedTooltipGetFontScalePolicy(lua_State* L) {
-    lua_pushinteger(L, static_cast<int>(GetFWLTooltipConfig().font_scale_policy));
+    lua_pushinteger(L, static_cast<int>(GetScriptTooltipConfigForLua(L, false).font_scale_policy));
     return 1;
 }
 
 static int LuaTimedTooltipSetFontScaleMultiplier(lua_State* L) {
     float mult = static_cast<float>(luaL_checknumber(L, 1));
-    GetFWLTooltipConfig().font_scale_multiplier = mult;
+    GetScriptTooltipConfigForLua(L).font_scale_multiplier = mult;
     return 0;
 }
 
 static int LuaTimedTooltipSetFontScale(lua_State* L) {
     float scale = (lua_gettop(L) >= 1 && !lua_isnil(L, 1)) ? static_cast<float>(luaL_checknumber(L, 1)) : 0.0f;
-    GetFWLTooltipConfig().font_scale = scale;
+    GetScriptTooltipConfigForLua(L).font_scale = scale;
     return 0;
 }
 
@@ -1356,11 +1438,11 @@ static int LuaTimedTooltipBegin(lua_State* L) {
     ImGuiID id = ParseLuaTooltipHashID(L, 1);
     bool open = false;
     if (lua_gettop(L) >= 2 && lua_istable(L, 2)) {
-        ImGui::TimedTooltip::TooltipConfig cfg = GetFWLTooltipConfig();
+        ImGui::TimedTooltip::TooltipConfig cfg = GetScriptTooltipConfigForLua(L, false);
         ApplyLuaTooltipConfigTable(L, 2, cfg);
         open = ImGui::TimedTooltip::BeginStationaryTooltip(id, &cfg);
     } else {
-        open = ImGui::TimedTooltip::BeginStationaryTooltip(id, &GetFWLTooltipConfig());
+        open = ImGui::TimedTooltip::BeginStationaryTooltip(id, &GetScriptTooltipConfigForLua(L, false));
     }
     lua_pushboolean(L, open);
     return 1;
@@ -1372,11 +1454,11 @@ static int LuaTimedTooltipBeginProxy(lua_State* L) {
     bool is_hovered = lua_toboolean(L, 2) != 0;
     bool open = false;
     if (lua_gettop(L) >= 3 && lua_istable(L, 3)) {
-        ImGui::TimedTooltip::TooltipConfig cfg = GetFWLTooltipConfig();
+        ImGui::TimedTooltip::TooltipConfig cfg = GetScriptTooltipConfigForLua(L, false);
         ApplyLuaTooltipConfigTable(L, 3, cfg);
         open = ImGui::TimedTooltip::BeginStationaryTooltipProxy(id, is_hovered, &cfg);
     } else {
-        open = ImGui::TimedTooltip::BeginStationaryTooltipProxy(id, is_hovered, &GetFWLTooltipConfig());
+        open = ImGui::TimedTooltip::BeginStationaryTooltipProxy(id, is_hovered, &GetScriptTooltipConfigForLua(L, false));
     }
     lua_pushboolean(L, open);
     return 1;
@@ -1400,14 +1482,14 @@ static int LuaTimedTooltipEnd(lua_State* L) {
 
 static int LuaTimedTooltipConfigure(lua_State* L) {
     luaL_checktype(L, 1, LUA_TTABLE);
-    auto& cfg = GetFWLTooltipConfig();
+    auto& cfg = GetScriptTooltipConfigForLua(L);
     ApplyLuaTooltipConfigTable(L, 1, cfg);
-    ImGui::TimedTooltip::SetDefaultFontScalePolicy(cfg.font_scale_policy);
+    SyncActiveWindowTooltipPolicy(L, cfg);
     return 0;
 }
 
 static int LuaTimedTooltipGetConfig(lua_State* L) {
-    const auto& cfg = GetFWLTooltipConfig();
+    const auto& cfg = GetScriptTooltipConfigForLua(L, false);
     lua_newtable(L);
     lua_pushinteger(L, cfg.hover_delay_cycles);    lua_setfield(L, -2, "hover_delay_cycles");
     lua_pushinteger(L, cfg.max_display_cycles);    lua_setfield(L, -2, "max_display_cycles");
@@ -1430,15 +1512,13 @@ static int LuaTimedTooltipGetConfig(lua_State* L) {
 }
 
 static int LuaTimedTooltipResetConfig(lua_State* L) {
-    (void)L;
-    ImFont* prev_font = s_FWLTooltipConfig.font;
-    s_FWLTooltipConfig = ImGui::TimedTooltip::TooltipConfig{};
-    s_FWLTooltipConfig.hover_delay_cycles =
-        static_cast<int>(std::lround(static_cast<float>(s_FWLTooltipConfig.hover_delay_cycles) * 1.35f));
-    s_FWLTooltipConfig.font = prev_font;
-    s_FWLTooltipConfigInitialized = true;
-    ImGui::TimedTooltip::SetDefaultTooltipConfig(&s_FWLTooltipConfig);
-    ImGui::TimedTooltip::SetDefaultFontScalePolicy(s_FWLTooltipConfig.font_scale_policy);
+    const std::string key = ResolveTooltipOwnerKeyForLua(L);
+    s_PerScriptTooltipConfigs.erase(key);
+    auto& hostCfg = GetFWLTooltipConfig();
+    if (!s_ActiveWindowScriptKey.empty() && key == s_ActiveWindowScriptKey) {
+        ImGui::TimedTooltip::SetDefaultTooltipConfig(&hostCfg);
+        ImGui::TimedTooltip::SetDefaultFontScalePolicy(hostCfg.font_scale_policy);
+    }
     return 0;
 }
 
