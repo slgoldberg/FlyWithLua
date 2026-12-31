@@ -2239,6 +2239,9 @@ Execute immediately on reaching DA without visual contact, or if lateral deviati
                             "1. Pick any mode in the dropdown on the left and flip **Auto Demo** ON to watch mode-matched events stream live.\n" ..
                             "2. Hover the live strip to pause fade-out, **right-drag** anywhere on it to move, or click **`[Gear]`** (or right-click / `Ctrl+Wheel`) to resize.\n" ..
                             "3. Toggle **History** to search and filter past messages by category (`Commands`, `ATC`, `ATIS`)."
+                        local win_w_px = (imgui.GetWindowWidth and imgui.GetWindowWidth()) or baseline_w
+                        local right_col_w = math.max(260, win_w_px - (sec6_sx + sec6_avail_w) - 24)
+                        local guide_wrap_w = math.min(372, math.max(240, math.floor(right_col_w - 34)))
                         local _tshown
                         _tshown, ui_state.ticker_info_open = imgui.ShowInfoBoxMD("##v18_ticker_info_ib", ui_state.ticker_info_open, ticker_guide_md, {
                             preset                   = active_preset,
@@ -2247,9 +2250,10 @@ Execute immediately on reaching DA without visual contact, or if lateral deviati
                             icon                     = "info",
                             status                   = "LIVE LAB",
                             status_subtext           = "Test controls on the left!",
-                            wrap_width               = 400,
+                            wrap_width               = guide_wrap_w,
+                            max_wrap_width           = guide_wrap_w,
                             dismiss_on_outside_click = false,
-                            anchor_min               = { sec6_sx, math.max(20, sec6_sy - 200) },
+                            anchor_min               = { sec6_sx, 110 },
                             anchor_max               = { sec6_sx + sec6_avail_w, sec6_bot_sy },
                         })
                     end
