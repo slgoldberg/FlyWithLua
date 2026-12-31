@@ -49,6 +49,7 @@ local ui_state = {
     ticker_atis_idx      = 0,
     ticker_cats_init     = false,
     ticker_info_open     = false,
+    search_info_open     = false,
     ticker_auto_on       = false,
     ticker_auto_next_t   = 0.0,
     ticker_auto_hold_end = 0.0,
@@ -1552,6 +1553,43 @@ Execute immediately on reaching DA without visual contact, or if lateral deviati
                     end
                 end
 
+                local function draw_header_info_icon(id_str, is_open)
+                    if imgui.GetCursorPosX and imgui.SetCursorPosX then
+                        imgui.SameLine()
+                        local avail_after = (imgui.GetContentRegionAvail and imgui.GetContentRegionAvail()) or 24
+                        local info_btn_w = 20
+                        if avail_after > info_btn_w + 6 then
+                            imgui.SetCursorPosX(imgui.GetCursorPosX() + avail_after - info_btn_w - 6)
+                        end
+                    else
+                        imgui.SameLine()
+                    end
+                    local pushed_cols = 0
+                    local pushed_vars = 0
+                    if imgui.PushStyleColor and imgui.constant and imgui.constant.Col then
+                        local Col = imgui.constant.Col
+                        imgui.PushStyleColor(Col.Button,        is_open and 0x38F8BD38 or 0x00000000)
+                        imgui.PushStyleColor(Col.ButtonHovered, 0x38F8BD38)
+                        imgui.PushStyleColor(Col.ButtonActive,  0x58F8BD38)
+                        imgui.PushStyleColor(Col.Border,        0x00000000)
+                        pushed_cols = 4
+                    end
+                    if imgui.PushStyleVar and imgui.constant and imgui.constant.StyleVar then
+                        imgui.PushStyleVar(imgui.constant.StyleVar.FrameRounding, 10.0)
+                        pushed_vars = 1
+                    end
+                    local clicked = false
+                    if imgui.IconButton then
+                        local icon_tint = is_open and "#38bdf8" or "#93c5fd"
+                        clicked = imgui.IconButton(id_str, "info", 20, 20, nil, icon_tint)
+                    else
+                        clicked = imgui.SmallButton("i" .. id_str)
+                    end
+                    if pushed_vars > 0 and imgui.PopStyleVar then imgui.PopStyleVar(pushed_vars) end
+                    if pushed_cols > 0 and imgui.PopStyleColor then imgui.PopStyleColor(pushed_cols) end
+                    return clicked
+                end
+
                 vgap(6)
                 if imgui.Indent then imgui.Indent(6) end
 
@@ -1934,29 +1972,12 @@ Execute immediately on reaching DA without visual contact, or if lateral deviati
                     imgui.MD.Text("**6. Ephemeral Ticker & ATC** -- Live: <badge info>%d</badge> | Hist: <badge>%d</badge>",
                         live_cnt, hist_cnt)
 
-                    -- Right-aligned (i) Guide InfoBox trigger on Section 6 header row
-                    if imgui.GetCursorPosX and imgui.SetCursorPosX then
-                        imgui.SameLine()
-                        local avail_after = (imgui.GetContentRegionAvail and imgui.GetContentRegionAvail()) or 24
-                        local info_btn_w = 22
-                        if avail_after > info_btn_w + 6 then
-                            imgui.SetCursorPosX(imgui.GetCursorPosX() + avail_after - info_btn_w - 6)
-                        end
-                    else
-                        imgui.SameLine()
-                    end
-                    local info_clicked = false
-                    if imgui.IconButton then
-                        if ui_state.ticker_info_open then
-                            info_clicked = imgui.IconButton("##v18_tk_info_btn", "info", 20, 20, nil, "#38bdf8")
-                        else
-                            info_clicked = imgui.IconButton("##v18_tk_info_btn", "info", 20, 20)
-                        end
-                    else
-                        info_clicked = imgui.SmallButton("i##v18_tk_info_btn")
-                    end
-                    if info_clicked then
+                    -- Right-aligned frameless (i) Guide InfoBox trigger on Section 6 header row
+                    if draw_header_info_icon("##v18_tk_info_btn", ui_state.ticker_info_open) then
                         ui_state.ticker_info_open = not ui_state.ticker_info_open
+                        if ui_state.ticker_info_open then
+                            ui_state.search_info_open = false
+                        end
                     end
                     tip_md(
                         "**Ephemeral Ticker & ATC Captions Guide**\n\n" ..
@@ -1970,10 +1991,10 @@ Execute immediately on reaching DA without visual contact, or if lateral deviati
                         "VerticalStack (Compact Event Rows)",
                     }
                     local ticker_mode_tooltips = {
-                        "**ChipShift (Command Log Chips)**\n\nHorizontal strip of compact, color-accented chips that slide in and fade out automatically.\n\n**Best for:** Live cockpit command / key-press logs showing repeat counters (`x 2`, `x 3`) and continuous hold timers (`0.8s`).",
-                        "**SmoothSweep (ATIS Marquee)**\n\nContinuous right-to-left scrolling marquee across a single clean strip.\n\n**Best for:** Long weather/ATIS broadcasts, SIGMET alerts, and multi-field status bulletins without wrapping into tall boxes.",
-                        "**CaptionRoll (ATC Closed Captions)**\n\nStatic wrapped caption lines (up to 3 lines) that roll upward like broadcast closed captions.\n\n**Best for:** Live Tower / Approach / Ground ATC transcriptions with color-coded speaker tags.",
-                        "**VerticalStack (Compact Event Rows)**\n\nTight vertical stack of recent event rows that auto-expire independently.\n\n**Best for:** Multi-event avionics telemetry, checklist confirmations, or stacked command/ATC feeds.",
+                        "<badge bg=#0369A1 fg=#FFFFFF>ChipShift</badge>  **Command Log Chips**\n\nHorizontal strip of compact, color-accented chips that slide in and fade out automatically.\n\n**Best for:** Live cockpit command / key-press logs showing repeat counters (`x 2`, `x 3`) and continuous hold timers (`0.8s`).",
+                        "<badge bg=#B45309 fg=#FFFFFF>SmoothSweep</badge>  **ATIS Marquee**\n\nContinuous right-to-left scrolling marquee across a single clean strip.\n\n**Best for:** Long weather/ATIS broadcasts, SIGMET alerts, and multi-field status bulletins without wrapping into tall boxes.",
+                        "<badge bg=#15803D fg=#FFFFFF>CaptionRoll</badge>  **ATC Closed Captions**\n\nStatic wrapped caption lines (up to 3 lines) that roll upward like broadcast closed captions.\n\n**Best for:** Live Tower / Approach / Ground ATC transcriptions with color-coded speaker tags.",
+                        "<badge bg=#7E22CE fg=#FFFFFF>VerticalStack</badge>  **Compact Event Rows**\n\nTight vertical stack of recent event rows that auto-expire independently.\n\n**Best for:** Multi-event avionics telemetry, checklist confirmations, or stacked command/ATC feeds.",
                     }
                     local function apply_ticker_mode(tm_idx)
                         if tm_idx == 0 then
@@ -2210,14 +2231,17 @@ Execute immediately on reaching DA without visual contact, or if lateral deviati
                         local _, by = imgui.GetCursorScreenPos()
                         if by > sec6_sy then sec6_bot_sy = by end
                     end
-                    if imgui.ShowInfoBoxMD and ui_state.ticker_info_open then
+                    if imgui.ShowInfoBoxMD then
                         local ticker_guide_md =
                             "**What it is:** An auto-hiding cockpit strip (`luigee_ticker()`) for high-frequency events that would spam Toasts -- command logs, ATC captions & ATIS.\n\n" ..
                             "**4 Display Modes** *(pick in dropdown on left)*:\n" ..
-                            "- **ChipShift:** Horizontal command chips that slide & fade\n" ..
-                            "- **SmoothSweep:** Continuous right-to-left ATIS marquee\n" ..
-                            "- **CaptionRoll:** Wrapped lines for ATC closed captions\n" ..
-                            "- **VerticalStack:** Compact stacked event rows\n\n" ..
+                            "<!-- table: borderless noheader -->\n" ..
+                            "| Mode | Behavior |\n" ..
+                            "| ---: | :--- |\n" ..
+                            "| <badge bg=#0369A1 fg=#FFFFFF>ChipShift</badge> | Horizontal command chips that slide & fade |\n" ..
+                            "| <badge bg=#B45309 fg=#FFFFFF>SmoothSweep</badge> | Continuous right-to-left ATIS marquee |\n" ..
+                            "| <badge bg=#15803D fg=#FFFFFF>CaptionRoll</badge> | Wrapped lines for ATC closed captions |\n" ..
+                            "| <badge bg=#7E22CE fg=#FFFFFF>VerticalStack</badge> | Compact stacked event rows |\n\n" ..
                             "**Smart Repeat Coalescing:**\n" ..
                             "- **Count:** Rapid taps on **Flaps +1** / **Ldg Lights** merge (`x 2`, `x 3`)\n" ..
                             "- **Hold:** Holding **Trim Up** / **SpdBrk** shows live duration (`0.8s`)\n\n" ..
@@ -2250,7 +2274,27 @@ Execute immediately on reaching DA without visual contact, or if lateral deviati
                 end
 
                 if imgui.SearchFilterBar and imgui.PassesSearchFilter then
+                    local sec7_sx, sec7_sy = 0, 0
+                    local sec7_avail_w = 400
+                    if imgui.GetCursorScreenPos then
+                        sec7_sx, sec7_sy = imgui.GetCursorScreenPos()
+                    end
+                    if imgui.GetContentRegionAvail then
+                        sec7_avail_w = imgui.GetContentRegionAvail()
+                    end
+
                     imgui.MD.Text("**7. `SearchFilterBar` & `PassesSearchFilter`**")
+                    if draw_header_info_icon("##v18_sf_info_btn", ui_state.search_info_open) then
+                        ui_state.search_info_open = not ui_state.search_info_open
+                        if ui_state.search_info_open then
+                            ui_state.ticker_info_open = false
+                        end
+                    end
+                    tip_md(
+                        "**SearchFilterBar & PassesSearchFilter Guide**\n\n" ..
+                        "Click to open a side-by-side guide over the left column explaining multi-term AND filtering, built-in match counting, and sample queries to try right here."
+                    )
+
                     local sample_items = {
                         "COM1 Active (118.000 MHz)",
                         "NAV1 Localizer (284 deg)",
@@ -2285,6 +2329,40 @@ Execute immediately on reaching DA without visual contact, or if lateral deviati
                             imgui.MD.Text("<small>* %s</small>", matched[i])
                         end
                         i = i + 2
+                    end
+
+                    -- Side-by-side Guide InfoBox anchored to Section 7's left edge (opens over Col 1)
+                    local sec7_bot_sy = sec7_sy + 120
+                    if imgui.GetCursorScreenPos then
+                        local _, by = imgui.GetCursorScreenPos()
+                        if by > sec7_sy then sec7_bot_sy = by end
+                    end
+                    if imgui.ShowInfoBoxMD then
+                        local search_guide_md =
+                            "**What it is:** A one-line reusable search bar (`imgui.SearchFilterBar()`) paired with multi-term filter logic (`imgui.PassesSearchFilter()`).\n\n" ..
+                            "**Why it's handy:** Gives any list, settings panel, or dataref browser a magnifying glass, placeholder hint, live `N / M` match pill, and `[X]` clear button -- zero boilerplate.\n\n" ..
+                            "**Multi-Term AND Matching:**\n" ..
+                            "Space-separated words match in **any order** (case-insensitive) -- every word must appear in the row.\n\n" ..
+                            "**Try typing in the box on the right:**\n" ..
+                            "- `nav 284` -> narrows to **NAV1 Localizer** (`1 / 6`)\n" ..
+                            "- `29.92` or `hg` -> finds **Altimeter** (`1 / 6`)\n" ..
+                            "- `gear` or `hdg` -> instant single-term match\n" ..
+                            "- Click **`[X]`** inside the search bar to reset to `6 / 6`."
+                        local left_col_w = math.max(240, sec7_sx - 28)
+                        local sf_wrap_w = math.min(350, math.max(230, math.floor(left_col_w - 40)))
+                        local _sshown
+                        _sshown, ui_state.search_info_open = imgui.ShowInfoBoxMD("##v18_search_info_ib", ui_state.search_info_open, search_guide_md, {
+                            preset                   = active_preset,
+                            title                    = "SearchFilterBar Guide",
+                            badge                    = "INFO",
+                            status                   = "LIVE",
+                            status_subtext           = "Try typing on right",
+                            wrap_width               = sf_wrap_w,
+                            max_wrap_width           = sf_wrap_w,
+                            dismiss_on_outside_click = false,
+                            anchor_min               = { sec7_sx, 136 },
+                            anchor_max               = { sec7_sx + sec7_avail_w, sec7_bot_sy },
+                        })
                     end
                 end
 
