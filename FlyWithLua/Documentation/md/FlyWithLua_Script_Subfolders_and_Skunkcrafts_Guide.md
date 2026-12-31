@@ -5,11 +5,11 @@
 
 # FlyWithLua Script Subfolders & SkunkCrafts Updater Guide
 
-**FlyWithLua 2.9.1+ -- SkunkCrafts Updater v4.2.7+ (v4.2.23+ for Disabled/Quarantine)**  
+**FlyWithLua 2.9.2+ -- SkunkCrafts Updater v4.2.7+ (v4.2.23+ for Disabled/Quarantine)**  
 *Official Architecture Reference, User Guide, and Developer Best Practices*
 
 > **Date:** December 2026  
-> **Target Release:** FlyWithLua 2.9.1+ (Built against Dear ImGui 1.92.8 & ImgWindow v2.7.2)  
+> **Target Release:** FlyWithLua 2.9.2+ (Built against Dear ImGui 1.92.8 & ImgWindow v2.8.0)  
 > **Audience:** End-Users, Aircraft Developers, and Lua Script Authors  
 
 ---
@@ -24,7 +24,7 @@ While this flat layout originally prevented companion or private helper files fr
 
 Starting with **SkunkCrafts Updater v4.2.7** and **FlyWithLua 2.8.20+**, FlyWithLua now natively supports **controlled 1-level script subfolders**. Furthermore, SkunkCrafts Updater v4.2.7 no longer recognizes `.cfg` files placed at the top level of `Scripts/` -- preventing any single addon from monopolizing the root directory.
 
-Developers can now package their entire addon into a clean, self-contained subfolder that SkunkCrafts tracks, verifies, and updates in-place.
+Developers can now package their entire addon into a clean, self-contained subfolder that SkunkCrafts tracks, verifies, and updates in-place. If you want a working, ready-to-adapt SkunkCrafts Updater repository hosted for free on GitHub Pages, see **Section 7** below and our official reference project at [github.com/slgoldberg/FlyWithLua-CockpitNotes](https://github.com/slgoldberg/FlyWithLua-CockpitNotes).
 
 ---
 
@@ -41,7 +41,8 @@ If you are an X-Plane pilot installing an addon or script designed for FlyWithLu
 3. **Flexible Folder Naming (No Redundant Nesting):** For SkunkCrafts-managed packages, the outer folder name does **not** need to match the script name. For instance, rather than creating awkward redundant paths like `Simple_Ground_Equipment_and_Services/Simple_Ground_Equipment_and_Services/`, you can use a clean, concise folder name like `SGES/`.
 4. **Verify Contents:** Look inside the folder. It should contain either:
    * A script whose name matches the folder (e.g., `Scripts/MyScript/MyScript.lua`), OR
-   * A `skunkcrafts_updater.cfg` file alongside the addon's main `.lua` scripts.
+   * A `skunkcrafts_updater.cfg` file alongside the addon's main `.lua` scripts (or even by itself in a fresh bootstrap folder before your first SkunkCrafts update downloads the payload).
+5. **Managing Add-ons from the Developer Console (`v2.9.2+`):** In the Developer Console, **Run File > Scripts (disabled)/ ...** recognizes depth-1 subfolder add-ons as atomic `[ADDON]` bundles (selecting the folder as a single item rather than descending inside it) and lets you either **Run Once** or **Move to Scripts/ & Run** in place without reloading your other scripts. Right-clicking any row in **Loaded Scripts** also lets you move an entire subfolder add-on cleanly to `Scripts (disabled)/`.
 
 ### Directory Structure Example
 ```text
@@ -203,7 +204,106 @@ This code works identically whether your addon is installed inside a subfolder o
 
 ---
 
-## 7. Preference Configuration: Option A vs Option B
+## 7. Setting Up Your Own SkunkCrafts Updater Depot (Reference Project)
+
+If you want to publish and update your own FlyWithLua subfolder add-on with **SkunkCrafts Updater (v4.2.18+ / v4.2.23+)** without running a private web server, Apache/Nginx host, or FTP server, we maintain an official, copy-and-adapt reference repository on GitHub:
+
+* **Reference Repository:** [https://github.com/slgoldberg/FlyWithLua-CockpitNotes](https://github.com/slgoldberg/FlyWithLua-CockpitNotes) (`CockpitNotes`, which is also bundled with FlyWithLua under `Scripts (disabled)/CockpitNotes/`)
+
+It demonstrates a complete, free **GitHub Actions + GitHub Pages** publishing pipeline supporting both **Stable** and **Latest** update channels, automatic CRC32 manifest generation, protected user files (`oncelist`), and zero-rebuild channel promotion.
+
+### The 3-Tier Publishing Pipeline
+
+Your source code repository does not have to match the final installed folder layout -- a lightweight staging script prepares a clean per-channel payload, and `xpdepot.py` generates the public depot files on GitHub Pages (`gh-pages`):
+
+```text
+  LAYER 1: SOURCE REPOSITORY (Your GitHub Repo)
+  |-- CockpitNotes.lua                     <-- Master Lua entry point (version constant)
+  |-- notes/                               <-- Starter user files (protected via oncelist)
+  |-- changelog.txt / readme.txt           <-- SCU Changelog & Readme tab files
+  |-- deploy/                              <-- Staging configs, manifests & generator
+  |   |-- channels/
+  |   |   |-- release_config.txt           <-- Canonical Stable/Latest SCU 4.2.18+ config
+  |   |   \-- beta_config.txt              <-- Canonical Stable/Latest SCU 4.2.18+ config
+  |   |-- skunkcrafts_updater_oncelist.txt
+  |   |-- skunkcrafts_updater_blacklist.txt
+  |   |-- stage.sh                         <-- Local/CI staging & version-stamping runner
+  |   \-- xpdepot.py                       <-- Manifest & CRC32 generator
+  |-- .github/workflows/
+  |   |-- scu_publish.yml                  <-- Manual publish (Latest / Stable / promote / both)
+  |   \-- scu_beta2release.yml             <-- Zero-rebuild Latest -> Stable promotion
+  \-- README.md
+            |
+            v  (./deploy/stage.sh <channel> --build-depot)
+  LAYER 2: STAGING GROUND (Temporary Build Directory)
+  build/staging/<channel>/CockpitNotes/
+  |-- CockpitNotes.lua
+  |-- notes/
+  |-- changelog.txt / readme.txt
+  |-- skunkcrafts_updater_config.txt       <-- Version-stamped generator config
+  \-- skunkcrafts_updater_oncelist.txt
+            |
+            v  (deploy/xpdepot.py via GitHub Actions workflow_dispatch)
+  LAYER 3: PUBLIC DEPOT (GitHub Pages / Fastly CDN on gh-pages)
+  https://<username>.github.io/<repo>/depot/<channel>/CockpitNotes/
+  |-- CockpitNotes.lua
+  |-- notes/
+  |-- changelog.txt / readme.txt
+  |-- skunkcrafts_updater.cfg              <-- Client-facing manifest (ships in user ZIP)
+  |-- skunkcrafts_updater_whitelist.txt    <-- File list + CRC32 (oncelist files get CRC -1)
+  |-- skunkcrafts_updater_sizeslist.txt
+  \-- skunkcrafts_updater_blacklist.txt
+```
+
+### Key SkunkCrafts Updater 4.2.18+ / 4.2.23+ Rules
+
+1. **Canonical Two-Channel Config (`main_name|Stable` + `channel.Latest`):**
+   Both `release_config.txt` and `beta_config.txt` always set `module|` to the canonical **Stable** (`depot/release`) URL, never point `module|` to `depot/beta`, never emit `channel.release|`, and declare the pre-release track as `channel.Latest|` (avoiding `channel.beta`, which collides with legacy `beta.cfg` files):
+   ```ini
+   zone|custom
+   disabled|false
+   module|https://<user>.github.io/<repo>/depot/release/MyAddon
+   name|MyAddon
+   version|1.0.0
+   locked|false
+   main_name|Stable
+   channel.Latest|https://<user>.github.io/<repo>/depot/beta/MyAddon
+   changelog|changelog.txt
+   ```
+   Because the channel declarations are identical in both depots, promoting **Latest** (`depot/beta`) to **Stable** (`depot/release`) is a pure wholesale directory copy on `gh-pages` with zero rebuilds or re-stamping.
+
+2. **Explicit Manual Publishing (`workflow_dispatch`):**
+   Pushing commits to `master` does **not** automatically overwrite live user depots. When you are ready to release, open the **Actions** tab on GitHub and trigger either:
+   * **SkunkCrafts: Publish latest build...** (`scu_publish.yml`) -- publish `master` to `Latest`, `Stable`, promote `Latest->Stable` then publish `Latest`, or publish to both, with an optional GitHub Release and client `.zip`.
+   * **SkunkCrafts: Copy "Latest" to "Stable"** (`scu_beta2release.yml`) -- promote your already-tested `Latest` depot (`depot/beta`) wholesale to `Stable` (`depot/release`).
+
+3. **Server Config vs. Client Manifest:**
+   In Staging (Layer 2), the template config is named `skunkcrafts_updater_config.txt` (version-stamped automatically from your Lua source). When `deploy/xpdepot.py` builds the Public Depot (Layer 3), it translates that into the client-facing `skunkcrafts_updater.cfg` along with the CRC32 whitelist and size tables.
+
+4. **Protecting User Files via `oncelist.txt`:**
+   Any starter file listed in `skunkcrafts_updater_oncelist.txt` (such as default notes, presets, or user `.ini` settings) gets a CRC of `-1` in `skunkcrafts_updater_whitelist.txt`. SkunkCrafts Updater installs it on first setup, then **never overwrites it** on later updates.
+
+5. **Minimal Bootstrap Install (Optional):**
+   Because SkunkCrafts Updater downloads everything listed in the remote whitelist, you can even distribute a tiny bootstrap folder containing only `Scripts/<MyAddon>/skunkcrafts_updater.cfg`. FlyWithLua treats a depth-1 folder with `skunkcrafts_updater.cfg` as a valid add-on bundle even before any `.lua` files exist, and the user's first SkunkCrafts update fills in the complete add-on.
+
+### Quickstart: Adapting the Reference Template
+
+1. **Fork or use the template:** Open [https://github.com/slgoldberg/FlyWithLua-CockpitNotes](https://github.com/slgoldberg/FlyWithLua-CockpitNotes) and click **Use this template** (or fork it).
+2. **Enable GitHub Pages:** In your repository settings, go to **Settings -> Pages -> Build and deployment -> Source: Deploy from a branch (`gh-pages` / root)**.
+3. **Point the channel configs to your repo:** Update `module|`, `channel.Latest|`, and `name|` in `deploy/channels/release_config.txt` and `deploy/channels/beta_config.txt`, and update `deploy/stage.sh` with your add-on's folder name and payload files.
+4. **Publish from GitHub Actions (or test locally):**
+   ```bash
+   # Optional local dry-run: stage and generate depot manifests for both channels
+   ./deploy/stage.sh all --build-depot
+
+   # Package a clean client release zip locally
+   ./deploy/stage.sh release --build-depot --package-zip
+   ```
+   When ready, push to `master` and run **SkunkCrafts: Publish latest build...** in the **Actions** tab.
+
+---
+
+## 8. Preference Configuration: Option A vs Option B
 
 In `Resources/plugins/FlyWithLua/fwl_prefs.ini`, authors and advanced users can configure how `SCRIPT_DIRECTORY` behaves:
 
