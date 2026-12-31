@@ -2326,7 +2326,8 @@ protected:
                                     break;
                                 }
                             }
-                            const size_t showN = std::min<size_t>(s.commandInfos.size(), 4);
+                            const size_t totalCmds = s.commandInfos.size();
+                            const size_t showN = (totalCmds <= 7) ? totalCmds : 6;
                             if (hasAnyDesc) {
                                 addGap();
                                 st << "| Command | Description |\n| :--- | :--- |";
@@ -2338,9 +2339,9 @@ protected:
                                     }
                                     st << " |";
                                 }
-                                if (s.commandInfos.size() > showN) {
-                                    st << "\n\n<i>...and " << (s.commandInfos.size() - showN)
-                                       << " more (click </i><b>Cmds</b><i> to view all " << s.commandInfos.size() << ")</i>";
+                                if (totalCmds > showN) {
+                                    st << "\n| <i>... (+" << (totalCmds - showN)
+                                       << " more)</i> | <i>click </i><b>Cmds</b><i> for all " << totalCmds << "</i> |";
                                 }
                             } else {
                                 addGap();
@@ -2348,21 +2349,20 @@ protected:
                                 for (size_t ci = 0; ci < showN; ++ci) {
                                     st << "\n* <big><badge bg=#273952 fg=#E6F1FF mono>" << escapeMd(s.commandInfos[ci].name, false) << "</badge></big>";
                                 }
-                                if (s.commandInfos.size() > showN) {
-                                    st << "\n* <i>...and " << (s.commandInfos.size() - showN)
-                                       << " more (click </i><b>Cmds</b><i> to view all " << s.commandInfos.size() << ")</i>";
+                                if (totalCmds > showN) {
+                                    st << "\n* <i>... (click </i><b>Cmds</b><i> for all " << totalCmds << ")</i>";
                                 }
                             }
                         } else if (!s.commands.empty()) {
                             addGap();
                             st << "**Commands:**";
-                            const size_t showN = std::min<size_t>(s.commands.size(), 4);
+                            const size_t totalCmds = s.commands.size();
+                            const size_t showN = (totalCmds <= 7) ? totalCmds : 6;
                             for (size_t ci = 0; ci < showN; ++ci) {
                                 st << "\n* <big><badge bg=#273952 fg=#E6F1FF mono>" << escapeMd(s.commands[ci], false) << "</badge></big>";
                             }
-                            if (s.commands.size() > showN) {
-                                st << "\n* <i>...and " << (s.commands.size() - showN)
-                                   << " more (click </i><b>Cmds</b><i> to view all " << s.commands.size() << ")</i>";
+                            if (totalCmds > showN) {
+                                st << "\n* <i>... (click </i><b>Cmds</b><i> for all " << totalCmds << ")</i>";
                             }
                         }
                         if (s.movedToDisabled) {
