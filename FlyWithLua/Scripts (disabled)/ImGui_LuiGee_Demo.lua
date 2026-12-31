@@ -2225,31 +2225,26 @@ Execute immediately on reaching DA without visual contact, or if lateral deviati
                     end
                     if imgui.ShowInfoBoxMD and ui_state.ticker_info_open then
                         local ticker_guide_md =
-                            "### What Is the Ephemeral Ticker?\n" ..
-                            "A lightweight, auto-hiding cockpit strip (`luigee_ticker()`) for **high-frequency events** that would spam normal Toast cards -- command feedback, ATC closed captions, and scrolling ATIS weather.\n\n" ..
-                            "### The 4 Display Modes\n" ..
-                            "- **ChipShift:** Horizontal command chips that slide in and fade out\n" ..
+                            "**What it is:** An auto-hiding cockpit strip (`luigee_ticker()`) for high-frequency events that would spam Toasts -- command logs, ATC captions & ATIS.\n\n" ..
+                            "**4 Display Modes** *(pick in dropdown on left)*:\n" ..
+                            "- **ChipShift:** Horizontal command chips that slide & fade\n" ..
                             "- **SmoothSweep:** Continuous right-to-left ATIS marquee\n" ..
-                            "- **CaptionRoll:** Static wrapped lines for ATC closed captions\n" ..
-                            "- **VerticalStack:** Compact stacked rows for multi-event feeds\n\n" ..
-                            "### Smart Repeat Coalescing\n" ..
-                            "- **Discrete (`count`):** Rapid taps on **Flaps +1** or **Ldg Lights** merge into one chip with a live counter (`x 2`, `x 3`).\n" ..
-                            "- **Continuous (`hold`):** Holding **Hold: Trim Up** or **Hold: SpdBrk** shows a live duration timer (`0.4s`, `0.8s`, `1.2s`).\n\n" ..
-                            "### Quick Ways to Test\n" ..
-                            "1. Pick any mode in the dropdown on the left and flip **Auto Demo** ON to watch mode-matched events stream live.\n" ..
-                            "2. Hover the live strip to pause fade-out, **right-drag** anywhere on it to move, or click **`[Gear]`** (or right-click / `Ctrl+Wheel`) to resize.\n" ..
-                            "3. Toggle **History** to search and filter past messages by category (`Commands`, `ATC`, `ATIS`)."
+                            "- **CaptionRoll:** Wrapped lines for ATC closed captions\n" ..
+                            "- **VerticalStack:** Compact stacked event rows\n\n" ..
+                            "**Smart Repeat Coalescing:**\n" ..
+                            "- **Count:** Rapid taps on **Flaps +1** / **Ldg Lights** merge (`x 2`, `x 3`)\n" ..
+                            "- **Hold:** Holding **Trim Up** / **SpdBrk** shows live duration (`0.8s`)\n\n" ..
+                            "**Try it:** Flip **Auto Demo** ON to stream mode-matched events live, toggle **History** to filter past items, right-drag the strip to move, or click **`[Gear]`** / `Ctrl+Wheel` to resize."
                         local win_w_px = (imgui.GetWindowWidth and imgui.GetWindowWidth()) or baseline_w
-                        local right_col_w = math.max(260, win_w_px - (sec6_sx + sec6_avail_w) - 24)
-                        local guide_wrap_w = math.min(372, math.max(240, math.floor(right_col_w - 34)))
+                        local right_col_w = math.max(240, win_w_px - (sec6_sx + sec6_avail_w) - 24)
+                        local guide_wrap_w = math.min(350, math.max(230, math.floor(right_col_w - 40)))
                         local _tshown
                         _tshown, ui_state.ticker_info_open = imgui.ShowInfoBoxMD("##v18_ticker_info_ib", ui_state.ticker_info_open, ticker_guide_md, {
                             preset                   = active_preset,
-                            title                    = "Ephemeral Ticker & ATC Captions",
-                            badge                    = "GUIDE",
-                            icon                     = "info",
-                            status                   = "LIVE LAB",
-                            status_subtext           = "Test controls on the left!",
+                            title                    = "Ephemeral Ticker Guide",
+                            badge                    = "INFO",
+                            status                   = "LIVE",
+                            status_subtext           = "Try controls on left",
                             wrap_width               = guide_wrap_w,
                             max_wrap_width           = guide_wrap_w,
                             dismiss_on_outside_click = false,
