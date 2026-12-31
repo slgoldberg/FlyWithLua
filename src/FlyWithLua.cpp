@@ -11080,7 +11080,10 @@ bool MoveDisabledScriptOrAddonToScriptsAndReload(const std::string& pathOrRel,
 
     const size_t slashPos = relStr.find('/');
     const bool inSubfolder = (slashPos != std::string::npos);
-    const std::string subFolderName = inSubfolder ? relStr.substr(0, slashPos) : std::string();
+    const bool isDirectSubfolder = (!inSubfolder && std::filesystem::is_directory(pCanon, ec));
+    const std::string subFolderName = inSubfolder
+        ? relStr.substr(0, slashPos)
+        : (isDirectSubfolder ? relStr : std::string());
     const std::string lowerRel = LowerAsciiCopy(relStr);
     const std::string lowerSub = LowerAsciiCopy(subFolderName);
 
@@ -11091,7 +11094,7 @@ bool MoveDisabledScriptOrAddonToScriptsAndReload(const std::string& pathOrRel,
     {
         if (LowerAsciiCopy(spec.disabledRelPath) == lowerRel ||
             (spec.legacySubfolder != nullptr && spec.legacySubfolder[0] != '\0' &&
-             LowerAsciiCopy(spec.legacySubfolder) == lowerSub))
+             !lowerSub.empty() && LowerAsciiCopy(spec.legacySubfolder) == lowerSub))
         {
             matchedSpec = &spec;
             break;
@@ -11113,7 +11116,7 @@ bool MoveDisabledScriptOrAddonToScriptsAndReload(const std::string& pathOrRel,
         movedLabel = matchedSpec->disabledRelPath;
         clearPrefRel = LowerAsciiCopy(NormalizePersistentScriptDisplayKey(matchedSpec->id));
     }
-    else if (inSubfolder && lowerSub != "legacy_opengl")
+    else if ((inSubfolder || isDirectSubfolder) && lowerSub != "legacy_opengl")
     {
         // Real subfolder add-on: move the entire 1-level subfolder cleanly into Scripts/
         const std::filesystem::path srcFolder = pDisabled / subFolderName;

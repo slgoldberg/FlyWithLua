@@ -1698,36 +1698,8 @@ protected:
                 })) {
             flywithlua::EndWindowChromeBody();
 
-        // Modal Lua Script File Picker (called unconditionally so ImGee's FileDialogState resets cleanly
-        // when closed, guaranteeing each preset folder opens in its requested directory).
-        const char* dlgTitle  = mRunFileMoveMode ? "Move Script to Scripts/ & Load##DevConRunFile" : "Run Lua Script##DevConRunFile";
-        const char* dlgAction = mRunFileMoveMode ? "Move & Load" : "Run";
-        if (ImGui::OpenFileDialog(dlgTitle,
-                                  &mRunFileDialogOpen,
-                                  &mRunFileChosenPath,
-                                  mRunFileStartDir.c_str(),
-                                  ".lua;.fwl",
-                                  dlgAction))
-        {
-            if (!mRunFileChosenPath.empty()) {
-                if (mRunFileMoveMode) {
-                    gPendingScriptAction = PendingScriptAction::MoveDisabledToScripts;
-                    gPendingScriptKey    = mRunFileChosenPath;
-                    gWantReopenScriptsPopover = true;
-                } else {
-                    const std::string cmd = BuildRunScriptReplCommand(mRunFileChosenPath);
-                    if (mHistory.empty() || mHistory.back() != cmd) {
-                        mHistory.push_back(cmd);
-                        if (mHistory.size() > kMaxReplHistory) {
-                            mHistory.erase(mHistory.begin());
-                        }
-                        SaveReplHistoryToDisk(mHistory);
-                    }
-                    mHistoryPos = -1;
-                    gPendingReplCommand = cmd;
-                }
-            }
-        }
+        // Modal Lua Script File Picker (unified Run Once + Move to Scripts/ & Run with atomic Subfolder Add-On bundles).
+        renderRunFileModal();
             if (bodyFont) ImGui::PopFont();
             return;
         }
@@ -1966,7 +1938,7 @@ protected:
                 ImGui::TextDisabled("Open Lua Script Browser In:");
                 ImGui::Separator();
 
-                auto openBrowserIn = [&](const std::filesystem::path& dirPath, bool moveToScripts = false) {
+                auto openBrowserIn = [&](const std::filesystem::path& dirPath, bool fromDisabled = false) {
                     std::error_code ec;
                     if (std::filesystem::exists(dirPath, ec) && std::filesystem::is_directory(dirPath, ec)) {
                         mRunFileStartDir = dirPath.string();
@@ -1975,7 +1947,8 @@ protected:
                     } else {
                         mRunFileStartDir = ".";
                     }
-                    mRunFileMoveMode = moveToScripts;
+                    mRunFileFromDisabled = fromDisabled;
+                    mRunFileActionIndex = 0;
                     mRunFileDialogOpen = true;
                     ImGui::CloseCurrentPopup();
                 };
@@ -1986,19 +1959,16 @@ protected:
                 const std::filesystem::path legacyDir   = disabledDir / "Legacy_OpenGL";
 
                 if (ImGui::MenuItemLink("Scripts (disabled)/ ...##RunFileDisabled")) {
-                    openBrowserIn(disabledDir, false);
-                }
-                ImGui::TimedTooltip::TextMD("Browse demo scripts in `Scripts (disabled)/` and run one safely via `run_script()` (active until next reload).");
-
-                if (ImGui::MenuItemLink("Move from Scripts (disabled)/ to Scripts/ ...##MoveDisabledToScripts")) {
                     openBrowserIn(disabledDir, true);
                 }
-                ImGui::TimedTooltip::TextMD("Pick a script or subfolder add-on in `Scripts (disabled)/` to **move into `Scripts/`** and auto-load immediately.");
+                ImGui::TimedTooltip::TextMD(
+                    "Browse scripts and subfolder add-ons in <badge bg=#B45309 fg=#FFFFFF>Scripts (disabled)/</badge>.\n\n"
+                    "Choose **Run Once** (session only) or **Move to Scripts/ & Run** (permanent auto-load). Subfolder add-ons select atomically like app bundles.");
 
                 if (ImGui::MenuItemLink("Scripts/ ...##RunFileActive")) {
                     openBrowserIn(scriptsDir, false);
                 }
-                ImGui::TimedTooltip::TextMD("Browse active scripts in `Scripts/` (opens or focuses already-loaded scripts without re-running).");
+                ImGui::TimedTooltip::TextMD("Browse active scripts and add-ons in <badge bg=#2563EB fg=#FFFFFF>Scripts/</badge> (opens or focuses already-loaded scripts without re-running).");
 
                 int xpVer = 0, sdkVer = 0;
                 XPLMHostApplicationID hostId = xplm_Host_Unknown;
@@ -2354,7 +2324,7 @@ protected:
                                     break;
                                 }
                             }
-                            const size_t showN = std::min<size_t>(s.commandInfos.size(), 12);
+                            const size_t showN = std::min<size_t>(s.commandInfos.size(), 4);
                             if (hasAnyDesc) {
                                 addGap();
                                 st << "| Command | Description |\n| :--- | :--- |";
@@ -2367,7 +2337,8 @@ protected:
                                     st << " |";
                                 }
                                 if (s.commandInfos.size() > showN) {
-                                    st << "\n\n*...and " << (s.commandInfos.size() - showN) << " more*";
+                                    st << "\n\n*...and " << (s.commandInfos.size() - showN)
+                                       << " more (click **Cmds** to view all " << s.commandInfos.size() << ")*";
                                 }
                             } else {
                                 addGap();
@@ -2376,18 +2347,20 @@ protected:
                                     st << "\n* <big><badge bg=#273952 fg=#E6F1FF mono>" << escapeMd(s.commandInfos[ci].name, false) << "</badge></big>";
                                 }
                                 if (s.commandInfos.size() > showN) {
-                                    st << "\n* *...and " << (s.commandInfos.size() - showN) << " more*";
+                                    st << "\n* *...and " << (s.commandInfos.size() - showN)
+                                       << " more (click **Cmds** to view all " << s.commandInfos.size() << ")*";
                                 }
                             }
                         } else if (!s.commands.empty()) {
                             addGap();
                             st << "**Commands:**";
-                            const size_t showN = std::min<size_t>(s.commands.size(), 12);
+                            const size_t showN = std::min<size_t>(s.commands.size(), 4);
                             for (size_t ci = 0; ci < showN; ++ci) {
                                 st << "\n* <big><badge bg=#273952 fg=#E6F1FF mono>" << escapeMd(s.commands[ci], false) << "</badge></big>";
                             }
                             if (s.commands.size() > showN) {
-                                st << "\n* *...and " << (s.commands.size() - showN) << " more*";
+                                st << "\n* *...and " << (s.commands.size() - showN)
+                                   << " more (click **Cmds** to view all " << s.commands.size() << ")*";
                             }
                         }
                         if (allowSkipHint) {
@@ -2399,15 +2372,15 @@ protected:
                             } else {
                                 st << "<color=#FBBF24><b>Disabled in settings</b></color> *(still running until next **Reload Scripts**; script file itself is untouched)*.\n\nRe-check to keep auto-loading, or flip **Skip Once** ON to skip the next **Reload Scripts** only.";
                             }
-                            st << "\n\n*Right-click row to move to `Scripts (disabled)/`.*";
+                            st << "\n\n*Right-click row to move to* <badge bg=#B45309 fg=#FFFFFF>Scripts (disabled)/</badge>";
                         } else if (s.runningOnce) {
                             addGap();
-                            st << "**Running once (until next Reload Scripts)** -- stays **Disabled** in settings *(check the box to re-enable auto-load immediately, or click **Reload Scripts** to unload now)*.\n\n*Right-click row to move to `Scripts (disabled)/`.*";
+                            st << "**Running once (until next Reload Scripts)** -- stays **Disabled** in settings *(check the box to re-enable auto-load immediately, or click **Reload Scripts** to unload now)*.\n\n*Right-click row to move to* <badge bg=#B45309 fg=#FFFFFF>Scripts (disabled)/</badge>";
                         } else if (s.origin == flywithlua::ScriptOrigin::ManualRun) {
                             addGap();
-                            st << "**Run manually (until next Reload Scripts)** -- lives outside `Scripts/` and does not auto-load on restart.";
+                            st << "**Run manually (until next Reload Scripts)** -- lives outside <badge bg=#2563EB fg=#FFFFFF>Scripts/</badge> and does not auto-load on restart.";
                             if (flywithlua::IsPathInsideScriptsDisabledDir(s.fullPath)) {
-                                st << "\n\n*Right-click row to move to `Scripts/` & auto-load.*";
+                                st << "\n\n*Right-click row to move to* <badge bg=#2563EB fg=#FFFFFF>Scripts/</badge> *& run.*";
                             }
                         } else if (!hasPrior) {
                             st << (s.origin == flywithlua::ScriptOrigin::Internal
@@ -2666,13 +2639,17 @@ protected:
                                     ImGui::PopStyleVar();
                                     const ImGuiID chkItemId = ImGui::GetItemID();
                                     const bool chkHov = ImGui::TimedTooltip::Detail::IsTooltipTargetItemHovered();
+                                    if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
+                                        ImGui::TimedTooltip::MarkItemInteracted(chkItemId);
+                                    }
                                     bool rowCtxOpen = false;
                                     if (ImGui::BeginPopupContextItem("##ScRowCtx")) {
                                         rowCtxOpen = true;
                                         if (bodyFont) pushMenuFont(bodyFont);
                                         ImGui::TextDisabled("%s", !s.addonFolder.empty() ? (s.addonFolder + "/").c_str() : rowUiName.c_str());
                                         ImGui::Separator();
-                                        if (ImGui::MenuItemLink("Move to Scripts (disabled)/##ScMoveDis")) {
+                                        if (drawMoveToFolderMenuItem("##ScMoveDis", "Move to", "Scripts (disabled)/", nullptr,
+                                                                     ImVec4(0.706f, 0.325f, 0.035f, 1.0f))) {
                                             gPendingScriptAction = PendingScriptAction::MoveToDisabled;
                                             gPendingScriptKey = s.key;
                                             gWantReopenScriptsPopover = true;
@@ -2699,6 +2676,9 @@ protected:
                                     ImGui::TextLink(shownName, &rowCol);
                                     const bool intHov = ImGui::TimedTooltip::Detail::IsTooltipTargetItemHovered();
                                     const bool intClk = ImGui::IsItemClicked();
+                                    if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
+                                        ImGui::TimedTooltip::MarkItemInteracted(ImGui::GetItemID());
+                                    }
                                     bool manualCtxOpen = false;
                                     if (s.origin == flywithlua::ScriptOrigin::ManualRun &&
                                         flywithlua::IsPathInsideScriptsDisabledDir(s.fullPath) &&
@@ -2707,7 +2687,8 @@ protected:
                                         if (bodyFont) pushMenuFont(bodyFont);
                                         ImGui::TextDisabled("%s", rowUiName.c_str());
                                         ImGui::Separator();
-                                        if (ImGui::MenuItemLink("Move to Scripts/ & Load##ScMoveEn")) {
+                                        if (drawMoveToFolderMenuItem("##ScMoveEn", "Move to", "Scripts/", "& Run",
+                                                                     ImVec4(0.145f, 0.388f, 0.922f, 1.0f))) {
                                             gPendingScriptAction = PendingScriptAction::MoveDisabledToScripts;
                                             gPendingScriptKey = s.fullPath;
                                             gWantReopenScriptsPopover = true;
@@ -3119,13 +3100,17 @@ protected:
                                         ImGui::PopStyleVar();
                                         const ImGuiID skItemId = ImGui::GetItemID();
                                         const bool skHov = ImGui::TimedTooltip::Detail::IsTooltipTargetItemHovered();
+                                        if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
+                                            ImGui::TimedTooltip::MarkItemInteracted(skItemId);
+                                        }
                                         bool skCtxOpen = false;
                                         if (ImGui::BeginPopupContextItem("##ScSkipRowCtx")) {
                                             skCtxOpen = true;
                                             if (bodyFont) pushMenuFont(bodyFont);
                                             ImGui::TextDisabled("%s", !sk.addonFolder.empty() ? (sk.addonFolder + "/").c_str() : skUiName.c_str());
                                             ImGui::Separator();
-                                            if (ImGui::MenuItemLink("Move to Scripts (disabled)/##ScSkipMoveDis")) {
+                                            if (drawMoveToFolderMenuItem("##ScSkipMoveDis", "Move to", "Scripts (disabled)/", nullptr,
+                                                                         ImVec4(0.706f, 0.325f, 0.035f, 1.0f))) {
                                                 gPendingScriptAction = PendingScriptAction::MoveToDisabled;
                                                 gPendingScriptKey = sk.key;
                                                 gWantReopenScriptsPopover = true;
@@ -3137,8 +3122,8 @@ protected:
                                         const std::string shortSk = flywithlua::ShortenPluginPathsInMessage(skSemanticPath);
                                         const std::string skBody =
                                             sk.skippedOnce
-                                                ? "<color=#38BDF8><b>Skipped once (not running)</b></color> -- Auto-load is **ON**, so this script will **load normally on the next Reload Scripts** (or X-Plane restart).\n\nClick **Load Now** to load it immediately, or uncheck to mark it **Disabled** in settings.\n\n*Right-click row to move to `Scripts (disabled)/`.*"
-                                                : "<color=#FBBF24><b>Disabled in settings</b></color> *(stays off across Reload Scripts and X-Plane restarts; script file itself is untouched)*.\n\nCheck the box to **re-enable and load immediately**, or click **Run Once** to load until the next **Reload Scripts**.\n\n*Right-click row to move to `Scripts (disabled)/`.*";
+                                                ? "<color=#38BDF8><b>Skipped once (not running)</b></color> -- Auto-load is **ON**, so this script will **load normally on the next Reload Scripts** (or X-Plane restart).\n\nClick **Load Now** to load it immediately, or uncheck to mark it **Disabled** in settings.\n\n*Right-click row to move to* <badge bg=#B45309 fg=#FFFFFF>Scripts (disabled)/</badge>"
+                                                : "<color=#FBBF24><b>Disabled in settings</b></color> *(stays off across Reload Scripts and X-Plane restarts; script file itself is untouched)*.\n\nCheck the box to **re-enable and load immediately**, or click **Run Once** to load until the next **Reload Scripts**.\n\n*Right-click row to move to* <badge bg=#B45309 fg=#FFFFFF>Scripts (disabled)/</badge>";
                                         renderInspectorCardTooltip(
                                             skItemId,
                                             skHov && !skCtxOpen,
@@ -4679,36 +4664,8 @@ protected:
 
         flywithlua::EndWindowChromeBody();
 
-        // Modal Lua Script File Picker (called unconditionally so ImGee's FileDialogState resets cleanly
-        // when closed, guaranteeing each preset folder opens in its requested directory).
-        const char* dlgTitle  = mRunFileMoveMode ? "Move Script to Scripts/ & Load##DevConRunFile" : "Run Lua Script##DevConRunFile";
-        const char* dlgAction = mRunFileMoveMode ? "Move & Load" : "Run";
-        if (ImGui::OpenFileDialog(dlgTitle,
-                                  &mRunFileDialogOpen,
-                                  &mRunFileChosenPath,
-                                  mRunFileStartDir.c_str(),
-                                  ".lua;.fwl",
-                                  dlgAction))
-        {
-            if (!mRunFileChosenPath.empty()) {
-                if (mRunFileMoveMode) {
-                    gPendingScriptAction = PendingScriptAction::MoveDisabledToScripts;
-                    gPendingScriptKey    = mRunFileChosenPath;
-                    gWantReopenScriptsPopover = true;
-                } else {
-                    const std::string cmd = BuildRunScriptReplCommand(mRunFileChosenPath);
-                    if (mHistory.empty() || mHistory.back() != cmd) {
-                        mHistory.push_back(cmd);
-                        if (mHistory.size() > kMaxReplHistory) {
-                            mHistory.erase(mHistory.begin());
-                        }
-                        SaveReplHistoryToDisk(mHistory);
-                    }
-                    mHistoryPos = -1;
-                    gPendingReplCommand = cmd;
-                }
-            }
-        }
+        // Modal Lua Script File Picker (unified Run Once + Move to Scripts/ & Run with atomic Subfolder Add-On bundles).
+        renderRunFileModal();
 
         // Subtle half-opacity crimson outer frame perimeter when halted by a script error
         // (drawn AFTER EndWindowChromeBody so it sits cleanly on the true outer window edge).
@@ -5445,6 +5402,280 @@ private:
         return 0;
     }
 
+    static std::string ToLowerAsciiStr(const std::string& s) {
+        std::string out = s;
+        for (char& c : out) {
+            const unsigned char uc = static_cast<unsigned char>(c);
+            if (uc >= 'A' && uc <= 'Z') c = static_cast<char>(uc + ('a' - 'A'));
+        }
+        return out;
+    }
+
+    static bool IsValidAddonLuaFilename(const std::string& fname) {
+        if (fname.empty() || fname[0] == '.') return false;
+        const std::string low = ToLowerAsciiStr(fname);
+        auto endsWith = [&](const char* suf) {
+            const size_t n = std::strlen(suf);
+            return low.size() > n && low.compare(low.size() - n, n, suf) == 0;
+        };
+        return endsWith(".lua") || endsWith(".fwl") || endsWith(".lua64");
+    }
+
+    // Canonical Subfolder Add-On detector:
+    //   1. Lives at depth 1 directly inside Scripts/, Scripts (disabled)/, or Scripts (Quarantine)/
+    //   2. Not excluded by (disabled)/[disabled] suffix or .no_run/.norun/.disabled/no_run.txt
+    //   3. Either contains skunkcrafts_updater.cfg (even with 0 .lua files!) OR contains <DirName>.lua
+    static bool InspectSubfolderAddonDir(const std::filesystem::path& dirPath,
+                                         bool* outHasSkunkcrafts = nullptr,
+                                         std::vector<std::filesystem::path>* outEntryScripts = nullptr,
+                                         bool* outIsInDisabled = nullptr) {
+        if (outHasSkunkcrafts) *outHasSkunkcrafts = false;
+        if (outEntryScripts) outEntryScripts->clear();
+        if (outIsInDisabled) *outIsInDisabled = false;
+        if (flywithlua::pluginMainDir.empty()) return false;
+
+        std::error_code ec;
+        if (!std::filesystem::is_directory(dirPath, ec)) return false;
+
+        std::filesystem::path canonDir = std::filesystem::weakly_canonical(dirPath, ec);
+        if (canonDir.empty()) canonDir = dirPath.lexically_normal();
+        const std::filesystem::path parentDir = canonDir.parent_path();
+
+        const std::filesystem::path mainDir(flywithlua::pluginMainDir);
+        auto normDir = [&](const std::filesystem::path& p) {
+            std::error_code nec;
+            auto c = std::filesystem::weakly_canonical(p, nec);
+            return c.empty() ? p.lexically_normal() : c;
+        };
+        const std::filesystem::path pScripts    = normDir(mainDir / "Scripts");
+        const std::filesystem::path pDisabled   = normDir(mainDir / "Scripts (disabled)");
+        const std::filesystem::path pQuarantine = normDir(mainDir / "Scripts (Quarantine)");
+
+        const bool inScripts    = (parentDir == pScripts);
+        const bool inDisabled   = (parentDir == pDisabled);
+        const bool inQuarantine = (parentDir == pQuarantine);
+        if (!inScripts && !inDisabled && !inQuarantine) {
+            return false;
+        }
+        if (outIsInDisabled) *outIsInDisabled = inDisabled;
+
+        const std::string dirName = canonDir.filename().string();
+        const std::string lowDir = ToLowerAsciiStr(dirName);
+        if (lowDir.empty() || lowDir == "legacy_opengl") return false;
+        if (lowDir.size() >= 10 &&
+            (lowDir.rfind("(disabled)") == lowDir.size() - 10 ||
+             lowDir.rfind("[disabled]") == lowDir.size() - 10)) {
+            return false;
+        }
+
+        std::string dirBase = lowDir;
+        if (dirBase.size() > 4 && dirBase.compare(dirBase.size() - 4, 4, ".lua") == 0) {
+            dirBase.erase(dirBase.size() - 4);
+        }
+
+        bool hasScu = false;
+        std::vector<std::filesystem::path> allLua;
+        std::vector<std::filesystem::path> matchingLua;
+        for (const auto& entry : std::filesystem::directory_iterator(canonDir, ec)) {
+            if (ec) break;
+            if (!entry.is_regular_file(ec)) continue;
+            const std::string fn = entry.path().filename().string();
+            const std::string lowFn = ToLowerAsciiStr(fn);
+            if (lowFn == ".no_run" || lowFn == ".norun" || lowFn == ".disabled" || lowFn == "no_run.txt") {
+                return false;
+            }
+            if (lowFn == "skunkcrafts_updater.cfg") {
+                hasScu = true;
+            } else if (IsValidAddonLuaFilename(fn)) {
+                allLua.push_back(entry.path());
+                const std::string stem = ToLowerAsciiStr(entry.path().stem().string());
+                if (stem == dirBase) {
+                    matchingLua.push_back(entry.path());
+                }
+            }
+        }
+
+        if (!hasScu && matchingLua.empty()) {
+            return false;
+        }
+
+        if (outHasSkunkcrafts) *outHasSkunkcrafts = hasScu;
+        if (outEntryScripts) {
+            auto& chosen = hasScu ? allLua : matchingLua;
+            std::sort(chosen.begin(), chosen.end(), [](const std::filesystem::path& a, const std::filesystem::path& b) {
+                return ToLowerAsciiStr(a.filename().string()) < ToLowerAsciiStr(b.filename().string());
+            });
+            *outEntryScripts = std::move(chosen);
+        }
+        return true;
+    }
+
+#if defined(IMGEE_FILE_DIALOG_OPTIONS_DEFINED)
+    static void ClassifyRunFileDialogEntry(const ImGui::FileDialogItem& item,
+                                           ImGui::FileDialogEntryStyle& outStyle,
+                                           void* /*userData*/) {
+        if (flywithlua::pluginMainDir.empty()) return;
+
+        std::error_code ec;
+        const std::filesystem::path mainDir(flywithlua::pluginMainDir);
+        auto normDir = [&](const std::filesystem::path& p) {
+            std::error_code nec;
+            auto c = std::filesystem::weakly_canonical(p, nec);
+            return c.empty() ? p.lexically_normal() : c;
+        };
+        const std::filesystem::path pScripts  = normDir(mainDir / "Scripts");
+        const std::filesystem::path pDisabled = normDir(mainDir / "Scripts (disabled)");
+        const std::filesystem::path itemPath  = normDir(std::filesystem::path(item.full_path));
+        const bool parentIsDisabled = (itemPath.parent_path() == pDisabled);
+
+        if (item.is_directory) {
+            bool hasScu = false;
+            bool inDisabled = false;
+            if (InspectSubfolderAddonDir(itemPath, &hasScu, nullptr, &inDisabled)) {
+                outStyle.is_bundle = true;
+                outStyle.tag_label = "[ADDON]";
+                if (inDisabled) {
+                    const std::string dirName = itemPath.filename().string();
+                    const bool existsFolder = std::filesystem::exists(pScripts / dirName, ec);
+                    const bool existsStub   = std::filesystem::exists(pScripts / (dirName + ".lua"), ec);
+                    if (existsFolder || existsStub) {
+                        outStyle.disabled = true;
+                        outStyle.status_note = "Already in Scripts/";
+                    } else {
+                        outStyle.status_note = hasScu ? "Add-on (SCU)" : "Add-on";
+                    }
+                } else {
+                    outStyle.status_note = hasScu ? "Add-on (SCU)" : "Add-on";
+                }
+            }
+        } else if (parentIsDisabled) {
+            const std::string fn = itemPath.filename().string();
+            if (!fn.empty() && std::filesystem::exists(pScripts / fn, ec)) {
+                outStyle.disabled = true;
+                outStyle.status_note = "Already in Scripts/";
+            }
+        }
+    }
+#endif
+
+    // Styled right-click context menu row with unified color-coded folder badge
+    static bool drawMoveToFolderMenuItem(const char* id,
+                                         const char* prefix,
+                                         const char* folderLabel,
+                                         const char* suffix,
+                                         const ImVec4& badgeBg) {
+        const ImGuiStyle& st = ImGui::GetStyle();
+        const float padX = 6.0f;
+        const float badgePadX = 6.0f;
+        const float badgePadY = 1.5f;
+        const ImVec2 preSz = ImGui::CalcTextSize(prefix);
+        const ImVec2 fldSz = ImGui::CalcTextSize(folderLabel);
+        const ImVec2 sufSz = (suffix && suffix[0]) ? ImGui::CalcTextSize(suffix) : ImVec2(0.0f, 0.0f);
+        const float badgeW = fldSz.x + badgePadX * 2.0f;
+        const float rowH   = std::max(ImGui::GetTextLineHeight() + badgePadY * 2.0f + 2.0f, ImGui::GetFrameHeight());
+        const float gap    = 5.0f;
+        const float minW   = padX + preSz.x + gap + badgeW + (sufSz.x > 0.0f ? (gap + sufSz.x) : 0.0f) + padX;
+        const float rowW   = std::max(minW, ImGui::GetContentRegionAvail().x);
+
+        const ImVec2 pos = ImGui::GetCursorScreenPos();
+        const bool clicked = ImGui::Selectable(id, false, ImGuiSelectableFlags_None, ImVec2(rowW, rowH));
+        if (ImGui::IsItemHovered()) {
+            ImGui::Detail::SetActiveMouseCursor(ImGuiMouseCursor_Hand);
+        }
+
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const ImU32 textCol = ImGui::GetColorU32(ImGuiCol_Text);
+        float cx = pos.x + padX;
+        const float textY = std::floor(pos.y + (rowH - preSz.y) * 0.5f);
+        dl->AddText(ImVec2(cx, textY), textCol, prefix);
+        cx += preSz.x + gap;
+
+        const float badgeH = fldSz.y + badgePadY * 2.0f;
+        const float badgeY = std::floor(pos.y + (rowH - badgeH) * 0.5f);
+        dl->AddRectFilled(ImVec2(cx, badgeY), ImVec2(cx + badgeW, badgeY + badgeH),
+                          ImGui::GetColorU32(badgeBg), 3.0f);
+        dl->AddText(ImVec2(std::floor(cx + badgePadX), std::floor(badgeY + badgePadY)),
+                    IM_COL32(255, 255, 255, 255), folderLabel);
+        cx += badgeW;
+
+        if (suffix && suffix[0]) {
+            cx += gap;
+            dl->AddText(ImVec2(cx, textY), textCol, suffix);
+        }
+        (void)st;
+        return clicked;
+    }
+
+    void renderRunFileModal() {
+        const char* dlgTitle = mRunFileFromDisabled
+            ? "Scripts (disabled)/ -- Run Once or Move to Scripts/##DevConRunFile"
+            : "Run Lua Script##DevConRunFile";
+        bool confirmed = false;
+        mRunFileActionIndex = 0;
+
+#if defined(IMGEE_FILE_DIALOG_OPTIONS_DEFINED)
+        ImGui::FileDialogOptions fdOpts;
+        fdOpts.starting_dir            = mRunFileStartDir.c_str();
+        fdOpts.extensions              = ".lua;.fwl";
+        fdOpts.confirm_label           = mRunFileFromDisabled ? "Run Once" : "Run";
+        fdOpts.secondary_confirm_label = mRunFileFromDisabled ? "Move to Scripts/ & Run" : nullptr;
+        fdOpts.out_action_index        = &mRunFileActionIndex;
+        fdOpts.classify_entry_fn       = &ClassifyRunFileDialogEntry;
+        confirmed = ImGui::OpenFileDialog(dlgTitle, &mRunFileDialogOpen, &mRunFileChosenPath, fdOpts);
+#else
+        confirmed = ImGui::OpenFileDialog(dlgTitle,
+                                          &mRunFileDialogOpen,
+                                          &mRunFileChosenPath,
+                                          mRunFileStartDir.c_str(),
+                                          ".lua;.fwl",
+                                          mRunFileFromDisabled ? "Run Once" : "Run");
+#endif
+
+        if (confirmed && !mRunFileChosenPath.empty()) {
+            if (mRunFileFromDisabled && mRunFileActionIndex == 1 &&
+                flywithlua::IsPathInsideScriptsDisabledDir(mRunFileChosenPath)) {
+                gPendingScriptAction = PendingScriptAction::MoveDisabledToScripts;
+                gPendingScriptKey    = mRunFileChosenPath;
+                gWantReopenScriptsPopover = true;
+            } else {
+                std::error_code ec;
+                std::string cmd;
+                if (std::filesystem::is_directory(mRunFileChosenPath, ec)) {
+                    std::vector<std::filesystem::path> entries;
+                    bool hasScu = false;
+                    if (InspectSubfolderAddonDir(mRunFileChosenPath, &hasScu, &entries, nullptr)) {
+                        if (entries.empty()) {
+                            flywithlua::logMsg(
+                                logToDevCon,
+                                "FlyWithLua Info: Add-on folder \"" +
+                                    std::filesystem::path(mRunFileChosenPath).filename().string() +
+                                    "\" has no .lua scripts yet (update via SkunkCrafts Updater or use Move to Scripts/ & Run).");
+                        } else {
+                            for (size_t i = 0; i < entries.size(); ++i) {
+                                if (i > 0) cmd += "; ";
+                                cmd += BuildRunScriptReplCommand(entries[i].string());
+                            }
+                        }
+                    }
+                } else {
+                    cmd = BuildRunScriptReplCommand(mRunFileChosenPath);
+                }
+
+                if (!cmd.empty()) {
+                    if (mHistory.empty() || mHistory.back() != cmd) {
+                        mHistory.push_back(cmd);
+                        if (mHistory.size() > kMaxReplHistory) {
+                            mHistory.erase(mHistory.begin());
+                        }
+                        SaveReplHistoryToDisk(mHistory);
+                    }
+                    mHistoryPos = -1;
+                    gPendingReplCommand = cmd;
+                }
+            }
+        }
+    }
+
     bool mThemeApplied = false;
     flywithlua::FWLWindowChromeState mChromeState;
     bool mShowErrors = true;
@@ -5454,7 +5685,8 @@ private:
     bool mWrapLines = true;
     bool mAutoScroll = true;
     bool mRunFileDialogOpen = false;
-    bool mRunFileMoveMode = false;
+    bool mRunFileFromDisabled = false;
+    int  mRunFileActionIndex = 0;
     bool mSecAddonsOpen = true;
     bool mSecScriptsOpen = true;
     bool mSecManualOpen = true;
