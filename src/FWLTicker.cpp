@@ -38,7 +38,6 @@ std::unique_ptr<FWLTickerWindow> gTickerWindow;
 uint64_t gShutdownEpoch = 1;
 
 bool gSyncQueued = false;
-bool gPendingBringToFront = false;
 bool gPendingPreviewUpdate = false;
 bool gDesiredPreviewEnabled = false;
 std::string gDesiredPreviewTitle = "FlyWithLua Ticker Position";
@@ -139,8 +138,6 @@ ImgTickerWindow* EnsureTickerWindowOnFlightLoop() {
 
 void FlushTickerWindowSyncOnFlightLoop() {
     gSyncQueued = false;
-    const bool bringToFront = gPendingBringToFront;
-    gPendingBringToFront = false;
     const bool applyPreview = gPendingPreviewUpdate;
     gPendingPreviewUpdate = false;
     const bool applyHistoryOpen = gPendingHistoryOpenUpdate;
@@ -181,13 +178,9 @@ void FlushTickerWindowSyncOnFlightLoop() {
     if (!applyPreview && !applyHistoryOpen) {
         win->SyncVisibility(now);
     }
-    if (bringToFront && win->GetVisible() && !win->IsInVR()) {
-        win->BringWindowToFront();
-    }
 }
 
-void ScheduleTickerWindowSync(bool bringToFront = false) {
-    gPendingBringToFront = gPendingBringToFront || bringToFront;
+void ScheduleTickerWindowSync() {
     if (!gSyncQueued) {
         gSyncQueued = true;
         const uint64_t epoch = gShutdownEpoch;
@@ -209,7 +202,7 @@ uint64_t Push(ImGui::TickerItem item) {
     const double now = static_cast<double>(XPLMGetElapsedTime());
     const uint64_t id = gTickerFeed.Push(std::move(item), now, gTickerConfigCache.coalesce_window_sec);
     if (id != 0 && (itemMask & gTickerConfigCache.visible_categories) != 0u) {
-        ScheduleTickerWindowSync(true);
+        ScheduleTickerWindowSync();
     }
     return id;
 }
@@ -364,7 +357,6 @@ void Shutdown() {
     gTickerFeed.ClearLive(0.0);
     gTickerFeed.ClearHistory();
     gSyncQueued = false;
-    gPendingBringToFront = false;
     gPendingPreviewUpdate = false;
     gDesiredPreviewEnabled = false;
     gPendingHistoryOpenUpdate = false;

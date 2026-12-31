@@ -224,7 +224,7 @@ uint64_t Post(ImGui::ToastRequest req) {
     }
     const uint64_t id = gToastManager.Post(std::move(req), static_cast<double>(XPLMGetElapsedTime()));
     if (id != 0) {
-        ScheduleToastWindowSync(true);
+        ScheduleToastWindowSync(false);
     }
     return id;
 }
@@ -249,7 +249,7 @@ uint64_t PostFromLua(ImGui::ToastRequest req, int luaCallbackRef) {
 
     const uint64_t id = gToastManager.Post(std::move(req), static_cast<double>(XPLMGetElapsedTime()));
     if (id != 0) {
-        ScheduleToastWindowSync(true);
+        ScheduleToastWindowSync(false);
     }
     return id;
 }
