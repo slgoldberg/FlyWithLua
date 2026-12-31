@@ -746,6 +746,7 @@ enum class PendingScriptAction {
     UnskipAndOpen,
     ClearAllSkippedAndLoad,
     MoveToDisabled,
+    MoveToDisabledAndReload,
     MoveDisabledToScripts
 };
 
@@ -1562,7 +1563,7 @@ protected:
     void buildInterface() override {
         const bool inVRTop = IsInVR();
         SetCaptureKeyboardOnMouseFocus(false);
-        SetExplicitKeyboardFocus(!inVRTop && mRunFileDialogOpen);
+        SetExplicitKeyboardFocus(!inVRTop && (mRunFileDialogOpen || mMoveConfirmState.is_open));
         mVrWheelLatch.BeginFrame(inVRTop);
 
         ImFont* bodyFont = flywithlua::GetFontByName("Roboto-Regular-16");
@@ -1700,6 +1701,7 @@ protected:
 
         // Modal Lua Script File Picker (unified Run Once + Move to Scripts/ & Run with atomic Subfolder Add-On bundles).
         renderRunFileModal();
+        renderMoveToDisabledConfirmModal();
             if (bodyFont) ImGui::PopFont();
             return;
         }
@@ -2036,7 +2038,7 @@ protected:
                     }
                     if ((s.origin == flywithlua::ScriptOrigin::UserScript ||
                          s.origin == flywithlua::ScriptOrigin::SubfolderAddon) &&
-                        (s.persistentDisabled || s.skipNextReloadOnce)) {
+                        (s.persistentDisabled || s.skipNextReloadOnce || s.movedToDisabled)) {
                         ++pendingUnloadCount;
                     }
                 }
@@ -2363,7 +2365,10 @@ protected:
                                    << " more (click </i><b>Cmds</b><i> to view all " << s.commands.size() << ")</i>";
                             }
                         }
-                        if (allowSkipHint) {
+                        if (s.movedToDisabled) {
+                            addGap();
+                            st << "<color=#FBBF24><b>Moved to Scripts (disabled)/</b></color> <i>(still running in this session until next </i><b>Reload Scripts</b><i>)</i>.";
+                        } else if (allowSkipHint) {
                             addGap();
                             if (isEnabled) {
                                 st << "Auto-load is **ON**. Uncheck to **Disable** immediately in settings *(script file itself is untouched; unloads on next Reload Scripts)*.";
@@ -2601,19 +2606,23 @@ protected:
                                 ImGui::Indent(8.0f);
                                 ImGui::AlignTextToFramePadding();
 
-                                bool enabled = (!s.persistentDisabled && !s.skipNextReloadOnce);
-                                const bool rowAllowCheckbox = allowCheckbox || s.runningOnce;
+                                bool enabled = (!s.persistentDisabled && !s.skipNextReloadOnce && !s.movedToDisabled);
+                                const bool rowAllowCheckbox = (allowCheckbox || s.runningOnce) && !s.movedToDisabled;
                                 const std::string& rowUiName = s.uiDisplayName.empty() ? s.displayName : s.uiDisplayName;
                                 const std::string rowSemanticPath =
                                     (s.origin == flywithlua::ScriptOrigin::SubfolderAddon && !s.stubTargetPath.empty())
                                         ? s.stubTargetPath
                                         : s.fullPath;
                                 const std::string rawName =
-                                    (enabled || s.runningOnce) ? rowUiName
-                                                               : (s.skipNextReloadOnce ? (rowUiName + " (skip next)") : (rowUiName + " (off next)"));
+                                    s.movedToDisabled
+                                        ? rowUiName
+                                        : ((enabled || s.runningOnce) ? rowUiName
+                                                                      : (s.skipNextReloadOnce ? (rowUiName + " (skip next)") : (rowUiName + " (off next)")));
                                 const float onceTagW = s.runningOnce
                                                            ? (ImGui::Detail::CalcCapsuleWidth("ONCE", false) + 6.0f)
-                                                           : 0.0f;
+                                                           : (s.movedToDisabled
+                                                                  ? (ImGui::Detail::CalcCapsuleWidth("MOVED", false) + 6.0f)
+                                                                  : 0.0f);
                                 const float winTagW = (s.visibleWindowCount > 0) ? (ImGui::CalcTextSize("[WIN]").x + 6.0f) : 0.0f;
                                 if (rowAllowCheckbox) {
                                     const float chkOverhead = std::floor(ImGui::GetFontSize() * ImGui::GetDefaultCheckboxScale()) +
@@ -2650,9 +2659,9 @@ protected:
                                         ImGui::Separator();
                                         if (drawMoveToFolderMenuItem("##ScMoveDis", "Move to", "Scripts (disabled)/", nullptr,
                                                                      ImVec4(0.706f, 0.325f, 0.035f, 1.0f))) {
-                                            gPendingScriptAction = PendingScriptAction::MoveToDisabled;
-                                            gPendingScriptKey = s.key;
-                                            gWantReopenScriptsPopover = true;
+                                            mMoveConfirmKey   = s.key;
+                                            mMoveConfirmLabel = !s.addonFolder.empty() ? (s.addonFolder + "/") : rowUiName;
+                                            mMoveConfirmState.Open();
                                             ImGui::CloseCurrentPopup();
                                         }
                                         if (bodyFont) ImGui::PopFont();
@@ -2670,9 +2679,11 @@ protected:
                                 } else {
                                     const float nameAvail = std::max(40.0f, ImGui::GetContentRegionAvail().x - onceTagW - winTagW);
                                     const std::string shownName = ellipsizeToWidth(rawName, nameAvail);
-                                    const ImVec4 rowCol = (s.origin == flywithlua::ScriptOrigin::Internal)
-                                                              ? ImVec4(0.76f, 0.80f, 0.86f, 0.88f)
-                                                              : ImGui::GetStyleColorVec4(ImGuiCol_Text);
+                                    const ImVec4 rowCol = s.movedToDisabled
+                                                              ? ImVec4(0.95f, 0.72f, 0.30f, 0.92f)
+                                                              : ((s.origin == flywithlua::ScriptOrigin::Internal)
+                                                                     ? ImVec4(0.76f, 0.80f, 0.86f, 0.88f)
+                                                                     : ImGui::GetStyleColorVec4(ImGuiCol_Text));
                                     ImGui::TextLink(shownName, &rowCol);
                                     const bool intHov = ImGui::TimedTooltip::Detail::IsTooltipTargetItemHovered();
                                     const bool intClk = ImGui::IsItemClicked();
@@ -2701,7 +2712,7 @@ protected:
                                     renderInspectorCardTooltip(
                                         ImGui::GetID("##ScIntTip"), intHov && !manualCtxOpen, intClk && !manualCtxOpen, true,
                                         rowUiName, shortPath, s.origin, s.visibleWindowCount, s.totalWindowCount,
-                                        tipBody, pickRowTipCfg(s, true), true);
+                                        tipBody, pickRowTipCfg(s, !s.movedToDisabled), !s.movedToDisabled);
                                 }
                                 if (s.runningOnce) {
                                     ImGui::SameLine(0.0f, 5.0f);
@@ -2712,6 +2723,15 @@ protected:
                                     if (boldFont) ImGui::PopFont();
                                     ImGui::TimedTooltip::TextMD(
                                         "**Running Once (Until Next Reload Scripts)**\n\nTemporarily loaded from **Disabled** -- stays disabled in settings and automatically returns to **Disabled** on the next **Reload Scripts** or X-Plane restart.");
+                                } else if (s.movedToDisabled) {
+                                    ImGui::SameLine(0.0f, 5.0f);
+                                    const ImVec4 mvBg(0.706f, 0.325f, 0.035f, 1.0f);
+                                    const ImVec4 mvFg(1.0f, 1.0f, 1.0f, 1.0f);
+                                    if (boldFont) pushMenuFont(boldFont);
+                                    ImGui::Badge("MOVED", mvBg, &mvFg);
+                                    if (boldFont) ImGui::PopFont();
+                                    ImGui::TimedTooltip::TextMD(
+                                        "**Moved to** <badge bg=#B45309 fg=#FFFFFF>Scripts (disabled)/</badge>\n\nAlready moved off `Scripts/` on disk -- stays running in this session until your next **Reload Scripts** or X-Plane restart.");
                                 }
                                 if (s.visibleWindowCount > 0) {
                                     ImGui::SameLine(0.0f, 5.0f);
@@ -2753,7 +2773,7 @@ protected:
                                     const bool canOpen      = (!canClose && !canSwitchOff && (hasWindow || s.openActionMacroIndex >= 0));
                                     const bool canRunCmd    = (!canClose && !canOpen && !canSwitchOff && cmdCount == 1);
 
-                                    if (allowCheckbox && !enabled && !s.runningOnce) {
+                                    if (allowCheckbox && !enabled && !s.runningOnce && !s.movedToDisabled) {
                                         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6.0f, 2.0f));
                                         const float togH = std::floor(ImGui::GetFontSize() * 0.78f + 0.5f);
                                         const float togW = std::floor(togH * 1.90f + 0.5f);
@@ -3226,7 +3246,7 @@ protected:
                         }
                         ImGui::PopStyleColor(2);
                         ImGui::TimedTooltip::TextMD(
-                            "**Reload Scripts Now**\n\nUnloads all unchecked scripts immediately via one clean **Reload Scripts** *(your Disabled settings and Skip Once latches are already saved -- closing without clicking this keeps them armed for your next reload)*.");
+                            "**Reload Scripts Now**\n\nUnloads all unchecked or moved scripts immediately via one clean **Reload Scripts** *(your Disabled settings, Skip Once latches, and moved files are already saved -- closing without clicking this keeps them queued for your next reload)*.");
                     }
 
                     if (bodyFont) ImGui::PopFont();
@@ -4664,6 +4684,7 @@ protected:
 
         // Modal Lua Script File Picker (unified Run Once + Move to Scripts/ & Run with atomic Subfolder Add-On bundles).
         renderRunFileModal();
+        renderMoveToDisabledConfirmModal();
 
         // Subtle half-opacity crimson outer frame perimeter when halted by a script error
         // (drawn AFTER EndWindowChromeBody so it sits cleanly on the true outer window edge).
@@ -5673,6 +5694,62 @@ private:
         }
     }
 
+    void renderMoveToDisabledConfirmModal() {
+        if (!mMoveConfirmState.open_requested && !mMoveConfirmState.is_open) {
+            return;
+        }
+        ImGui::ConfirmDialogConfig cfg;
+        cfg.title     = "Move to Scripts (disabled)/";
+        cfg.heading   = "Move \"" + mMoveConfirmLabel + "\" to Scripts (disabled)/?";
+        cfg.body      = "**`" + mMoveConfirmLabel + "`** is currently running in Lua.\n\n"
+                        "Moving it removes it from <badge bg=#2563EB fg=#FFFFFF>Scripts/</badge> immediately so it won't auto-load on future flights, "
+                        "while unloading its active callbacks now requires reloading all Lua scripts.";
+        cfg.use_markdown        = true;
+        cfg.tone                = ImGui::ConfirmDialogTone::Warning;
+        cfg.min_width           = 410.0f;
+        cfg.max_width           = 520.0f;
+        cfg.allow_escape_cancel = true;
+
+        ImGui::ConfirmButtonSpec btnMoveOnly;
+        btnMoveOnly.label      = "Move Only (Keep Running)";
+        btnMoveOnly.tooltip_md = "Moves **`" + mMoveConfirmLabel + "`** to <badge bg=#B45309 fg=#FFFFFF>Scripts (disabled)/</badge> right now **without** reloading Lua scripts.\n\nIt stays active in this session until your next **Reload Scripts** or X-Plane restart.";
+        btnMoveOnly.role       = ImGui::ConfirmButtonRole::Primary;
+        btnMoveOnly.row        = 0;
+        btnMoveOnly.is_default = true;
+
+        ImGui::ConfirmButtonSpec btnMoveReload;
+        btnMoveReload.label      = "Move & Reload Now";
+        btnMoveReload.tooltip_md = "Moves **`" + mMoveConfirmLabel + "`** to <badge bg=#B45309 fg=#FFFFFF>Scripts (disabled)/</badge> and immediately triggers **Reload Scripts** to unload it now.";
+        btnMoveReload.role       = ImGui::ConfirmButtonRole::Secondary;
+        btnMoveReload.row        = 0;
+
+        ImGui::ConfirmButtonSpec btnCancel;
+        btnCancel.label      = "Cancel";
+        btnCancel.tooltip_md = "Keep **`" + mMoveConfirmLabel + "`** in <badge bg=#2563EB fg=#FFFFFF>Scripts/</badge> and change nothing.";
+        btnCancel.role       = ImGui::ConfirmButtonRole::Cancel;
+        btnCancel.row        = 1;
+        btnCancel.is_cancel  = true;
+
+        cfg.buttons = { btnMoveOnly, btnMoveReload, btnCancel };
+
+        const int choice = ImGui::DrawConfirmDialog("DevConMoveDisabledConfirm", cfg, mMoveConfirmState);
+        if (choice == 0 && !mMoveConfirmKey.empty()) {
+            gPendingScriptAction = PendingScriptAction::MoveToDisabled;
+            gPendingScriptKey    = mMoveConfirmKey;
+            mMoveConfirmKey.clear();
+            mMoveConfirmLabel.clear();
+        } else if (choice == 1 && !mMoveConfirmKey.empty()) {
+            gPendingScriptAction      = PendingScriptAction::MoveToDisabledAndReload;
+            gPendingScriptKey         = mMoveConfirmKey;
+            gWantReopenScriptsPopover = true;
+            mMoveConfirmKey.clear();
+            mMoveConfirmLabel.clear();
+        } else if (choice == 2 || choice == -2) {
+            mMoveConfirmKey.clear();
+            mMoveConfirmLabel.clear();
+        }
+    }
+
     bool mThemeApplied = false;
     flywithlua::FWLWindowChromeState mChromeState;
     bool mShowErrors = true;
@@ -5700,6 +5777,9 @@ private:
     std::unordered_set<std::string> mPendingPersistSkipKeys;
     std::string mRunFileStartDir;
     std::string mRunFileChosenPath;
+    ImGui::ConfirmDialogState mMoveConfirmState;
+    std::string mMoveConfirmKey;
+    std::string mMoveConfirmLabel;
     bool mMultilineRepl = false;
     bool mCopyTimestamps = false;
     bool mRefocusRepl = false;
@@ -5988,7 +6068,14 @@ void OnFlightLoopTick() {
                 break;
             case PendingScriptAction::MoveToDisabled: {
                 std::string err;
-                if (!flywithlua::MoveScriptOrAddonToDisabledAndReload(skey, nullptr, &err) && !err.empty()) {
+                if (!flywithlua::MoveScriptOrAddonToDisabled(skey, /*reloadIfRunning=*/false, nullptr, &err) && !err.empty()) {
+                    AppendEntryInternal("Move to Scripts (disabled)/ failed: " + err, LogSeverity::Warning, false);
+                }
+                break;
+            }
+            case PendingScriptAction::MoveToDisabledAndReload: {
+                std::string err;
+                if (!flywithlua::MoveScriptOrAddonToDisabled(skey, /*reloadIfRunning=*/true, nullptr, &err) && !err.empty()) {
                     AppendEntryInternal("Move to Scripts (disabled)/ failed: " + err, LogSeverity::Warning, false);
                 }
                 break;

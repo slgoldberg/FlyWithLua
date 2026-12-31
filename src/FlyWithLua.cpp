@@ -618,6 +618,7 @@ static std::string s_CurrentlyExecutingMacroScriptKey;
 static std::unordered_map<std::string, SkippedScriptSummary> s_SessionSkippedScripts;
 static std::unordered_map<std::string, SkippedScriptSummary> s_RunOnceRestoreSkipped;
 static std::unordered_set<std::string> s_SkipNextReloadOnceKeys;
+static std::unordered_set<std::string> s_MovedToDisabledKeys;
 static std::unordered_set<std::string> s_ActiveLoadingScriptKeys;
 static std::unordered_map<std::string, std::string> s_StubAliasToOwnerKey;
 static std::unordered_map<std::string, std::string> s_PersistentDisabledDisplayNames; // lowercase key -> original relative displayName
@@ -833,6 +834,7 @@ void EraseDataRefTable()
     s_LoadedScriptOrderCounter = 0;
     s_ActiveLoadingScriptKeys.clear();
     s_StubAliasToOwnerKey.clear();
+    s_MovedToDisabledKeys.clear();
 }
 
 std::string ResolveScriptOwnerKeyForLua(lua_State* L)
@@ -983,6 +985,7 @@ std::vector<LoadedScriptSummary> GetLoadedScriptSummaries()
         s.persistentDisabled = IsDisplayNamePersistentDisabled(rec.displayName);
         s.skipNextReloadOnce = (s_SkipNextReloadOnceKeys.find(key) != s_SkipNextReloadOnceKeys.end());
         s.runningOnce = (s_RunOnceRestoreSkipped.find(key) != s_RunOnceRestoreSkipped.end());
+        s.movedToDisabled = (s_MovedToDisabledKeys.find(key) != s_MovedToDisabledKeys.end());
         out.push_back(std::move(s));
     }
 
@@ -10869,9 +10872,10 @@ bool IsSmallProxyStubTargetingDisabled(const std::filesystem::path& filePath)
 
 } // namespace
 
-bool MoveScriptOrAddonToDisabledAndReload(const std::string& keyOrPath,
-                                          std::string* outMovedLabel,
-                                          std::string* outError)
+bool MoveScriptOrAddonToDisabled(const std::string& keyOrPath,
+                                 bool reloadIfRunning,
+                                 std::string* outMovedLabel,
+                                 std::string* outError)
 {
     if (keyOrPath.empty() || scriptDir.empty() || pluginMainDir.empty())
     {
@@ -11008,21 +11012,26 @@ bool MoveScriptOrAddonToDisabledAndReload(const std::string& keyOrPath,
 
     // Prune any DisabledScripts / SkipOnce / RunOnce tracking for the moved script or subfolder
     const std::string movedKey = NormalizeLoadedScriptKey(pCanon.string());
-    bool wasRunning = (s_LoadedScripts.find(movedKey) != s_LoadedScripts.end());
+    std::vector<std::string> affectedRunningKeys;
+    if (s_LoadedScripts.find(movedKey) != s_LoadedScripts.end())
+    {
+        affectedRunningKeys.push_back(movedKey);
+    }
     const std::string subDirNorm = isRealSubfolder
         ? NormalizeLoadedScriptKey((pScripts / subFolderName).generic_string())
         : std::string();
-    if (!wasRunning && isRealSubfolder && !subDirNorm.empty())
+    if (isRealSubfolder && !subDirNorm.empty())
     {
         for (const auto& kv : s_LoadedScripts)
         {
-            if (kv.second.subfolderDir == subDirNorm)
+            if (kv.second.subfolderDir == subDirNorm &&
+                std::find(affectedRunningKeys.begin(), affectedRunningKeys.end(), kv.first) == affectedRunningKeys.end())
             {
-                wasRunning = true;
-                break;
+                affectedRunningKeys.push_back(kv.first);
             }
         }
     }
+    const bool wasRunning = !affectedRunningKeys.empty();
 
     s_SessionSkippedScripts.erase(movedKey);
     s_SkipNextReloadOnceKeys.erase(movedKey);
@@ -11070,12 +11079,23 @@ bool MoveScriptOrAddonToDisabledAndReload(const std::string& keyOrPath,
     }
 
     if (outMovedLabel) *outMovedLabel = semanticLabel;
-    logMsg(logToDevCon, "FlyWithLua Info: Moved \"" + semanticLabel + "\" to Scripts (disabled)/.");
-    flywithlua::toast::PostScriptMoved(semanticLabel, false, wasRunning);
+    const bool willReload = (wasRunning && reloadIfRunning);
+    const bool keptRunning = (wasRunning && !reloadIfRunning);
+    if (keptRunning)
+    {
+        for (const auto& rk : affectedRunningKeys)
+        {
+            s_MovedToDisabledKeys.insert(rk);
+        }
+        logMsg(logToDevCon, "FlyWithLua Info: Moved \"" + semanticLabel + "\" to Scripts (disabled)/ (kept running until next Reload Scripts).");
+    }
+    else
+    {
+        logMsg(logToDevCon, "FlyWithLua Info: Moved \"" + semanticLabel + "\" to Scripts (disabled)/.");
+    }
+    flywithlua::toast::PostScriptMoved(semanticLabel, false, willReload, keptRunning);
 
-    // Only reload Lua scripts when unloading a currently running script; already-disabled
-    // scripts are not loaded in the VM so moving them needs zero reload.
-    if (wasRunning)
+    if (willReload)
     {
         EnqueueFollowupCommand(MyReloadScriptsCommand);
     }
@@ -11237,6 +11257,8 @@ bool MoveDisabledScriptOrAddonToScriptsAndRun(const std::string& pathOrRel,
         }
         LoadedScriptRecord rec = std::move(it->second);
         s_LoadedScripts.erase(it);
+        s_MovedToDisabledKeys.erase(oldKey);
+        s_MovedToDisabledKeys.erase(newKey);
         rec.fullPath       = newFullPath;
         rec.displayName    = newDisplayName;
         rec.subfolderDir   = newSubfolderDir;

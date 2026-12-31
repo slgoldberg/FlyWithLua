@@ -26,7 +26,7 @@ uint64_t PostFromLua(ImGui::ToastRequest req, int luaCallbackRef);
 void PostQuarantineAlert(int newlyQuarantinedCount, int totalQuarantinedCount);
 void PostQuarantinePresentReminder(int totalQuarantinedCount);
 void PostReloadSuccess(int activeCount, int skippedCount);
-void PostScriptMoved(const std::string& scriptLabel, bool movedToScripts, bool reloading = false);
+void PostScriptMoved(const std::string& scriptLabel, bool movedToScripts, bool reloading = false, bool keptRunning = false);
 
 // Safely mutate or inspect the shared ToastConfig (persisting to fwl_prefs.ini when requested).
 void ModifyConfig(const std::function<void(ImGui::ToastConfig&)>& mutator, bool persist = true);

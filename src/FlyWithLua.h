@@ -140,6 +140,7 @@ struct LoadedScriptSummary {
     bool persistentDisabled = false; // True when script is marked disabled in settings (fwl_prefs.ini)
     bool skipNextReloadOnce = false; // True when script is latched Skip Once for the next Reload Scripts only
     bool runningOnce = false;        // True when loaded via Run Once (returns to Disabled on next Reload Scripts)
+    bool movedToDisabled = false;    // True when moved to Scripts (disabled)/ without reloading yet (still running)
 };
 
 struct SkippedScriptSummary {
@@ -183,9 +184,10 @@ void UnskipScriptForSessionAndReload(const std::string& key);
 void ClearAllSessionSkippedScriptsAndReload();
 bool IsPathInsideScriptsDir(const std::string& pathOrRel);
 bool IsPathInsideScriptsDisabledDir(const std::string& pathOrRel);
-bool MoveScriptOrAddonToDisabledAndReload(const std::string& keyOrPath,
-                                          std::string* outMovedLabel = nullptr,
-                                          std::string* outError = nullptr);
+bool MoveScriptOrAddonToDisabled(const std::string& keyOrPath,
+                                 bool reloadIfRunning = false,
+                                 std::string* outMovedLabel = nullptr,
+                                 std::string* outError = nullptr);
 bool MoveDisabledScriptOrAddonToScriptsAndRun(const std::string& pathOrRel,
                                               std::string* outMovedLabel = nullptr,
                                               std::string* outError = nullptr);
