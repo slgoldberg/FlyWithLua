@@ -30,6 +30,7 @@ float GetActiveLuaChromeTopRightInset();
 void CountScriptWindows(const std::string& ownerKey, int& outVisible, int& outTotal);
 bool FocusScriptWindows(const std::string& ownerKey);
 bool CloseScriptWindows(const std::string& ownerKey);
+void RebindScriptWindowOwnerKey(const std::string& oldKey, const std::string& newKey);
 
 // Built-in native C++ documentation window(s) owned by FlyWithLua itself
 void OpenBuiltInReferenceManual();

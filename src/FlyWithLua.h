@@ -186,9 +186,9 @@ bool IsPathInsideScriptsDisabledDir(const std::string& pathOrRel);
 bool MoveScriptOrAddonToDisabledAndReload(const std::string& keyOrPath,
                                           std::string* outMovedLabel = nullptr,
                                           std::string* outError = nullptr);
-bool MoveDisabledScriptOrAddonToScriptsAndReload(const std::string& pathOrRel,
-                                                 std::string* outMovedLabel = nullptr,
-                                                 std::string* outError = nullptr);
+bool MoveDisabledScriptOrAddonToScriptsAndRun(const std::string& pathOrRel,
+                                              std::string* outMovedLabel = nullptr,
+                                              std::string* outError = nullptr);
 std::vector<std::string> GetQuarantinedScriptPaths();
 bool MoveScriptOrSubfolderToQuarantine(const std::string& pathOrRel, std::string* outMovedDest = nullptr);
 bool ReturnQuarantinedScriptOrSubfolder(const std::string& relPath, std::string* outMovedDest = nullptr);

@@ -999,6 +999,15 @@ bool CloseScriptWindows(const std::string& ownerKey) {
     return true;
 }
 
+void RebindScriptWindowOwnerKey(const std::string& oldKey, const std::string& newKey) {
+    if (oldKey.empty() || newKey.empty() || oldKey == newKey) return;
+    for (const auto& wnd : floatingWindows) {
+        if (wnd && wnd->getOwnerScriptKey() == oldKey) {
+            wnd->setOwnerScriptKey(newKey);
+        }
+    }
+}
+
 ImTextureID loadImage(const std::string& fileName) {
     int imgWidth, imgHeight, nComps;
     // Always force 4-channel RGBA

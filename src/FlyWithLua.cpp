@@ -11008,9 +11008,44 @@ bool MoveScriptOrAddonToDisabledAndReload(const std::string& keyOrPath,
 
     // Prune any DisabledScripts / SkipOnce / RunOnce tracking for the moved script or subfolder
     const std::string movedKey = NormalizeLoadedScriptKey(pCanon.string());
+    bool wasRunning = (s_LoadedScripts.find(movedKey) != s_LoadedScripts.end());
+    const std::string subDirNorm = isRealSubfolder
+        ? NormalizeLoadedScriptKey((pScripts / subFolderName).generic_string())
+        : std::string();
+    if (!wasRunning && isRealSubfolder && !subDirNorm.empty())
+    {
+        for (const auto& kv : s_LoadedScripts)
+        {
+            if (kv.second.subfolderDir == subDirNorm)
+            {
+                wasRunning = true;
+                break;
+            }
+        }
+    }
+
     s_SessionSkippedScripts.erase(movedKey);
     s_SkipNextReloadOnceKeys.erase(movedKey);
     s_RunOnceRestoreSkipped.erase(movedKey);
+    if (isRealSubfolder)
+    {
+        const std::string lowerSubPrefix = LowerAsciiCopy(subFolderName) + "/";
+        for (auto it = s_SessionSkippedScripts.begin(); it != s_SessionSkippedScripts.end(); )
+        {
+            const std::string lowerDisp = LowerAsciiCopy(NormalizePersistentScriptDisplayKey(it->second.displayName));
+            if (lowerDisp.rfind(lowerSubPrefix, 0) == 0 ||
+                LowerAsciiCopy(it->second.addonFolder) == LowerAsciiCopy(subFolderName))
+            {
+                s_SkipNextReloadOnceKeys.erase(it->first);
+                s_RunOnceRestoreSkipped.erase(it->first);
+                it = s_SessionSkippedScripts.erase(it);
+            }
+            else
+            {
+                ++it;
+            }
+        }
+    }
 
     bool persChanged = false;
     const std::string lowerRel = LowerAsciiCopy(NormalizePersistentScriptDisplayKey(relStr));
@@ -11036,15 +11071,20 @@ bool MoveScriptOrAddonToDisabledAndReload(const std::string& keyOrPath,
 
     if (outMovedLabel) *outMovedLabel = semanticLabel;
     logMsg(logToDevCon, "FlyWithLua Info: Moved \"" + semanticLabel + "\" to Scripts (disabled)/.");
-    flywithlua::toast::PostScriptMoved(semanticLabel, false);
+    flywithlua::toast::PostScriptMoved(semanticLabel, false, wasRunning);
 
-    EnqueueFollowupCommand(MyReloadScriptsCommand);
+    // Only reload Lua scripts when unloading a currently running script; already-disabled
+    // scripts are not loaded in the VM so moving them needs zero reload.
+    if (wasRunning)
+    {
+        EnqueueFollowupCommand(MyReloadScriptsCommand);
+    }
     return true;
 }
 
-bool MoveDisabledScriptOrAddonToScriptsAndReload(const std::string& pathOrRel,
-                                                 std::string* outMovedLabel,
-                                                 std::string* outError)
+bool MoveDisabledScriptOrAddonToScriptsAndRun(const std::string& pathOrRel,
+                                              std::string* outMovedLabel,
+                                              std::string* outError)
 {
     if (pathOrRel.empty() || scriptDir.empty() || pluginMainDir.empty())
     {
@@ -11103,12 +11143,16 @@ bool MoveDisabledScriptOrAddonToScriptsAndReload(const std::string& pathOrRel,
 
     std::string movedLabel;
     std::string clearPrefRel;
+    std::filesystem::path movedStubPath;
+    std::filesystem::path movedDstFolder;
+    std::filesystem::path movedDstFile;
+    bool movedAsSubfolder = false;
     bool ok = false;
 
     if (matchedSpec != nullptr)
     {
-        const std::filesystem::path stubPath = pScripts / matchedSpec->id;
-        ok = WriteManagedLauncherStubFile(stubPath, *matchedSpec);
+        movedStubPath = pScripts / matchedSpec->id;
+        ok = WriteManagedLauncherStubFile(movedStubPath, *matchedSpec);
         if (!ok && outError)
         {
             *outError = "Could not enable " + std::string(matchedSpec->disabledRelPath) + " in Scripts/.";
@@ -11120,12 +11164,13 @@ bool MoveDisabledScriptOrAddonToScriptsAndReload(const std::string& pathOrRel,
     {
         // Real subfolder add-on: move the entire 1-level subfolder cleanly into Scripts/
         const std::filesystem::path srcFolder = pDisabled / subFolderName;
-        const std::filesystem::path dstFolder = pScripts / subFolderName;
-        ok = MoveFileOrDirectoryWithMerge(srcFolder, dstFolder);
+        movedDstFolder = pScripts / subFolderName;
+        ok = MoveFileOrDirectoryWithMerge(srcFolder, movedDstFolder);
         if (!ok && outError)
         {
             *outError = "Could not move subfolder " + subFolderName + "/ to Scripts/.";
         }
+        movedAsSubfolder = true;
         movedLabel = subFolderName + "/";
         clearPrefRel = lowerSub + "/";
     }
@@ -11138,8 +11183,8 @@ bool MoveDisabledScriptOrAddonToScriptsAndReload(const std::string& pathOrRel,
             if (outError) *outError = "Invalid script filename.";
             return false;
         }
-        const std::filesystem::path dstFile = pScripts / fname;
-        ok = MoveFileOrDirectoryWithMerge(pCanon, dstFile);
+        movedDstFile = pScripts / fname;
+        ok = MoveFileOrDirectoryWithMerge(pCanon, movedDstFile);
         if (!ok && outError)
         {
             *outError = "Could not move " + fname + " to Scripts/.";
@@ -11175,11 +11220,206 @@ bool MoveDisabledScriptOrAddonToScriptsAndReload(const std::string& pathOrRel,
         SavePersistentDisabledScriptsToPref();
     }
 
-    if (outMovedLabel) *outMovedLabel = movedLabel;
-    logMsg(logToDevCon, "FlyWithLua Info: Moved \"" + movedLabel + "\" to Scripts/ and reloading.");
-    flywithlua::toast::PostScriptMoved(movedLabel, true);
+    // Helper: if the script was already running live in this session (e.g. via Run Once from
+    // Scripts (disabled)/), promote its LoadedScriptRecord, macros, and floating windows in-place
+    // to its new Scripts/ identity without re-executing it or reloading other scripts.
+    auto promoteAlreadyRunningScript = [&](const std::string& oldKey,
+                                           const std::string& newKey,
+                                           const std::string& newFullPath,
+                                           const std::string& newDisplayName,
+                                           const std::string& newSubfolderDir,
+                                           const std::string& newStubTarget,
+                                           ScriptOrigin newOrigin) -> bool {
+        auto it = s_LoadedScripts.find(oldKey);
+        if (it == s_LoadedScripts.end())
+        {
+            return false;
+        }
+        LoadedScriptRecord rec = std::move(it->second);
+        s_LoadedScripts.erase(it);
+        rec.fullPath       = newFullPath;
+        rec.displayName    = newDisplayName;
+        rec.subfolderDir   = newSubfolderDir;
+        rec.stubTargetPath = newStubTarget;
+        rec.origin         = newOrigin;
+        s_LoadedScripts[newKey] = std::move(rec);
 
-    EnqueueFollowupCommand(MyReloadScriptsCommand);
+        if (!newStubTarget.empty())
+        {
+            s_StubAliasToOwnerKey[NormalizeLoadedScriptKey(newStubTarget)] = newKey;
+        }
+        for (int i = 1; i <= MacroTableLastElement; ++i)
+        {
+            if (MacroTable[i].OwnerScriptKey == oldKey)
+            {
+                MacroTable[i].OwnerScriptKey = newKey;
+            }
+        }
+        flwnd::RebindScriptWindowOwnerKey(oldKey, newKey);
+        return true;
+    };
+
+    // Load ONLY the newly moved script (or subfolder add-on entry scripts) directly into the live
+    // Lua VM -- never trigger a full Reload Scripts that would disturb other running scripts!
+    bool loadedOrPromoted = false;
+    if (matchedSpec != nullptr)
+    {
+        const std::filesystem::path canonicalTarget = pDisabled / matchedSpec->disabledRelPath;
+        const std::string oldTargetKey = NormalizeLoadedScriptKey(canonicalTarget.string());
+        const std::string newStubKey   = NormalizeLoadedScriptKey(movedStubPath.string());
+        const bool isAddonSpec = (matchedSpec->legacySubfolder != nullptr && matchedSpec->legacySubfolder[0] != '\0');
+        const std::string subDirNorm = isAddonSpec
+            ? NormalizeLoadedScriptKey(canonicalTarget.parent_path().generic_string())
+            : std::string();
+
+        if (promoteAlreadyRunningScript(oldTargetKey, newStubKey, movedStubPath.string(), matchedSpec->id,
+                                        subDirNorm, canonicalTarget.string(),
+                                        isAddonSpec ? ScriptOrigin::SubfolderAddon : ScriptOrigin::UserScript))
+        {
+            loadedOrPromoted = true;
+        }
+        else if (LuaIsRunning && FWLLua != nullptr)
+        {
+            loadedOrPromoted = RunScriptFileOnce(movedStubPath.string(),
+                                                 /*isSubfolder=*/false,
+                                                 /*force=*/false,
+                                                 /*reportToConsole=*/true,
+                                                 /*quiet=*/false,
+                                                 /*logToFile=*/true,
+                                                 ScriptOrigin::UserScript,
+                                                 /*openIfLazy=*/true);
+        }
+    }
+    else if (movedAsSubfolder)
+    {
+        // Discover entry scripts inside the moved subfolder using the canonical Subfolder Add-On rule:
+        // skunkcrafts_updater.cfg -> all top-level valid scripts (0 is valid for SCU bootstrap folders);
+        // otherwise -> <subFolderName>.lua matching the directory basename.
+        bool excluded = false;
+        const std::string lowerDirName = LowerAsciiCopy(subFolderName);
+        if (lowerDirName.length() >= 10 &&
+            (lowerDirName.rfind("(disabled)") == lowerDirName.length() - 10 ||
+             lowerDirName.rfind("[disabled]") == lowerDirName.length() - 10))
+        {
+            excluded = true;
+        }
+        bool hasSkunkcrafts = false;
+        std::vector<std::string> candidateFiles;
+        std::error_code scanEc;
+        if (!excluded && std::filesystem::is_directory(movedDstFolder, scanEc))
+        {
+            for (const auto& subEntry : std::filesystem::directory_iterator(movedDstFolder, scanEc))
+            {
+                if (scanEc) break;
+                if (!subEntry.is_regular_file(scanEc)) continue;
+                const std::string fn = subEntry.path().filename().string();
+                const std::string lowerFn = LowerAsciiCopy(fn);
+                if (lowerFn == ".no_run" || lowerFn == ".norun" || lowerFn == ".disabled" || lowerFn == "no_run.txt")
+                {
+                    excluded = true;
+                    break;
+                }
+                if (lowerFn == "skunkcrafts_updater.cfg")
+                {
+                    hasSkunkcrafts = true;
+                }
+                if (IsValidScriptFile(fn))
+                {
+                    candidateFiles.push_back(fn);
+                }
+            }
+        }
+        if (!excluded && !candidateFiles.empty())
+        {
+            std::string subDirBase = subFolderName;
+            if (subDirBase.length() > 4 && LowerAsciiCopy(subDirBase.substr(subDirBase.length() - 4)) == ".lua")
+            {
+                subDirBase = subDirBase.substr(0, subDirBase.length() - 4);
+            }
+            const std::string lowerSubBase = LowerAsciiCopy(subDirBase);
+
+            std::vector<std::string> entryFiles;
+            for (const auto& fn : candidateFiles)
+            {
+                if (hasSkunkcrafts)
+                {
+                    entryFiles.push_back(fn);
+                }
+                else
+                {
+                    const std::string stem = LowerAsciiCopy(std::filesystem::path(fn).stem().string());
+                    if (stem == lowerDirName || LowerAsciiCopy(fn) == lowerDirName || stem == lowerSubBase)
+                    {
+                        entryFiles.push_back(fn);
+                    }
+                }
+            }
+            std::sort(entryFiles.begin(), entryFiles.end());
+
+            const std::string subDirNorm = NormalizeLoadedScriptKey(movedDstFolder.generic_string());
+            for (const auto& entryFn : entryFiles)
+            {
+                const std::filesystem::path oldFile = pDisabled / subFolderName / entryFn;
+                const std::filesystem::path dstFile = movedDstFolder / entryFn;
+                const std::string oldKey = NormalizeLoadedScriptKey(oldFile.string());
+                const std::string newKey = NormalizeLoadedScriptKey(dstFile.string());
+                const std::string dispName = subFolderName + "/" + entryFn;
+                if (promoteAlreadyRunningScript(oldKey, newKey, dstFile.string(), dispName,
+                                                subDirNorm, std::string(), ScriptOrigin::SubfolderAddon))
+                {
+                    loadedOrPromoted = true;
+                }
+                else if (LuaIsRunning && FWLLua != nullptr)
+                {
+                    if (RunScriptFileOnce(dstFile.string(),
+                                          /*isSubfolder=*/true,
+                                          /*force=*/false,
+                                          /*reportToConsole=*/true,
+                                          /*quiet=*/false,
+                                          /*logToFile=*/true,
+                                          ScriptOrigin::SubfolderAddon,
+                                          /*openIfLazy=*/true))
+                    {
+                        loadedOrPromoted = true;
+                    }
+                }
+            }
+        }
+    }
+    else
+    {
+        const std::string fname  = movedDstFile.filename().string();
+        const std::string oldKey = NormalizeLoadedScriptKey(pCanon.string());
+        const std::string newKey = NormalizeLoadedScriptKey(movedDstFile.string());
+        if (promoteAlreadyRunningScript(oldKey, newKey, movedDstFile.string(), fname,
+                                        std::string(), std::string(), ScriptOrigin::UserScript))
+        {
+            loadedOrPromoted = true;
+        }
+        else if (LuaIsRunning && FWLLua != nullptr)
+        {
+            loadedOrPromoted = RunScriptFileOnce(movedDstFile.string(),
+                                                 /*isSubfolder=*/false,
+                                                 /*force=*/false,
+                                                 /*reportToConsole=*/true,
+                                                 /*quiet=*/false,
+                                                 /*logToFile=*/true,
+                                                 ScriptOrigin::UserScript,
+                                                 /*openIfLazy=*/true);
+        }
+    }
+
+    if (outMovedLabel) *outMovedLabel = movedLabel;
+    if (!LuaIsRunning || FWLLua == nullptr)
+    {
+        logMsg(logToDevCon, "FlyWithLua Info: Moved \"" + movedLabel + "\" to Scripts/ (will load when Lua is resumed or reloaded).");
+    }
+    else
+    {
+        logMsg(logToDevCon, "FlyWithLua Info: Moved \"" + movedLabel + "\" to Scripts/." +
+                            (loadedOrPromoted ? " Loaded in place (no full reload)." : ""));
+    }
+    flywithlua::toast::PostScriptMoved(movedLabel, true, /*reloading=*/false);
     return true;
 }
 

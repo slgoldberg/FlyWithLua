@@ -2337,8 +2337,8 @@ protected:
                                     st << " |";
                                 }
                                 if (s.commandInfos.size() > showN) {
-                                    st << "\n\n*...and " << (s.commandInfos.size() - showN)
-                                       << " more (click **Cmds** to view all " << s.commandInfos.size() << ")*";
+                                    st << "\n\n<i>...and " << (s.commandInfos.size() - showN)
+                                       << " more (click </i><b>Cmds</b><i> to view all " << s.commandInfos.size() << ")</i>";
                                 }
                             } else {
                                 addGap();
@@ -2347,8 +2347,8 @@ protected:
                                     st << "\n* <big><badge bg=#273952 fg=#E6F1FF mono>" << escapeMd(s.commandInfos[ci].name, false) << "</badge></big>";
                                 }
                                 if (s.commandInfos.size() > showN) {
-                                    st << "\n* *...and " << (s.commandInfos.size() - showN)
-                                       << " more (click **Cmds** to view all " << s.commandInfos.size() << ")*";
+                                    st << "\n* <i>...and " << (s.commandInfos.size() - showN)
+                                       << " more (click </i><b>Cmds</b><i> to view all " << s.commandInfos.size() << ")</i>";
                                 }
                             }
                         } else if (!s.commands.empty()) {
@@ -2359,8 +2359,8 @@ protected:
                                 st << "\n* <big><badge bg=#273952 fg=#E6F1FF mono>" << escapeMd(s.commands[ci], false) << "</badge></big>";
                             }
                             if (s.commands.size() > showN) {
-                                st << "\n* *...and " << (s.commands.size() - showN)
-                                   << " more (click **Cmds** to view all " << s.commands.size() << ")*";
+                                st << "\n* <i>...and " << (s.commands.size() - showN)
+                                   << " more (click </i><b>Cmds</b><i> to view all " << s.commands.size() << ")</i>";
                             }
                         }
                         if (allowSkipHint) {
@@ -2370,17 +2370,17 @@ protected:
                             } else if (s.skipNextReloadOnce) {
                                 st << "<color=#38BDF8><b>Skip Once armed</b></color> -- will be skipped on the next **Reload Scripts**, then **auto-re-enabled** after that *(re-check to cancel)*.";
                             } else {
-                                st << "<color=#FBBF24><b>Disabled in settings</b></color> *(still running until next **Reload Scripts**; script file itself is untouched)*.\n\nRe-check to keep auto-loading, or flip **Skip Once** ON to skip the next **Reload Scripts** only.";
+                                st << "<color=#FBBF24><b>Disabled in settings</b></color> <i>(still running until next </i><b>Reload Scripts</b><i>; script file itself is untouched)</i>.\n\nRe-check to keep auto-loading, or flip **Skip Once** ON to skip the next **Reload Scripts** only.";
                             }
                             st << "\n\n*Right-click row to move to* <badge bg=#B45309 fg=#FFFFFF>Scripts (disabled)/</badge>";
                         } else if (s.runningOnce) {
                             addGap();
-                            st << "**Running once (until next Reload Scripts)** -- stays **Disabled** in settings *(check the box to re-enable auto-load immediately, or click **Reload Scripts** to unload now)*.\n\n*Right-click row to move to* <badge bg=#B45309 fg=#FFFFFF>Scripts (disabled)/</badge>";
+                            st << "**Running once (until next Reload Scripts)** -- stays **Disabled** in settings <i>(check the box to re-enable auto-load immediately, or click </i><b>Reload Scripts</b><i> to unload now)</i>.\n\n*Right-click row to move to* <badge bg=#B45309 fg=#FFFFFF>Scripts (disabled)/</badge>";
                         } else if (s.origin == flywithlua::ScriptOrigin::ManualRun) {
                             addGap();
                             st << "**Run manually (until next Reload Scripts)** -- lives outside <badge bg=#2563EB fg=#FFFFFF>Scripts/</badge> and does not auto-load on restart.";
                             if (flywithlua::IsPathInsideScriptsDisabledDir(s.fullPath)) {
-                                st << "\n\n*Right-click row to move to* <badge bg=#2563EB fg=#FFFFFF>Scripts/</badge> *& run.*";
+                                st << "\n\n*Right-click row to move to* <badge bg=#2563EB fg=#FFFFFF>Scripts/</badge>";
                             }
                         } else if (!hasPrior) {
                             st << (s.origin == flywithlua::ScriptOrigin::Internal
@@ -2687,11 +2687,10 @@ protected:
                                         if (bodyFont) pushMenuFont(bodyFont);
                                         ImGui::TextDisabled("%s", rowUiName.c_str());
                                         ImGui::Separator();
-                                        if (drawMoveToFolderMenuItem("##ScMoveEn", "Move to", "Scripts/", "& Run",
+                                        if (drawMoveToFolderMenuItem("##ScMoveEn", "Move to", "Scripts/", nullptr,
                                                                      ImVec4(0.145f, 0.388f, 0.922f, 1.0f))) {
                                             gPendingScriptAction = PendingScriptAction::MoveDisabledToScripts;
                                             gPendingScriptKey = s.fullPath;
-                                            gWantReopenScriptsPopover = true;
                                             ImGui::CloseCurrentPopup();
                                         }
                                         if (bodyFont) ImGui::PopFont();
@@ -3113,7 +3112,6 @@ protected:
                                                                          ImVec4(0.706f, 0.325f, 0.035f, 1.0f))) {
                                                 gPendingScriptAction = PendingScriptAction::MoveToDisabled;
                                                 gPendingScriptKey = sk.key;
-                                                gWantReopenScriptsPopover = true;
                                                 ImGui::CloseCurrentPopup();
                                             }
                                             if (bodyFont) ImGui::PopFont();
@@ -5636,7 +5634,6 @@ private:
                 flywithlua::IsPathInsideScriptsDisabledDir(mRunFileChosenPath)) {
                 gPendingScriptAction = PendingScriptAction::MoveDisabledToScripts;
                 gPendingScriptKey    = mRunFileChosenPath;
-                gWantReopenScriptsPopover = true;
             } else {
                 std::error_code ec;
                 std::string cmd;
@@ -5998,7 +5995,7 @@ void OnFlightLoopTick() {
             }
             case PendingScriptAction::MoveDisabledToScripts: {
                 std::string err;
-                if (!flywithlua::MoveDisabledScriptOrAddonToScriptsAndReload(skey, nullptr, &err) && !err.empty()) {
+                if (!flywithlua::MoveDisabledScriptOrAddonToScriptsAndRun(skey, nullptr, &err) && !err.empty()) {
                     AppendEntryInternal("Move to Scripts/ failed: " + err, LogSeverity::Warning, false);
                 }
                 break;

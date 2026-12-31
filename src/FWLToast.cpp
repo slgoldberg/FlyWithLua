@@ -336,7 +336,7 @@ void PostReloadSuccess(int activeCount, int skippedCount) {
     Post(std::move(req));
 }
 
-void PostScriptMoved(const std::string& scriptLabel, bool movedToScripts) {
+void PostScriptMoved(const std::string& scriptLabel, bool movedToScripts, bool reloading) {
     ImGui::ToastRequest req;
     req.severity     = movedToScripts ? ImGui::ToastSeverity::Success : ImGui::ToastSeverity::Info;
     req.priority     = 25;
@@ -344,11 +344,13 @@ void PostScriptMoved(const std::string& scriptLabel, bool movedToScripts) {
     req.use_markdown = true;
     req.dedupe_key   = "fwl_script_move";
     if (movedToScripts) {
-        req.title = "Moved to Scripts/ & Loading";
+        req.title = "Moved to Scripts/";
         req.body  = "**`" + scriptLabel + "`** is now in **`Scripts/`** and will auto-load on every flight.";
     } else {
         req.title = "Moved to Scripts (disabled)/";
-        req.body  = "**`" + scriptLabel + "`** was moved to **`Scripts (disabled)/`**. Reloading scripts...";
+        req.body  = reloading
+            ? ("**`" + scriptLabel + "`** was moved to **`Scripts (disabled)/`**. Reloading scripts...")
+            : ("**`" + scriptLabel + "`** was moved to **`Scripts (disabled)/`**.");
     }
     Post(std::move(req));
 }
