@@ -1596,20 +1596,15 @@ Execute immediately on reaching DA without visual contact, or if lateral deviati
                     "**StickyNote (Yellow)** (`InfoCardPreset::StickyNote`)\n\nClassic warm Post-it yellow (`#FFF299`) with dark ink -- unmistakable for quick callouts and reminders.",
                 }
                 local preset_keys  = { nil, "info_note", "ide_inspector", "sticky_note" }
-                if imgui.SelectPulldown then
-                    local anchor_dn = (imgui.PopupAnchor and imgui.PopupAnchor.BelowItem) or 1
-                    local align_l   = (imgui.PopupAlign and imgui.PopupAlign.Left) or 0
-                    local chg, new_idx = imgui.SelectPulldown("##v18_preset", ui_state.infobox_preset_idx, preset_names, preset_tooltips, -6, anchor_dn, align_l, true, true)
+                if imgui.MouseWheelCombo then
+                    imgui.SetNextItemWidth(-6)
+                    local chg, new_idx = imgui.MouseWheelCombo("##v18_preset", ui_state.infobox_preset_idx, preset_names, true, preset_tooltips)
                     if chg then ui_state.infobox_preset_idx = new_idx end
                     tip_md(
-                        "**InfoBox Style Preset (`SelectPulldown` + `InfoCardPreset`)**\n\n" ..
+                        "**InfoBox Style Preset (`MouseWheelCombo` + `InfoCardPreset`)**\n\n" ..
                         preset_gesture .. " to switch between **Auto (Theme)**, **InfoNote (Light)**, **IdeInspector (Dark)**, and **StickyNote (Yellow)**.\n\n" ..
                         "**Try it live:** Toggle ON either InfoBox below (one stays open at a time) and cycle presets right here to compare all 4 palettes **in-place**!"
                     )
-                elseif imgui.MouseWheelCombo then
-                    imgui.SetNextItemWidth(-6)
-                    local chg, new_idx = imgui.MouseWheelCombo("##v18_preset", ui_state.infobox_preset_idx, preset_names, true)
-                    if chg then ui_state.infobox_preset_idx = new_idx end
                 end
 
                 local active_preset = preset_keys[ui_state.infobox_preset_idx + 1]
@@ -1992,10 +1987,9 @@ Execute immediately on reaching DA without visual contact, or if lateral deviati
                         end
                     end
 
-                    if imgui.SelectPulldown then
-                        local anchor_dn = (imgui.PopupAnchor and imgui.PopupAnchor.BelowItem) or 1
-                        local align_l   = (imgui.PopupAlign and imgui.PopupAlign.Left) or 0
-                        local tm_chg, tm_idx = imgui.SelectPulldown("##v18_ticker_mode", ui_state.ticker_mode_idx, ticker_modes, ticker_mode_tooltips, -6, anchor_dn, align_l, true, true)
+                    if imgui.MouseWheelCombo then
+                        imgui.SetNextItemWidth(-6)
+                        local tm_chg, tm_idx = imgui.MouseWheelCombo("##v18_ticker_mode", ui_state.ticker_mode_idx, ticker_modes, true, ticker_mode_tooltips)
                         if tm_chg then
                             ui_state.ticker_mode_idx = tm_idx
                             apply_ticker_mode(tm_idx)
@@ -2003,18 +1997,11 @@ Execute immediately on reaching DA without visual contact, or if lateral deviati
                             ui_state.ticker_auto_hold_end = 0.0
                         end
                         tip_md(
-                            "**Ticker Display Mode (`SelectPulldown` + `imgui.Ticker.Configure`)**\n\n" ..
+                            "**Ticker Display Mode (`MouseWheelCombo` + `imgui.Ticker.Configure`)**\n\n" ..
                             (wheel_ok
-                                and "**Click to open** (and spin the mouse wheel inside to preview each mode's description!) or spin directly over this button."
-                                or "**Click to choose** a display mode and inspect each mode's tooltip.")
+                                and "**Spin the mouse wheel** directly over this dropdown to cycle modes live, or **click to open** and spin inside to preview each mode's Lens UI tooltip!"
+                                or "**Click to open** and spin the mouse wheel inside to preview each mode's tooltip *(closed-combo wheel stepping is auto-defeated while scrollable)*.")
                         )
-                    elseif imgui.MouseWheelCombo then
-                        imgui.SetNextItemWidth(-6)
-                        local tm_chg, tm_idx = imgui.MouseWheelCombo("##v18_ticker_mode", ui_state.ticker_mode_idx, ticker_modes, true)
-                        if tm_chg then
-                            ui_state.ticker_mode_idx = tm_idx
-                            apply_ticker_mode(tm_idx)
-                        end
                     end
 
                     -- Reusable event pushers (shared by manual buttons & mode-aware Auto Demo)
@@ -2248,7 +2235,7 @@ Execute immediately on reaching DA without visual contact, or if lateral deviati
                             wrap_width               = guide_wrap_w,
                             max_wrap_width           = guide_wrap_w,
                             dismiss_on_outside_click = false,
-                            anchor_min               = { sec6_sx, 110 },
+                            anchor_min               = { sec6_sx, 136 },
                             anchor_max               = { sec6_sx + sec6_avail_w, sec6_bot_sy },
                         })
                     end
