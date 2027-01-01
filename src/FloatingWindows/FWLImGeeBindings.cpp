@@ -5784,6 +5784,9 @@ static int LuaTickerConfigure(lua_State* L) {
 #if defined(IMGEE_TICKER_DISMISS_BUTTON_DEFINED)
         ReadOptBoolField(L, 1, "show_dismiss_button", "dismiss_button", cfg.show_dismiss_button);
 #endif
+#if defined(IMGEE_TICKER_PAUSE_BUTTON_DEFINED)
+        ReadOptBoolField(L, 1, "show_pause_button", "pause_button", cfg.show_pause_button);
+#endif
         ReadOptFloatField(L, 1, "vr_duration_multiplier", nullptr, cfg.vr_duration_multiplier);
         ReadOptFloatField(L, 1, "zoom_scale", "zoom", cfg.zoom_scale);
     }, persist);
@@ -5816,6 +5819,9 @@ static int LuaTickerGetConfig(lua_State* L) {
     lua_pushboolean(L, cfg.show_repeat_badge ? 1 : 0); lua_setfield(L, -2, "show_repeat_badge");
 #if defined(IMGEE_TICKER_DISMISS_BUTTON_DEFINED)
     lua_pushboolean(L, cfg.show_dismiss_button ? 1 : 0); lua_setfield(L, -2, "show_dismiss_button");
+#endif
+#if defined(IMGEE_TICKER_PAUSE_BUTTON_DEFINED)
+    lua_pushboolean(L, cfg.show_pause_button ? 1 : 0); lua_setfield(L, -2, "show_pause_button");
 #endif
     lua_pushnumber(L, cfg.vr_duration_multiplier);     lua_setfield(L, -2, "vr_duration_multiplier");
     lua_pushnumber(L, cfg.zoom_scale);                 lua_setfield(L, -2, "zoom_scale");
@@ -5925,6 +5931,27 @@ static int LuaTickerSetAllowUserQuickConfig(lua_State* L) {
 
 static int LuaTickerIsQuickConfigOpen(lua_State* L) {
     lua_pushboolean(L, flywithlua::ticker::IsQuickConfigOpen() ? 1 : 0);
+    return 1;
+}
+
+static int LuaTickerSetPaused(lua_State* L) {
+    const bool paused = (lua_gettop(L) >= 1) ? (lua_toboolean(L, 1) != 0) : true;
+    flywithlua::ticker::SetPaused(paused);
+    return 0;
+}
+
+static int LuaTickerIsPaused(lua_State* L) {
+    lua_pushboolean(L, flywithlua::ticker::IsPaused() ? 1 : 0);
+    return 1;
+}
+
+static int LuaTickerTogglePaused(lua_State* /*L*/) {
+    flywithlua::ticker::TogglePaused();
+    return 0;
+}
+
+static int LuaTickerPausedNewCount(lua_State* L) {
+    lua_pushinteger(L, static_cast<lua_Integer>(flywithlua::ticker::PausedNewCount()));
     return 1;
 }
 #endif // IMGUI_TICKER_H
@@ -7459,6 +7486,14 @@ void InitImGeeSupport(lua_State* L) {
     lua_pushcfunction(L, LuaTickerSetAllowUserQuickConfig);    lua_setfield(L, -2, "set_allow_user_quick_config");
     lua_pushcfunction(L, LuaTickerIsQuickConfigOpen);          lua_setfield(L, -2, "IsQuickConfigOpen");
     lua_pushcfunction(L, LuaTickerIsQuickConfigOpen);          lua_setfield(L, -2, "is_quick_config_open");
+    lua_pushcfunction(L, LuaTickerSetPaused);                  lua_setfield(L, -2, "SetPaused");
+    lua_pushcfunction(L, LuaTickerSetPaused);                  lua_setfield(L, -2, "set_paused");
+    lua_pushcfunction(L, LuaTickerIsPaused);                   lua_setfield(L, -2, "IsPaused");
+    lua_pushcfunction(L, LuaTickerIsPaused);                   lua_setfield(L, -2, "is_paused");
+    lua_pushcfunction(L, LuaTickerTogglePaused);               lua_setfield(L, -2, "TogglePaused");
+    lua_pushcfunction(L, LuaTickerTogglePaused);               lua_setfield(L, -2, "toggle_paused");
+    lua_pushcfunction(L, LuaTickerPausedNewCount);             lua_setfield(L, -2, "PausedNewCount");
+    lua_pushcfunction(L, LuaTickerPausedNewCount);             lua_setfield(L, -2, "paused_new_count");
 
     lua_newtable(L);
     lua_pushinteger(L, static_cast<int>(ImGui::TickerLayout::VerticalStack));   lua_setfield(L, -2, "VerticalStack");

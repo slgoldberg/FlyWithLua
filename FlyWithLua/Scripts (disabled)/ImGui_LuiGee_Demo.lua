@@ -2245,7 +2245,7 @@ Execute immediately on reaching DA without visual contact, or if lateral deviati
                             "**Smart Repeat Coalescing:**\n" ..
                             "- **Count:** Rapid taps on **Flaps +1** / **Ldg Lights** merge (`x 2`, `x 3`)\n" ..
                             "- **Hold:** Holding **Trim Up** / **SpdBrk** shows live duration (`0.8s`)\n\n" ..
-                            "**Try it:** Flip **Auto Demo** ON to stream mode-matched events live, toggle **History** to filter past items, right-drag the strip to move, or click **`[Gear]`** / `Ctrl+Wheel` to resize."
+                            "**Try it:** Flip **Auto Demo** ON, click **`[||]`** on the strip to freeze the live view (watching `+N` count background events still logging to **History**), right-drag to move, or click **`[Gear]`** / `Ctrl+Wheel` to resize."
                         local win_w_px = (imgui.GetWindowWidth and imgui.GetWindowWidth()) or baseline_w
                         local right_col_w = math.max(240, win_w_px - (sec6_sx + sec6_avail_w) - 24)
                         local guide_wrap_w = math.min(350, math.max(230, math.floor(right_col_w - 40)))

@@ -231,6 +231,36 @@ size_t HistoryCount() {
     return gTickerFeed.HistoryCount();
 }
 
+void SetPaused(bool paused) {
+#if defined(IMGEE_TICKER_PAUSE_BUTTON_DEFINED)
+    gTickerFeed.SetPaused(paused);
+#else
+    (void)paused;
+#endif
+}
+
+bool IsPaused() {
+#if defined(IMGEE_TICKER_PAUSE_BUTTON_DEFINED)
+    return gTickerFeed.IsPaused();
+#else
+    return false;
+#endif
+}
+
+void TogglePaused() {
+#if defined(IMGEE_TICKER_PAUSE_BUTTON_DEFINED)
+    gTickerFeed.TogglePaused();
+#endif
+}
+
+size_t PausedNewCount() {
+#if defined(IMGEE_TICKER_PAUSE_BUTTON_DEFINED)
+    return gTickerFeed.PausedNewCount();
+#else
+    return 0;
+#endif
+}
+
 void ModifyConfig(const std::function<void(ImGui::TickerConfig&)>& mutator, bool persist) {
     if (!mutator) {
         return;

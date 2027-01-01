@@ -26,6 +26,12 @@ bool HasLiveItems();
 size_t LiveCount();
 size_t HistoryCount();
 
+// Runtime viewport pause-freeze (high-water mark; newcomers keep logging to History):
+void SetPaused(bool paused);
+bool IsPaused();
+void TogglePaused();
+size_t PausedNewCount();
+
 // Safely mutate or inspect the shared TickerConfig (persisting to fwl_prefs.ini when requested).
 void ModifyConfig(const std::function<void(ImGui::TickerConfig&)>& mutator, bool persist = true);
 ImGui::TickerConfig GetConfigCopy();
