@@ -324,6 +324,18 @@ function luigee_demo_on_build(wnd, x, y)
     end
 
     -- Content Tabs (body is already zoomed by create_luigee_window)
+    local function begin_tab_gutter()
+        if imgui.Dummy then
+            imgui.Dummy(0, 6)
+        else
+            imgui.Spacing()
+        end
+        if imgui.Indent then imgui.Indent(6) end
+    end
+    local function end_tab_gutter()
+        if imgui.Unindent then imgui.Unindent(6) end
+    end
+
     if imgui.BeginTabBar("LuiGeeDemoTabs") then
 
         -- ====================================================================
@@ -334,7 +346,7 @@ function luigee_demo_on_build(wnd, x, y)
                 if imgui.SetWindowFontScale then
                     imgui.SetWindowFontScale(content_zoom)
                 end
-                imgui.Spacing()
+                begin_tab_gutter()
             imgui.MD.TextWrapped("The Markdown extension transforms standard Markdown text into styled Dear ImGui elements:")
 
             if imgui.CollapsingHeader("Headings & Typography", 32) then -- 32 = ImGuiTreeNodeFlags_DefaultOpen
@@ -717,6 +729,7 @@ if qnh < 29.92 then set_altimeter_std() end
 ]=])
             end
 
+            end_tab_gutter()
             if imgui.EndChild then imgui.EndChild() end
             end
             imgui.EndTabItem()
@@ -726,7 +739,7 @@ if qnh < 29.92 then set_altimeter_std() end
         -- TAB 2: TimedTooltips
         -- ====================================================================
         if (imgui.BeginTabItemLink or imgui.BeginTabItem)("Timed Tooltips") then
-            imgui.Spacing()
+            begin_tab_gutter()
             imgui.MD.TextWrapped("### Why TimedTooltip is Superior to Basic ImGui Tooltips:")
             imgui.MD.TextWrapped("1. **Stationary Anchor:** Does not jitter, jump, or bounce as the mouse moves over the widget.\n" ..
                                  "2. **Reading-Adaptive Timeout:** Dwell duration scales automatically with content word count.\n" ..
@@ -772,6 +785,7 @@ if qnh < 29.92 then set_altimeter_std() end
                           "* `imgui.TimedTooltip.SetMaxDisplay(cycles)` -- Maximum display timeout\n" ..
                           "* `imgui.TimedTooltip.SetMaxWidth(pixels)`   -- Maximum text wrap width")
 
+            end_tab_gutter()
             imgui.EndTabItem()
         end
 
@@ -789,6 +803,7 @@ if qnh < 29.92 then set_altimeter_std() end
                 if imgui.SetWindowFontScale then
                     imgui.SetWindowFontScale(content_zoom)
                 end
+                begin_tab_gutter()
                 imgui.MD.TextWrapped("### Smooth Animated & Mouse-Wheel Controls")
                 imgui.MD.TextWrapped("*(Roll wheel/thumbstick over controls; Shift = 0.25x fine, Ctrl/Cmd = 4x coarse; Ctrl/Cmd+Click slider to type)*")
 
@@ -877,6 +892,7 @@ if qnh < 29.92 then set_altimeter_std() end
                     camera_view_idx = new_cam
                 end
                 imgui.TimedTooltip.Text("Scroll mouse wheel over this button to cycle through camera views!")
+                end_tab_gutter()
             end
             if imgui.BeginChild and imgui.EndChild then
                 imgui.EndChild()
@@ -899,7 +915,7 @@ if qnh < 29.92 then set_altimeter_std() end
                 if imgui.SetWindowFontScale then
                     imgui.SetWindowFontScale(content_zoom)
                 end
-                imgui.Spacing()
+                begin_tab_gutter()
 
                 if imgui.Knob and imgui.DimmerKnob and imgui.KnobWithReset then
                     imgui.MD.TextWrapped("### Avionics Rotary Knobs & Compact Sound Mixer")
@@ -982,6 +998,7 @@ if qnh < 29.92 then set_altimeter_std() end
                 imgui.SetNextItemWidth(-1)
                 local cd_changed, new_cd = imgui.SliderWithReset("##cdslider", demo_countdown_cur, 0.0, demo_countdown_max, 42.0)
                 if cd_changed then demo_countdown_cur = new_cd end
+                end_tab_gutter()
             end
             if imgui.BeginChild and imgui.EndChild then
                 imgui.EndChild()
@@ -994,7 +1011,7 @@ if qnh < 29.92 then set_altimeter_std() end
         -- TAB 5: Badges, Spinners & Links
         -- ====================================================================
         if (imgui.BeginTabItemLink or imgui.BeginTabItem)("Badges & Links") then
-            imgui.Spacing()
+            begin_tab_gutter()
             imgui.MD.TextWrapped("### Standalone First-Class Widgets (No Markdown Parsing)")
             imgui.MD.TextWrapped("Call directly in pure ImGui panels without Markdown string wrapping:")
             imgui.Spacing()
@@ -1108,6 +1125,7 @@ if qnh < 29.92 then set_altimeter_std() end
                 imgui.TimedTooltip.TextMD({ hover_delay_cycles = -1 }, "**Click-Only Preflight Note:** Passing `{ hover_delay_cycles = -1 }` (`ImGee v1.5.1`) suppresses hover auto-pop so this note opens **only** when clicked -- click again (or scroll away) to dismiss!")
             end
 
+            end_tab_gutter()
             imgui.EndTabItem()
         end
 
@@ -1115,7 +1133,7 @@ if qnh < 29.92 then set_altimeter_std() end
         -- TAB 5: Universal C++ & Lua Alias Matrix
         -- ====================================================================
         if (imgui.BeginTabItemLink or imgui.BeginTabItem)("C++ / Lua Aliases") then
-            imgui.Spacing()
+            begin_tab_gutter()
             imgui.MD.TextWrapped("### Universal Syntax & PascalCase Parity")
             imgui.MD.TextWrapped("FlyWithLua mirrors the C++ Dear ImGui naming conventions and provides complete alias parity so script authors can write whatever feels most natural:")
 
@@ -1184,6 +1202,7 @@ if qnh < 29.92 then set_altimeter_std() end
             imgui.Bullet()
             imgui.MD.Text("`imgui.Kbd(key)` <-> `imgui.Key(key)` <-> `imgui.KeyCap(key)` / `imgui.kbd`")
 
+            end_tab_gutter()
             imgui.EndTabItem()
         end
 
