@@ -269,8 +269,13 @@ WindowGeometry FWLLuiGeeWindow::ComputeInitialGeometry(const LuiGeeWindowConfig&
     const XPLMWindowDecoration dec = cfg.resizable
         ? xplm_WindowDecorationSelfDecoratedResizable
         : xplm_WindowDecorationSelfDecorated;
-    const int minW = (cfg.minWidth > 0) ? cfg.minWidth : (cfg.chromeStyle == LuiGeeChromeStyle::Widget ? 272 : 380);
-    const int minH = (cfg.minHeight > 0) ? cfg.minHeight : (cfg.chromeStyle == LuiGeeChromeStyle::Widget ? 120 : 220);
+    const bool hasInlineRow2 = (cfg.chromeStyle == LuiGeeChromeStyle::Panel)
+#if defined(IMGEE_WINDOW_CHROME_ROW2_MODE_DEFINED)
+        && (cfg.row2Mode == ImGui::WindowChromeRow2Mode::InlineAlways)
+#endif
+        ;
+    const int minW = (cfg.minWidth > 0) ? cfg.minWidth : (cfg.chromeStyle == LuiGeeChromeStyle::Widget ? 272 : (hasInlineRow2 ? 380 : 220));
+    const int minH = (cfg.minHeight > 0) ? cfg.minHeight : (cfg.chromeStyle == LuiGeeChromeStyle::Widget ? 120 : (hasInlineRow2 ? 220 : 188));
 
     // 1. Saved geometry in <id>_prefs.ini always wins for position; for resizable=false
     // fixed-aspect widgets, always keep the script's authoritative (width, height) so
@@ -376,6 +381,9 @@ FWLLuiGeeWindow::FWLLuiGeeWindow(const LuiGeeWindowConfig& cfg)
     mChromeConfig.tier                  = (cfg.chromeStyle == LuiGeeChromeStyle::Widget)
         ? ImGui::WindowChromeTier::Widget
         : ImGui::WindowChromeTier::Panel;
+#if defined(IMGEE_WINDOW_CHROME_ROW2_MODE_DEFINED)
+    mChromeConfig.row2_mode             = cfg.row2Mode;
+#endif
     mChromeConfig.width_policy          = cfg.adaptiveCollapse
         ? ImGui::WindowChromeWidthPolicy::AdaptiveCollapse
         : ImGui::WindowChromeWidthPolicy::MinWidthLock;
@@ -416,9 +424,14 @@ FWLLuiGeeWindow::FWLLuiGeeWindow(const LuiGeeWindowConfig& cfg)
 
     // Initial resizing limits (refined on Frame 1 via ImGui::CalcChromeConfiguratorMinSize
     // once the ImGui font/style metrics are live).
+    const bool hasInlineRow2 = (cfg.chromeStyle == LuiGeeChromeStyle::Panel)
+#if defined(IMGEE_WINDOW_CHROME_ROW2_MODE_DEFINED)
+        && (mChromeConfig.row2_mode == ImGui::WindowChromeRow2Mode::InlineAlways)
+#endif
+        ;
     const float minFactor = (std::min)(0.70f, mConfig.minZoom);
-    const int defaultMinW = (cfg.chromeStyle == LuiGeeChromeStyle::Widget) ? 200 : 340;
-    const int defaultMinH = (cfg.chromeStyle == LuiGeeChromeStyle::Widget) ? 100 : 200;
+    const int defaultMinW = (cfg.chromeStyle == LuiGeeChromeStyle::Widget) ? 200 : (hasInlineRow2 ? 340 : 220);
+    const int defaultMinH = (cfg.chromeStyle == LuiGeeChromeStyle::Widget) ? 100 : (hasInlineRow2 ? 200 : 168);
     int minW = (cfg.minWidth > 0) ? cfg.minWidth : (std::min)(defaultMinW, static_cast<int>(cfg.width * minFactor));
     int minH = (cfg.minHeight > 0) ? cfg.minHeight : (std::min)(defaultMinH, static_cast<int>(cfg.height * minFactor));
     minW = (std::max)(140, minW);
@@ -481,7 +494,7 @@ FWLLuiGeeWindow::FWLLuiGeeWindow(const LuiGeeWindowConfig& cfg)
     const int origW = (std::max)(160, cfg.width);
     const int origH = (std::max)(100, cfg.height);
     const int estChromeW = 34;
-    const int estChromeH = (mConfig.chromeStyle == LuiGeeChromeStyle::Widget) ? 40 : 76;
+    const int estChromeH = hasInlineRow2 ? 76 : 40;
     SetUnscaledChrome(estChromeW, estChromeH);
     SetBaselineWindowSize(origW, origH);
 
@@ -1422,9 +1435,27 @@ int LuaCreateLuiGeeWindow(lua_State* L) {
             }
         }
 
+#if defined(IMGEE_WINDOW_CHROME_ROW2_MODE_DEFINED)
+        std::string row2Str;
+        readStr("row2_mode", "row2Mode", row2Str);
+        if (!row2Str.empty()) {
+            std::string lo = LowerStr(row2Str);
+            if (lo == "inline" || lo == "inline_always" || lo == "always") {
+                cfg.row2Mode = ImGui::WindowChromeRow2Mode::InlineAlways;
+            } else {
+                cfg.row2Mode = ImGui::WindowChromeRow2Mode::OverlayDrawer;
+            }
+        }
+#endif
+
         if (!explicitSize) {
+            const bool wantInlineRow2 = (cfg.chromeStyle == LuiGeeChromeStyle::Panel)
+#if defined(IMGEE_WINDOW_CHROME_ROW2_MODE_DEFINED)
+                && (cfg.row2Mode == ImGui::WindowChromeRow2Mode::InlineAlways)
+#endif
+                ;
             cfg.width  = (cfg.chromeStyle == LuiGeeChromeStyle::Widget) ? 320 : 740;
-            cfg.height = (cfg.chromeStyle == LuiGeeChromeStyle::Widget) ? 260 : 420;
+            cfg.height = (cfg.chromeStyle == LuiGeeChromeStyle::Widget) ? 260 : (wantInlineRow2 ? 420 : 388);
         }
         readInt("width", "w", cfg.width);
         readInt("height", "h", cfg.height);

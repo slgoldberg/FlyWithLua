@@ -11,7 +11,7 @@
 namespace flwnd {
 
 enum class LuiGeeChromeStyle {
-    Panel = 0,  // Full Row-1 drag bar + fixed-1.0x Row-2 Theme/Glass/Opacity/Zoom bar (collapses cleanly when narrow)
+    Panel = 0,  // Sleek 1-row Row-1 drag bar + [Gear] Overlay Drawer (or optional inline Row-2 via row2_mode="inline")
     Widget = 1  // Tight floating widget chrome: Row-1 drag bar + compact [gear] appearance popover, zero Row-2 bloat
 };
 
@@ -30,7 +30,7 @@ struct LuiGeeWindowConfig {
     std::string title;                    // Window title (monospace drag bar + OS popped-out title)
     std::string scriptDir;                // Owning Lua script directory (auto Markdown image/link base)
     int width = 740;
-    int height = 420;
+    int height = 388;
     int minWidth = 0;                     // 0 -> auto based on chrome style & initial size
     int minHeight = 0;
     bool hasOffsetX = false;
@@ -39,6 +39,9 @@ struct LuiGeeWindowConfig {
     int offsetY = 0;
     LuiGeePlacement placement = LuiGeePlacement::TopLeft;
     LuiGeeChromeStyle chromeStyle = LuiGeeChromeStyle::Panel;
+#if defined(IMGEE_WINDOW_CHROME_ROW2_MODE_DEFINED)
+    ImGui::WindowChromeRow2Mode row2Mode = ImGui::WindowChromeRow2Mode::OverlayDrawer;
+#endif
     bool adaptiveCollapse = false;        // false -> MinWidthLock (ImGee default); true -> narrow panels fold Row 2 into [gear]
     bool resizable = true;                // false -> fixed aspect (decoration=2), Zoom still scales proportionally!
     bool visible = true;

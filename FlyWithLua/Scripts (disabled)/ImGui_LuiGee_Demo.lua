@@ -17,9 +17,9 @@ if not SUPPORTS_FLOATING_WINDOWS or not create_luigee_window then
 end
 
 local baseline_w   = 876
-local baseline_h   = 716
+local baseline_h   = 684
 local min_header_w = 556
-local min_header_h = 406
+local min_header_h = 374
 
 local luigee_demo_wnd = nil
 local content_zoom    = 1.0
